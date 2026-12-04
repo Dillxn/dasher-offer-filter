@@ -1707,8 +1707,7 @@ final class DecisionChartView extends View {
                 + (topPayCents > 0 ? " Tan line: the top pay among these offers, " + DecisionLog.money(topPayCents)
                 + "." : "")
                 + (unknown > 0 ? " " + unknown + " recorded scores unavailable: no tree." : "")
-                + (addOns > 0 ? " " + addOns + " add-ons are checked against added travel and the whole route, "
-                + "without a standalone score or tree." : "")
+                + (addOns > 0 ? " " + addOns + " add-ons have insufficient data for a score." : "")
                 + (retired > 0 ? " " + retired + " scores from earlier rules: no tree." : "")
                 + (clipped > 0 ? " " + clipped + " trees exceed " + SCORE_DISPLAY_CAP
                 + "% and end in an overflow chevron; tap for the recorded score." : "")

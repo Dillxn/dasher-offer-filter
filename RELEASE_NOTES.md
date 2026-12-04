@@ -1,3 +1,7 @@
+## 0.6.70 — Mid-dash add-ons
+
+Version 0.6.70 (code 162) judges each add-on using its own added work. The decision, ticket and chart use the same figures. An extra $4 for 1 mile and 2 minutes earns $4 per mile and $2 per minute, regardless of the active order. Earlier tickets retain their original scoring basis.
+
 ## 0.6.69 — Pay per active hour on the chart
 
 Version 0.6.69 (code 161) answers the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and graph it's change over time over our tree graph".

@@ -586,6 +586,8 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.70", "Mid-dash add-ons use their own added pay, distance, time and stops. "
+                + "An extra $4 for 1 mile and 2 minutes earns $4 per mile and $2 per minute.");
         release("0.6.69", "A blue line on the chart tracks your pay per active hour: what your last 10 accepts paid "
                 + "for the time Dasher estimated they'd take, as of each offer, with a dot where an accept moved it. "
                 + "Its newest level is named at its right end (\"$31/active hr\").");
