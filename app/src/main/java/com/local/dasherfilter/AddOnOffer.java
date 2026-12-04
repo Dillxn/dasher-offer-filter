@@ -101,6 +101,14 @@ final class AddOnOffer {
         Measure totalStops = total(labels, "stops?", "stops?");
         ItemCount itemEvidence = ItemCount.parse(labels);
 
+        // Only explicit increments feed the verdict. Route reconciliation below is for route history.
+        OfferSnapshot incremental = new OfferSnapshot(
+                OfferEvidence.malformedMoney(payLabels) ? null : addedPay.money(),
+                anyRange(travelLabels, OfferEvidence::distanceRange) ? null : addedMiles.number(),
+                anyRange(travelLabels, OfferEvidence::timeRange) ? null : addedMinutes.integer(),
+                anyRange(labels, OfferEvidence::stopRange) ? null : addedStops.integer())
+                .withItems(itemEvidence.addedConflict ? null : itemEvidence.added, itemEvidence.applicable);
+
         Integer pay = addedPay.money();
         Integer payTotal = totalPay.money();
         if (OfferEvidence.malformedMoney(labels) || addedPay.conflict || totalPay.conflict) {
@@ -156,8 +164,7 @@ final class AddOnOffer {
         if (!itemsConflict && !itemEvidence.addedConflict && !itemEvidence.totalConflict
                 && itemsTotal == null && items != null) itemsTotal = sum(active.items, items);
 
-        return new AddOnOffer(active,
-                new OfferSnapshot(pay, miles, minutes, stops).withItems(items, itemEvidence.applicable),
+        return new AddOnOffer(active, incremental,
                 new OfferSnapshot(payTotal, milesTotal, minutesTotal, stopsTotal)
                         .withItems(itemsTotal, active.itemCountApplicable || itemEvidence.applicable));
     }

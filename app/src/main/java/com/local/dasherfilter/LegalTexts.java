@@ -149,9 +149,9 @@ final class LegalTexts {
             and bar that judge every offer, committing you to that delivery (from 0.6.68). So when Autopilot lowers \
             its bar for an acceptance-rate goal, it can accept offers well below your best accept. Before 0.6.68 it \
             asked every active minimum strictly at 100% or more, even in area mode, and never took an offer that \
-            passed only a lowered bar. Automatic acceptance leaves add-ons and unclear offers to you. Add-ons are \
-            judged strictly: the whole route after the add-on against your minimums at the current bar, on the same \
-            scale as every offer (from 0.6.68, your best accept's).
+            passed only a lowered bar. Automatic acceptance leaves add-ons and unclear offers to you. Each add-on \
+            is judged at the current bar using only its added pay, miles, minutes and stops. For example, +$4 for \
+            +1 mile and +2 minutes earns $4 per mile and $120 per hour.
             - It also declines a standalone offer from a store you put on your skip list (from an offer's details; \
             Settings → Skipped stores removes one), whatever it pays, when it reads that store's name on Dasher's \
             screen. An offer from two stores is declined when either is on the list; an offer whose store it cannot \
@@ -479,18 +479,19 @@ final class LegalTexts {
             the offer declared items or shopping, the result, what the app did, the recorded scoring model and \
             score (strict pay fitness or area fitness; from 0.6.52 an add-on's line also keeps the pay, miles, \
             minutes, stops and items of your route before it and of the whole route after accepting it, and its \
-            score is worked out from those each time, not stored), the bar it was judged at and whether Autopilot \
-            set that bar, whether Dasher said declining it does not lower your acceptance rate, what was seen of it \
-            afterward (accepted, declined by hand, or not counted and why), and a few masked lines read from the \
-            offer. From 0.6.58 each line also keeps the masked text read of the offer (Dasher's screen down to the \
-            offer's Accept, never a payment, account or earnings screen, or Dasher's notification), at most 40 \
-            labels and 1,500 characters, and the line's figures are worked out from that text again each time the \
-            history is read. This history has no age-based expiry: entries remain until newer decisions replace \
-            them or you clear history or uninstall. From 0.6.48, when it is full, the oldest offer whose pay was \
-            never read and that decided nothing (not accepted, not declined by the app or by you, with no \
-            acceptance-rate outcome), at least 30 minutes older than the newest, is replaced first, so offers the \
-            app could not read do not push the readable ones out; only when there is none does the oldest decision \
-            go. Aggregate outcome counts are kept separately until you clear history or uninstall.
+            score is calculated from the added work for new decisions and under the original rules for earlier \
+            decisions), the bar it was judged at and whether Autopilot set that bar, whether Dasher said declining \
+            it does not lower your acceptance rate, what was seen of it afterward (accepted, declined by hand, or \
+            not counted and why), and a few masked lines read from the offer. From 0.6.58 each line also keeps the \
+            masked text read of the offer (Dasher's screen down to the offer's Accept, never a payment, account or \
+            earnings screen, or Dasher's notification), at most 40 labels and 1,500 characters, and the line's \
+            figures are worked out from that text again each time the history is read. This history has no \
+            age-based expiry: entries remain until newer decisions replace them or you clear history or uninstall. \
+            From 0.6.48, when it is full, the oldest offer whose pay was never read and that decided nothing (not \
+            accepted, not declined by the app or by you, with no acceptance-rate outcome), at least 30 minutes \
+            older than the newest, is replaced first, so offers the app could not read do not push the readable \
+            ones out; only when there is none does the oldest decision go. Aggregate outcome counts are kept \
+            separately until you clear history or uninstall.
             - Your skip list (from 0.6.10): the names of the stores you add from an offer's details, until you \
             remove them in Settings → Skipped stores or uninstall; Clear history leaves it, as it leaves your rules \
             other than your minimums, which from 0.6.54 it sets back to the typical ones. The stores read on recent \

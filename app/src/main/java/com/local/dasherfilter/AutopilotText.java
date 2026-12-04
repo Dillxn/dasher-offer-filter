@@ -1042,7 +1042,9 @@ final class AutopilotText {
      */
     static int scoreNow(DecisionLog.Entry entry, FilterSettings current) {
         if (entry == null || current == null || !current.hasMonetaryRule()) return -1;
-        OfferSnapshot facts = entry.addOn ? entry.routeAfter : entry.facts;
+        boolean incremental = entry.addOn && entry.model >= DecisionLog.INCREMENTAL_ADD_ON_MODEL;
+        OfferSnapshot facts = entry.addOn && !incremental ? entry.routeAfter : entry.facts;
+        if (incremental) current = OfferRule.addOnRules(current);
         if (facts == null || facts.payCents == null) return -1;
         return AreaScore.scorePercent(current, facts);
     }
@@ -1066,7 +1068,10 @@ final class AutopilotText {
 
     static String ticketScoreLine(DecisionLog.Entry entry) {
         if (entry.scorePercent < 0) return null;
-        // An add-on's score is its whole route's after accepting, against the strict minimums (0.6.51).
+        if (entry.addOn && entry.model >= DecisionLog.INCREMENTAL_ADD_ON_MODEL) {
+            return "Add-on score " + entry.scorePercent + "% of " + OfferRule.hundred(entry.scoringRules)
+                    + " · bar " + entry.barPercent + "%";
+        }
         if (entry.addOn) return (entry.wholeRouteScored() ? "Whole-route score " + entry.scorePercent
                 + "% of your minimums" : "Add-on score " + entry.scorePercent + "% of what its added miles and time ask")
                 + (entry.barPercent != Autopilot.BAR_OFF ? " · bar " + entry.barPercent + "%" : "");

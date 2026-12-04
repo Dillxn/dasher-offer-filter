@@ -1,8 +1,6 @@
 package com.local.dasherfilter;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Applies the selected standalone model at the bar with hard max stops and conservative unread facts.
  * Strict can decline from a known monetary failure; area needs every active quantity because compensation can
@@ -198,91 +196,15 @@ final class OfferRule {
                 decision.routeAfter);
     }
 
-    /**
-     * An add-on keeps the combined route within the rules at the current bar, and its own explicit added pay must cover
-     * {@code ⌈bar × max(added miles × per mile, added minutes × per minute) ÷ 100⌉}. Only the amounts the add-on
-     * explicitly adds count; pay per stop is not an increment floor (the combined route asks it for its own stops). Unknown added pay is REVIEW only when a rate
-     * minimum is set. With the bar below 100, a KEEP that would not pass at 100 is marked below the minimums.
-     */
+    /** Apply the saved strict rules to the explicit increment at the current bar. */
     static Decision evaluateAddOn(AddOnOffer addOn, FilterSettings settings) {
-        // The best score stays (0.6.68): an add-on is judged on the same scale, at the same bar, as any offer.
-        FilterSettings strict = settings.withoutAutopilotAxes().withoutTimeAdjustment()
+        FilterSettings strict = addOnRules(settings);
+        return evaluate(addOn.incremental, strict).withRoute(addOn.active, addOn.combined);
+    }
+
+    static FilterSettings addOnRules(FilterSettings settings) {
+        return settings.withoutAutopilotAxes().withoutTimeAdjustment()
                 .withScoreByArea(false).withAcceptanceLearning(false);
-        return evaluateAddOnStrict(addOn, strict).withRules(strict).withRoute(addOn.active, addOn.combined);
-    }
-
-    private static Decision evaluateAddOnStrict(AddOnOffer addOn, FilterSettings settings) {
-        Decision decision = addOnAt(addOn, settings);
-        int bar = settings.minimumScalePercent;
-        if (decision.result != Result.KEEP || bar >= FilterSettings.BAR_AT_MINIMUMS) return decision;
-        if (addOnAt(addOn, settings.withMinimumScalePercent(FilterSettings.BAR_AT_MINIMUMS)).result == Result.KEEP) {
-            return decision;
-        }
-        return new Decision(Result.KEEP, decision.requiredCents,
-                "combined route and add-on below " + hundred(settings) + "; pass the " + bar + "% bar", decision.basis,
-                decision.scorePercent, bar, true, settings.autopilot);
-    }
-
-    /**
-     * Every add-on decision carries its whole route's score: the route after accepting, as a percent of what the strict
-     * minimums ask of it (0.6.51, the owner of a declined add-on: "was not scored / did not display a score"). Its history
-     * line works the same score out again from the route it keeps (0.6.52, {@link DecisionLog.Entry#routeAfter}). It is
-     * shown only: Autopilot, the offer clock and the star view skip add-on lines, as before.
-     */
-    private static Decision addOnAt(AddOnOffer addOn, FilterSettings settings) {
-        int bar = settings.minimumScalePercent;
-        boolean autopilot = settings.autopilot;
-        Decision combined = evaluate(addOn.combined, settings);
-        if (combined.result == Result.DECLINE) {
-            return new Decision(Result.DECLINE, combined.requiredCents, COMBINED_FAILS + combined.reason,
-                    addOn.combined, combined.scorePercent, bar, false, autopilot);
-        }
-        OfferSnapshot added = addOn.incremental;
-        boolean missing = settings.hasMarginalRule() && added.payCents == null;
-        BigDecimal marginal = null;
-        for (int axis : new int[] {AreaScore.MILE, AreaScore.MINUTE}) {
-            int rate = axis == AreaScore.MILE ? settings.perMileCents : settings.perMinuteCents;
-            if (rate <= 0) continue;
-            BigDecimal ask = AreaScore.fixedFloor(axis, rate, added);
-            if (ask == null) missing = true;
-            else if (marginal == null || ask.compareTo(marginal) > 0) marginal = ask;
-        }
-        // The added work's ask on the same scale as the route's (0.6.68): the best score's share, then the bar.
-        if (marginal != null && settings.bestScaled()) {
-            marginal = marginal.multiply(BigDecimal.valueOf(settings.bestPercent)).movePointLeft(2);
-        }
-        long marginalCost = marginal == null ? 0 : AreaScore.roundedCents(marginal, bar);
-        if (added.payCents != null && added.payCents < marginalCost) {
-            return new Decision(Result.DECLINE, marginalCost, barPrefix(bar) + ADD_ON_ECONOMICS, added,
-                    combined.scorePercent, bar, false, autopilot);
-        }
-        if (combined.result == Result.REVIEW || missing) {
-            return new Decision(Result.REVIEW, marginalCost, addOnUnknowns(addOn, settings), added,
-                    combined.scorePercent, bar, false, autopilot);
-        }
-        return new Decision(Result.KEEP, marginalCost, bar > FilterSettings.BAR_AT_MINIMUMS
-                ? "combined route and add-on meet the " + bar + "% bar"
-                : "combined route and add-on meet " + hundred(settings), added, combined.scorePercent, bar, false, autopilot);
-    }
-
-    /**
-     * The exact required figures missing at this decision, in fixed words only. Keep them in its existing reason
-     * so a later ticket need not reconstruct the old route from today's context. This explains REVIEW; it never
-     * changes a figure, requirement or result, and a separate known failure still returns before this branch.
-     */
-    private static String addOnUnknowns(AddOnOffer addOn, FilterSettings settings) {
-        List<String> unread = new ArrayList<>();
-        OfferSnapshot added = addOn.incremental;
-        OfferSnapshot whole = addOn.combined;
-        if (settings.hasMarginalRule() && added.payCents == null) unread.add("added pay");
-        if (settings.perMileCents > 0 && added.miles == null) unread.add("added miles");
-        if (settings.perMinuteCents > 0 && added.minutes == null) unread.add("added time");
-        if (settings.hasMonetaryRule() && whole.payCents == null) unread.add("whole-route pay");
-        if (settings.perMileCents > 0 && whole.miles == null) unread.add("whole-route miles");
-        if (settings.perMinuteCents > 0 && whole.minutes == null) unread.add("whole-route time");
-        if ((settings.flatCents > 0 && AreaScore.payUnits(whole.stops) == null)
-                || (settings.maxStops > 0 && whole.stops == null)) unread.add("whole-route stops");
-        return unread.isEmpty() ? ADD_ON_UNCLEAR : ADD_ON_UNCLEAR + ": " + String.join(", ", unread);
     }
 
     /** "dollars per mile", prefixed "82% bar: " when the bar is not 100. */

@@ -52,7 +52,7 @@ final class MinimumsDetails {
         if (legacy) lines.add(LEGACY + " Now: " + needsNow(rules, facts));
         lines.add("Your minimums · bar " + bar + "%" + (autopilot ? " (Autopilot)" : ""));
         boolean[] approximate = {false};
-        if (entry != null && entry.addOn) {
+        if (entry != null && entry.addOn && entry.model < DecisionLog.INCREMENTAL_ADD_ON_MODEL) {
             lines.add(rates(rules));
             lines.add(ADD_ON);
         } else {
@@ -118,7 +118,7 @@ final class MinimumsDetails {
         lines.add((recorded ? "Recorded" : "Current") + " requirements · "
                 + (entry != null && entry.addOn ? "Strict add-on" : rules.scoreByArea ? "Area" : "Strict")
                 + " · bar " + rules.minimumScalePercent + "%" + (rules.autopilot ? " (Autopilot)" : ""));
-        if (entry != null && entry.addOn) {
+        if (entry != null && entry.addOn && entry.model < DecisionLog.INCREMENTAL_ADD_ON_MODEL) {
             lines.add(rates(rules));
             lines.add(ADD_ON + " Learned standalone bests and Autopilot's independent minimums do not apply to add-ons.");
             return String.join("\n", lines);

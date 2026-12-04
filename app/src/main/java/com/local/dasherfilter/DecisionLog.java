@@ -189,6 +189,7 @@ final class DecisionLog {
 
     /** Fresh three-axis area/accepted model; old strict model 2 remains distinguishable. */
     static final int MODEL = 3;
+    static final int INCREMENTAL_ADD_ON_MODEL = 4;
     static final int STRICT_MODEL = 2;
     /** What a line from an older version (no "model" in its JSON) was decided under; its score is a retired one. */
     static final int LEGACY_MODEL = 1;
@@ -255,7 +256,8 @@ final class DecisionLog {
         Entry(long at, Source source, boolean addOn, OfferSnapshot facts, long requiredCents, OfferRule.Result result,
               String reason, Action action, boolean autoDecline, List<String> evidence) {
             this(at, source, addOn, facts, requiredCents, result, reason, action, autoDecline, evidence, null, null,
-                    false, Collections.<Step>emptyList(), -1, false, FilterSettings.BAR_AT_MINIMUMS, false, MODEL, "strict", null,
+                    false, Collections.<Step>emptyList(), -1, false, FilterSettings.BAR_AT_MINIMUMS, false,
+                    addOn ? INCREMENTAL_ADD_ON_MODEL : MODEL, "strict", null,
                     null, null, Collections.<String>emptyList(), Collections.<String>emptyList());
         }
 
@@ -287,7 +289,7 @@ final class DecisionLog {
             // An add-on's score is its whole route's, worked out from what the line keeps (0.6.52); a standalone
             // offer's is worked out from its facts and the rules it was judged by when the line keeps them (0.6.53),
             // the recorded figure only for a line written before rules were kept.
-            int score = addOn ? addOnScore(this.routeAfter, facts, scoringRules)
+            int score = addOn && model < INCREMENTAL_ADD_ON_MODEL ? addOnScore(this.routeAfter, facts, scoringRules)
                     : offerScore(facts, scoringRules, model, scorePercent);
             this.scorePercent = score < 0 ? -1 : score;
             this.peeked = peeked;
@@ -343,7 +345,7 @@ final class DecisionLog {
 
         /** Whether this add-on line's score is its whole route's (else the add-on's own, or none). */
         boolean wholeRouteScored() {
-            return addOn && routeScore(routeAfter, scoringRules) >= 0;
+            return addOn && model < INCREMENTAL_ADD_ON_MODEL && routeScore(routeAfter, scoringRules) >= 0;
         }
 
         /** This add-on line with its route before and after accepting it (0.6.52). */
@@ -576,7 +578,7 @@ final class DecisionLog {
             if (!screen.isEmpty()) {
                 if (addOn && source == Source.SCREEN) {
                     AddOnOffer read = AddOnOffer.parse(before, withParts(screen, parts));
-                    boolean whole = after != null && facts.fingerprint().equals(after.fingerprint());
+                    boolean whole = model < INCREMENTAL_ADD_ON_MODEL && after != null && facts.fingerprint().equals(after.fingerprint());
                     if (after != null) after = merged(read.combined, after);
                     facts = merged(whole ? read.combined : read.incremental, facts);
                 } else if (!addOn) {
