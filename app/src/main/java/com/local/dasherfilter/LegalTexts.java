@@ -149,9 +149,9 @@ final class LegalTexts {
             and bar that judge every offer, committing you to that delivery (from 0.6.68). So when Autopilot lowers \
             its bar for an acceptance-rate goal, it can accept offers well below your best accept. Before 0.6.68 it \
             asked every active minimum strictly at 100% or more, even in area mode, and never took an offer that \
-            passed only a lowered bar. Automatic acceptance leaves add-ons and unclear offers to you. Each add-on \
-            is judged at the current bar using only its added pay, miles, minutes and stops. For example, +$4 for \
-            +1 mile and +2 minutes earns $4 per mile and $120 per hour.
+            passed only a lowered bar. Automatic acceptance leaves add-ons and unclear offers to you. Add-ons are \
+            judged strictly at the current bar using only the pay, miles, minutes and stops each one adds. For \
+            example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 per hour.
             - It also declines a standalone offer from a store you put on your skip list (from an offer's details; \
             Settings → Skipped stores removes one), whatever it pays, when it reads that store's name on Dasher's \
             screen. An offer from two stores is declined when either is on the list; an offer whose store it cannot \
