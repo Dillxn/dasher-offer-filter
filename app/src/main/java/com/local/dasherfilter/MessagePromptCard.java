@@ -125,7 +125,11 @@ final class MessagePromptCard extends LinearLayout {
 
         sendButton = compactButton(context, "Send", true);
         sendButton.setOnClickListener(v -> {
-            if (this.listener != null && current != null) this.listener.sendApproved(current);
+            if (this.listener != null && current != null && sendButton.isEnabled()) {
+                sendButton.setEnabled(false);
+                sendButton.setText("Sending…");
+                this.listener.sendApproved(current);
+            }
         });
         LayoutParams sendParams = new LayoutParams(0, ui.dp(38), 1.3f);
         sendParams.setMarginEnd(ui.dp(6));
@@ -171,6 +175,7 @@ final class MessagePromptCard extends LinearLayout {
         contextHint.setText(prompt.contextHint);
         contextHint.setVisibility(prompt.contextHint.isEmpty() ? GONE : VISIBLE);
         preview.setText(prompt.message);
+        sendButton.setEnabled(true);
         sendButton.setText(prompt.alreadySent ? "Send again" : "Send");
         swapButton.setText("Swap " + (prompt.variantIndex + 1) + "/" + prompt.variantCount);
         setContentDescription("Customer message suggestion for " + prompt.badge + ": " + prompt.message);

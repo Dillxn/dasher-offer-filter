@@ -592,10 +592,6 @@ final class DasherOverlay implements DasherTab.Listener {
             chipCurrent = false;
             chipTouchable(false);
         }
-        if (messageCard != null && messagePromptCurrent) {
-            messagePromptCurrent = false;
-            messageCardTouchable(false);
-        }
     }
 
     /** Whether the chip is on screen and takes touches (tests). */
@@ -893,8 +889,7 @@ final class DasherOverlay implements DasherTab.Listener {
                     width, WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                            | (messagePromptCurrent ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             params.gravity = Gravity.TOP | Gravity.START;
             int statusBar = statusBarHeight(service);
@@ -915,21 +910,6 @@ final class DasherOverlay implements DasherTab.Listener {
         int x = area.left + Math.max(0, (area.width() - width) / 2);
         int y = area.top + (area.top < statusBar ? statusBar : 0) + ui.dp(MessagePromptCard.BELOW_STATUS_DP);
         place(messageCard, x, y, width);
-        messageCardTouchable(messagePromptCurrent);
-    }
-
-    private void messageCardTouchable(boolean on) {
-        if (messageCard == null || !(messageCard.getLayoutParams() instanceof WindowManager.LayoutParams)) return;
-        WindowManager.LayoutParams params = (WindowManager.LayoutParams) messageCard.getLayoutParams();
-        int flags = on ? params.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                : params.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (flags == params.flags) return;
-        params.flags = flags;
-        try {
-            service.getSystemService(WindowManager.class).updateViewLayout(messageCard, params);
-        } catch (RuntimeException gone) {
-            // The window went with the service.
-        }
     }
 
     private void hideMessageCard() {

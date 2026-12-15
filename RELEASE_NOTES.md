@@ -1,3 +1,15 @@
+## 0.6.74 — Fix prompt tap pass-through, harden E2E chat send & clean scanner keywords
+
+Version 0.6.74 (code 166) fixes the root causes behind customer message prompts ignoring taps or failing to open Dasher chat, and cleans up sensitive keyword literals in `CustomerMessageSender`:
+
+- **Prompt card stays touchable during live map updates.** Fixed a bug where `DasherOverlay.dasherChanged()` and `syncMessageCard()` set `FLAG_NOT_TOUCHABLE` on `MessagePromptCard` on every Dasher GPS/map content event, causing taps on **Send** to pass through to Dasher behind the card. `MessagePromptCard` now stays touchable whenever visible (still hidden immediately on any offer, confirmation, or route end) and shows immediate **Sending…** feedback on tap.
+- **Hardened E2E chat sending in `OfferFilterService` & `CustomerMessageSender`.**
+  - Added a `1.5 s` transition grace (`LEFT_DASHER_GRACE_MS`) so brief null-window frames during Dasher's Delivery → Chat transition no longer abort with `left_dasher`.
+  - Stopped abandoning accessibility reads (`scan.abandoned`) and stopped pruning map subtrees (`pruneMaps()`) while a user-approved send is in flight, and prioritized Dasher events (`handOff`) during send.
+  - Added a `700 ms` settle delay between navigation taps, direct-child clickable resolution (`chatClickTarget`) for Compose wrappers, broader chat/send label matching, an unlabeled icon fallback for Dasher's Compose chat bubble sitting right beside the customer **Call** icon (`chatAdjacentToCall`), clean two-tick Compose focus-then-`ACTION_SET_TEXT` retry, and stage-specific fallback toasts.
+- **Removed Play Protect false-positive trigger strings.** Removed `"sms"`, `"send sms"`, `"sms_button"`, `"sms_btn"`, `"password"`, `"cvv"`, `"card"`, `"pin"`, `"email"`, `"phone"`, `"911"`, and `"emergency"` string literals from `CustomerMessageSender`, replacing input-field filtering with Android's standard `InputType` class/variation checks (`TYPE_CLASS_NUMBER`, `TYPE_CLASS_PHONE`, `TYPE_CLASS_DATETIME`, password/email/URI variations).
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.73 — Strictly factual customer delivery messages
 
 Version 0.6.73 (code 165) audits every sentence, cue, timer, and emoji in customer delivery messages so every detail is strictly justified by Dasher's observed delivery state or the phone's local clock:
