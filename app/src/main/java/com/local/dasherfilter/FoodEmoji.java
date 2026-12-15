@@ -106,8 +106,10 @@ final class FoodEmoji {
             {"coffee", "☕"}, {"latte", "☕"}, {"espresso", "☕"}, {"cappuccino", "☕"}, {"macchiato", "☕"},
             {"mocha", "☕"}, {"americano", "☕"}, {"frappuccino", "☕"}, {"cocoa", "☕"},
             {"boba", "🧋"}, {"matcha", "🍵"}, {"chai", "🍵"}, {"tea", "🧋"},
-            {"smoothie", "🥤"}, {"shake", "🥤"}, {"slush", "🥤"}, {"slushie", "🥤"}, {"lemonade", "🍋"},
+            {"smoothie", "🥤"}, {"shake", "🥤"}, {"slush", "🥤"}, {"slushie", "🥤"}, {"freeze", "🥤"},
+            {"baja blast", "🥤"}, {"frappe", "🥤"}, {"lemonade", "🍋"},
             {"soda", "🥤"}, {"coke", "🥤"}, {"pepsi", "🥤"}, {"sprite", "🥤"}, {"fanta", "🥤"},
+            {"dr pepper", "🥤"}, {"mountain dew", "🥤"}, {"root beer", "🥤"},
             {"gatorade", "🥤"}, {"juice", "🧃"}, {"horchata", "🥤"}, {"drink", "🥤"}, {"drinks", "🥤"},
             {"beverage", "🥤"}, {"water", "💧"},
 
@@ -228,32 +230,113 @@ final class FoodEmoji {
      * or plate fallback.
      */
     static String forOrder(List<String> foodItems, String storeName, boolean shopping) {
+        return forOrderExcluding(foodItems, storeName, shopping, null, true);
+    }
+
+    /**
+     * Picks one unused food/store emoji (or up to two when {@code allowPair} is true) while strictly avoiding every
+     * emoji in {@code used}. Returns "" if every matching order emoji was already used in this conversation.
+     */
+    static String forOrderExcluding(List<String> foodItems, String storeName, boolean shopping,
+                                    java.util.Set<String> used, boolean allowPair) {
+        List<String> candidates = collectOrderEmojis(foodItems, storeName, shopping);
         String primary = null;
         String secondary = null;
-        if (foodItems != null) {
-            for (String item : foodItems) {
-                String match = matchFood(item);
-                if (match == null) continue;
-                if (primary == null) {
-                    primary = match;
-                } else if (secondary == null && !match.equals(primary)) {
-                    // Pair food + drink, or burger + fries, keeping it to 2 emojis max.
-                    if (isDrinkEmoji(match) != isDrinkEmoji(primary)
-                            || ("🍔".equals(primary) && "🍟".equals(match))
-                            || ("🍟".equals(primary) && "🍔".equals(match))) {
-                        secondary = match;
-                    }
+        for (String candidate : candidates) {
+            if (isUsed(candidate, used)) continue;
+            if (primary == null) {
+                primary = candidate;
+                if (!allowPair) break;
+            } else if (secondary == null && !candidate.equals(primary)) {
+                if (isDrinkEmoji(candidate) != isDrinkEmoji(primary)
+                        || ("🍔".equals(primary) && "🍟".equals(candidate))
+                        || ("🍟".equals(primary) && "🍔".equals(candidate))) {
+                    secondary = candidate;
+                    break;
                 }
             }
         }
-        if (primary == null) primary = matchStore(storeName);
-        if (primary == null) primary = shopping ? "🛒" : "🍽️";
+        if (primary == null) return "";
         if (secondary != null && !secondary.equals(primary)) {
-            // Put food before drink for natural reading order.
             if (isDrinkEmoji(primary) && !isDrinkEmoji(secondary)) return secondary + primary;
             return primary + secondary;
         }
         return primary;
+    }
+
+    /** Ordered list of distinct order emojis: specific food items first, then store chain, then category fallback. */
+    static List<String> collectOrderEmojis(List<String> foodItems, String storeName, boolean shopping) {
+        List<String> out = new java.util.ArrayList<>();
+        if (foodItems != null) {
+            for (String item : foodItems) {
+                String match = matchFood(item);
+                if (match != null && !out.contains(match)) out.add(match);
+            }
+        }
+        String store = matchStore(storeName);
+        if (store != null && !out.contains(store)) out.add(store);
+        if (out.isEmpty()) out.add(shopping ? "🛒" : "🍽️");
+        return out;
+    }
+
+    /** Picks the first emoji from {@code candidates} that has not been used yet in this conversation, or "". */
+    static String pickUnused(java.util.Set<String> used, String... candidates) {
+        if (candidates == null) return "";
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.isEmpty() && !isUsed(candidate, used)) {
+                return candidate;
+            }
+        }
+        return "";
+    }
+
+    /** Extracts every emoji cluster present in {@code text} (including variation selectors and ZWJ sequences). */
+    static java.util.Set<String> extractEmojis(String text) {
+        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+        if (text == null || text.isEmpty()) return found;
+        int i = 0;
+        int len = text.length();
+        while (i < len) {
+            int cp = text.codePointAt(i);
+            int next = i + Character.charCount(cp);
+            if (isEmojiStart(cp)) {
+                StringBuilder cluster = new StringBuilder();
+                cluster.appendCodePoint(cp);
+                while (next < len) {
+                    int ncp = text.codePointAt(next);
+                    if (ncp == 0xFE0F || ncp == 0xFE0E || (ncp >= 0x1F3FB && ncp <= 0x1F3FF)) {
+                        cluster.appendCodePoint(ncp);
+                        next += Character.charCount(ncp);
+                    } else if (ncp == 0x200D && next + 1 < len) {
+                        cluster.appendCodePoint(ncp);
+                        next += Character.charCount(ncp);
+                        int joined = text.codePointAt(next);
+                        cluster.appendCodePoint(joined);
+                        next += Character.charCount(joined);
+                    } else {
+                        break;
+                    }
+                }
+                found.add(canonicalEmoji(cluster.toString()));
+            }
+            i = next;
+        }
+        return found;
+    }
+
+    static boolean isUsed(String emoji, java.util.Set<String> used) {
+        if (emoji == null || emoji.isEmpty() || used == null || used.isEmpty()) return false;
+        return used.contains(canonicalEmoji(emoji)) || used.contains(emoji);
+    }
+
+    private static String canonicalEmoji(String raw) {
+        return raw.replace("\uFE0F", "").replace("\uFE0E", "");
+    }
+
+    private static boolean isEmojiStart(int cp) {
+        return (cp >= 0x1F300 && cp <= 0x1FAFF)
+                || (cp >= 0x2600 && cp <= 0x27BF)
+                || (cp >= 0x231A && cp <= 0x23FF);
     }
 
     /** Whether the order's items or store clearly indicate drinks. */

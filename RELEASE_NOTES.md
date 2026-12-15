@@ -1,3 +1,13 @@
+## 0.6.72 — Customer messages polish: fresh emojis, cadence, accurate stages & robust in-app send
+
+Version 0.6.72 (code 164) refines the optional customer delivery lifecycle messaging feature from real-world testing on 0.6.71:
+
+- **No reused emojis per conversation.** `FoodEmoji` and `CustomerMessages.Tracker` track every emoji already sent in a customer's conversation in memory (reset when the route ends or a stacked delivery advances to the next customer) and exclude them from later messages, allocating fresh order/stage emojis cleanly from Greeting through Drop-off. Settings → **Message style & stages** live preview now simulates a full multi-message conversation so you see the exact progression.
+- **Respectful message cadence.** Automatic prompts observe per-transition cooldowns (`3 min` Greeting → Wait update, `2 min` Greeting → On the way, `90 s` Wait update → On the way, `60 s` → Drop-off) and schedule a timer (`messageCadenceTick`) so held-back prompts and 5-minute store-wait updates appear automatically once due without double-texting on quick pickups. Manual opens from the tab remain available anytime.
+- **Accurate stage & topic detection.** Fixed a bug where pickup receipt screens (`Take photo of receipt`), `Complete delivery steps`, or `Arriving soon` at pickup could trigger a Drop-off prompt before leaving the restaurant. Unambiguous pickup/receipt markers now unconditionally win over drop-off cues, stages progress monotonically forward per customer, and follow-up messages adapt naturally when a greeting or wait update was already sent.
+- **Much more reliable in-app Send.** Fixed two bugs that caused the first message at pickup to fall back to clipboard copy: pickup/delivery screens showing pay, distance, or time figures (such as `$9.30 this offer` or `12 min`) no longer block `onMessageSendApproved`, `stepMessageSend`, or prompt visibility. `CustomerMessageSender` and `OfferFilterService.Scan` also now match broader Dasher chat labels and resource IDs, support 2-step chat opening (`Contact → Message` or `Messages → customer row`, including secondary Dasher sheet windows), focus Compose inputs before `ACTION_SET_TEXT` with retry verification, use a safe right-of-input Send icon fallback, keep reads hot during an active send, and apply a 250 ms finger-up touch grace.
+- **Unchanged notice, Terms & Privacy.** No new data, permissions, or actions (Consent notice stays 53; Terms and Privacy stay 0.6.71). No kept test suites changed and none added.
+
 ## 0.6.71 — Customer delivery lifecycle messages
 
 Version 0.6.71 (code 163) adds optional, zero-LLM customer delivery lifecycle messaging (off by default in Settings).

@@ -1345,6 +1345,21 @@ public final class OfferFilterService extends AccessibilityService {
         }
         scanNow(now, "customer message send");
     };
+    /** Re-checks whether a cadence cooldown or 5-min store-wait prompt is ready on a static delivery screen. */
+    private final Runnable messageCadenceTick = () -> {
+        if (stopped || messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null) return;
+        if (!CustomerMessageStore.enabled(this) || !Consent.accepted(this) || !messageTracker.isActive()) return;
+        if (!isRouteForMessages()) return;
+        long now = SystemClock.uptimeMillis();
+        CustomerMessages.Prompt next = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
+                CustomerMessageStore.load(this));
+        if (next != null) {
+            messagePrompt = next;
+            syncOverlay();
+        } else {
+            scheduleMessageCadence(now);
+        }
+    };
     /**
      * On the main thread: puts the touch watch up or down as the scanner last asked, whatever order these runs come
      * in, and publishes whether a touch would now be noticed.
@@ -3316,9 +3331,9 @@ public final class OfferFilterService extends AccessibilityService {
         return (!quietTakenOver && readEvidence) || declineState.hasPendingConfirmation(now);
     }
 
-    /** {@link #busy}, or an offer or confirmation was seen within {@link #HOT_MS}. */
+    /** {@link #busy}, a user-approved customer message send is in flight, or an offer/confirmation was seen within {@link #HOT_MS}. */
     private boolean hot(long now) {
-        return busy(now) || now - offerSeenAt < HOT_MS;
+        return busy(now) || messageSend != null || now - offerSeenAt < HOT_MS;
     }
 
     /** Reads now, and keeps reading while the screen settles. */
@@ -3521,7 +3536,7 @@ public final class OfferFilterService extends AccessibilityService {
         OfferRule.Result verdict = scene == DasherScene.OFFER ? offerVerdict : null;
         int score = scene == DasherScene.OFFER ? offerScore : -1;
         boolean chip = area != null && backToMapShows(seen);
-        CustomerMessages.Prompt prompt = (area != null && scene == DasherScene.ROUTE && messageSend == null
+        CustomerMessages.Prompt prompt = (area != null && isRouteForMessages() && messageSend == null
                 && CustomerMessageStore.enabled(this) && Consent.accepted(this)) ? messagePrompt : null;
         // The chip and prompt card take touches only while the read that produced them began after Dasher's last event.
         OverlayState next = new OverlayState(area, area != null && seen.split, seen.oursBeside, scene, verdict, score,
@@ -3543,18 +3558,48 @@ public final class OfferFilterService extends AccessibilityService {
 
     // ---- Customer delivery lifecycle messages (opt-in, zero-LLM, user-approved per send) ----
 
+    /**
+     * Whether Dasher is currently on a delivery screen safe for customer lifecycle messages.
+     * Allows route screens that display their own figures (e.g. "$9.30 this offer" or "12 min"), while strictly
+     * excluding offers, confirmations, active declines, and account screens.
+     */
+    private boolean isRouteForMessages() {
+        if (offerOnScreen || readShowsQuestion || offerDeclining || decliningOffer != null) return false;
+        if (scene == DasherScene.ROUTE) return true;
+        List<String> labels = sceneLabels;
+        return labels != null && DasherScene.showsRoute(labels)
+                && !DasherScene.showsNewOffer(labels)
+                && !DeclineConfirmation.isSurface(labels)
+                && !PersonalText.accountScreen(labels);
+    }
+
+    private void scheduleMessageCadence(long now) {
+        scanner.removeCallbacks(messageCadenceTick);
+        if (stopped || messageSend != null || messagePrompt != null || !messageTracker.isActive()
+                || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)) {
+            return;
+        }
+        long delay = messageTracker.nextTimerDelayMs(now, CustomerMessageStore.load(this));
+        if (delay >= 0) {
+            scanner.postDelayed(messageCadenceTick, Math.max(250L, delay));
+        }
+    }
+
     static void customerMessagesConfigChanged() {
         OfferFilterService service = active;
         if (service == null) return;
         service.scanner.post(() -> {
             if (service.stopped) return;
+            long now = SystemClock.uptimeMillis();
             if (!CustomerMessageStore.enabled(service)) {
                 service.cancelMessageSend("disabled", false);
+                service.scanner.removeCallbacks(service.messageCadenceTick);
                 service.messageTracker.clear();
                 service.messagePrompt = null;
             } else if (service.messageTracker.isActive()) {
-                service.messagePrompt = service.messageTracker.currentPrompt(SystemClock.uptimeMillis(),
+                service.messagePrompt = service.messageTracker.currentPrompt(now,
                         CustomerMessages.currentLocalHour(), CustomerMessageStore.load(service));
+                service.scheduleMessageCadence(now);
             }
             service.syncOverlay();
         });
@@ -3566,6 +3611,7 @@ public final class OfferFilterService extends AccessibilityService {
         service.scanner.post(() -> {
             if (service.stopped) return;
             service.cancelMessageSend("cleared", false);
+            service.scanner.removeCallbacks(service.messageCadenceTick);
             service.messageTracker.clear();
             service.messagePrompt = null;
             service.syncOverlay();
@@ -3577,15 +3623,18 @@ public final class OfferFilterService extends AccessibilityService {
         if (!Consent.accepted(this) || !CustomerMessageStore.enabled(this)) return;
         scanner.postAtFrontOfQueue(() -> {
             if (stopped || !Consent.accepted(this) || !CustomerMessageStore.enabled(this)) return;
-            if (offerOnScreen || offerEvidence || decliningOffer != null) {
+            if (offerOnScreen || readShowsQuestion || decliningOffer != null
+                    || (sceneLabels != null && DasherScene.showsNewOffer(sceneLabels))) {
                 cancelMessageSend("offer_active", false);
                 return;
             }
             long now = SystemClock.uptimeMillis();
-            messageSend = new CustomerMessageSender.Session(prompt.stage, prompt.message, now);
+            messageSend = new CustomerMessageSender.Session(
+                    prompt.stage, prompt.message, messageTracker.customerFirstName(), now);
             messageSendBeganAt = now;
             messageSendWatched = true;
             messagePrompt = null;
+            scanner.removeCallbacks(messageCadenceTick);
             main.post(syncWatch);
             DiagnosticLog.log(this, "messages", "customer message approved: stage=" + prompt.stage.name());
             syncOverlay();
@@ -3622,8 +3671,10 @@ public final class OfferFilterService extends AccessibilityService {
                 Toast.LENGTH_SHORT).show();
         scanner.post(() -> {
             if (stopped) return;
-            messageTracker.markSent(prompt.stage);
+            long now = SystemClock.uptimeMillis();
+            messageTracker.markSent(prompt.stage, prompt.message, now);
             messagePrompt = null;
+            scheduleMessageCadence(now);
             DiagnosticLog.log(this, "messages", "customer message copied: stage=" + prompt.stage.name());
             syncOverlay();
         });
@@ -3635,6 +3686,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (stopped) return;
             messageTracker.dismiss();
             messagePrompt = null;
+            scheduleMessageCadence(SystemClock.uptimeMillis());
             syncOverlay();
         });
     }
@@ -3643,14 +3695,88 @@ public final class OfferFilterService extends AccessibilityService {
         if (stopped) return;
         scanner.post(() -> {
             if (stopped || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)) return;
-            if (scene != DasherScene.ROUTE || messageSend != null) return;
+            if (!isRouteForMessages() || messageSend != null) return;
             messagePrompt = messageTracker.openManual(SystemClock.uptimeMillis(),
                     CustomerMessages.currentLocalHour(), CustomerMessageStore.load(this));
             syncOverlay();
         });
     }
 
-    private void stepMessageSend(Scan scan, long now) {
+    /**
+     * Checks up to {@link #MAX_CONFIRM_WINDOWS} other Dasher windows (front-most first) for chat controls when
+     * Dasher opens a Contact sheet, Messages dialog, or chat overlay in a separate window layer.
+     */
+    private Scan chatElsewhere(Look look) {
+        if (look == null || look.windows == null) return null;
+        List<AccessibilityWindowInfo> others = new ArrayList<>();
+        for (AccessibilityWindowInfo window : look.windows) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || isOwnWindow(window.getId())) continue;
+            if (window == look.dasherWindow
+                    || (look.dasherWindow == null && look.dasherActive && window.isActive())) {
+                continue;
+            }
+            others.add(window);
+        }
+        Collections.sort(others, (a, b) -> Integer.compare(b.getLayer(), a.getLayer()));
+        int checked = 0;
+        for (AccessibilityWindowInfo window : others) {
+            if (checked >= MAX_CONFIRM_WINDOWS) break;
+            AccessibilityNodeInfo root = look.roots.containsKey(window) ? look.roots.get(window)
+                    : windowRoot(window, true);
+            if (root == null || !isDasher(root)) continue;
+            checked++;
+            Scan candidate = read(root, MAX_CONFIRM_NODES, null);
+            if (candidate.truncated || PersonalText.accountScreen(candidate.text)
+                    || candidate.accept != null || candidate.decline != null) {
+                continue;
+            }
+            if (candidate.chatInput != null || candidate.chatSend != null
+                    || candidate.chatButton != null || candidate.chatThread != null) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private boolean fillChatInput(AccessibilityNodeInfo input, String text, long now) {
+        if (input == null || text == null || text.isEmpty()) return false;
+        ownTaps.began(input, now);
+        boolean filled = false;
+        try {
+            if (!input.isFocused()) {
+                input.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                if (!input.isFocused() && hasClickAction(input)) {
+                    input.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            filled = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        } catch (RuntimeException refused) {
+            filled = false;
+        } finally {
+            ownTaps.ended(SystemClock.uptimeMillis(), filled);
+        }
+        return filled;
+    }
+
+    private boolean tapChatControl(AccessibilityNodeInfo target, long now) {
+        if (target == null || !target.isVisibleToUser() || !target.isEnabled() || !hasClickAction(target)) {
+            return false;
+        }
+        ownTaps.began(target, now);
+        boolean tapped = false;
+        try {
+            tapped = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        } catch (RuntimeException refused) {
+            tapped = false;
+        } finally {
+            ownTaps.ended(SystemClock.uptimeMillis(), tapped);
+        }
+        return tapped;
+    }
+
+    private void stepMessageSend(Scan primaryScan, Look look, long now) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
         if (stopped || scannerFaulted || !phoneReadable() || !Consent.accepted(this)
@@ -3662,46 +3788,59 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("deadline", true);
             return;
         }
-        if (PersonalText.accountScreen(scan.text)) {
+        if (PersonalText.accountScreen(primaryScan.text)) {
             cancelMessageSend("account_screen", true);
             return;
         }
+        Scan scan = primaryScan;
+        boolean needElse = (!session.filledText && scan.chatInput == null
+                && (scan.chatButton == null || (session.navTaps > 0 && scan.chatButtonKey.equals(session.lastNavKey)))
+                && (session.navTaps == 0 || scan.chatThread == null))
+                || (session.filledText && scan.chatSend == null && scan.chatAdjacentSend == null);
+        if (needElse) {
+            Scan elsewhere = chatElsewhere(look);
+            if (elsewhere != null) scan = elsewhere;
+        }
+
+        // Step 1: Chat input visible -> focus and fill exact user-approved text.
         if (scan.chatInput != null && !session.filledText) {
-            Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, session.text);
-            ownTaps.began(scan.chatInput, now);
-            boolean filled = false;
-            try {
-                filled = scan.chatInput.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-            } catch (RuntimeException refused) {
-                filled = false;
-            } finally {
-                ownTaps.ended(SystemClock.uptimeMillis(), filled);
+            boolean filled = fillChatInput(scan.chatInput, session.text, now);
+            session.fillRetries++;
+            if (filled) {
+                session.filledText = true;
+                scanner.removeCallbacks(messageSendTick);
+                scanner.postDelayed(messageSendTick, 220L);
+                return;
             }
-            if (!filled) {
+            if (session.fillRetries >= CustomerMessageSender.MAX_FILL_RETRIES) {
                 cancelMessageSend("set_text_refused", true);
                 return;
             }
-            session.filledText = true;
             scanner.removeCallbacks(messageSendTick);
-            scanner.postDelayed(messageSendTick, 200L);
+            scanner.postDelayed(messageSendTick, CustomerMessageSender.RECHECK_MS);
             return;
         }
+
+        // Step 2: Text filled -> verify it took (retry once for Compose if empty), then tap Send.
         if (session.filledText && !session.tappedSend) {
-            if (scan.chatSend != null && scan.chatSend.isVisibleToUser() && scan.chatSend.isEnabled()
-                    && hasClickAction(scan.chatSend)) {
-                ownTaps.began(scan.chatSend, now);
-                boolean tapped = false;
-                try {
-                    tapped = scan.chatSend.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                } catch (RuntimeException refused) {
-                    tapped = false;
-                } finally {
-                    ownTaps.ended(SystemClock.uptimeMillis(), tapped);
-                }
-                if (tapped) {
+            boolean textConfirmed = scan.chatInput != null
+                    && CustomerMessageSender.hasExpectedText(scan.chatInput, session.text);
+            if (scan.chatInput != null && !textConfirmed && session.fillRetries < CustomerMessageSender.MAX_FILL_RETRIES) {
+                session.fillRetries++;
+                fillChatInput(scan.chatInput, session.text, now);
+                scanner.removeCallbacks(messageSendTick);
+                scanner.postDelayed(messageSendTick, 250L);
+                return;
+            }
+            AccessibilityNodeInfo sendTarget = scan.chatSend;
+            if (sendTarget == null && textConfirmed) {
+                sendTarget = scan.chatAdjacentSend;
+            }
+            if (sendTarget != null && sendTarget.isVisibleToUser() && sendTarget.isEnabled()
+                    && hasClickAction(sendTarget)) {
+                if (tapChatControl(sendTarget, now)) {
                     session.tappedSend = true;
-                    finishMessageSend(session.stage);
+                    finishMessageSend(session.stage, session.text);
                 } else {
                     cancelMessageSend("send_click_refused", true);
                 }
@@ -3711,41 +3850,53 @@ public final class OfferFilterService extends AccessibilityService {
             scanner.postDelayed(messageSendTick, CustomerMessageSender.RECHECK_MS);
             return;
         }
-        if (!session.openedChat && scan.chatButton != null && scan.chatButton.isVisibleToUser()
-                && scan.chatButton.isEnabled() && hasClickAction(scan.chatButton)) {
-            ownTaps.began(scan.chatButton, now);
-            boolean tapped = false;
-            try {
-                tapped = scan.chatButton.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-            } catch (RuntimeException refused) {
-                tapped = false;
-            } finally {
-                ownTaps.ended(SystemClock.uptimeMillis(), tapped);
+
+        // Step 3: Navigate into Dasher's customer chat (up to 2 distinct hops: e.g. Contact -> Message,
+        // or Messages inbox -> customer thread row).
+        if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS) {
+            AccessibilityNodeInfo navTarget = null;
+            String navKey = "";
+            if (scan.chatButton != null
+                    && (session.navTaps == 0 || !scan.chatButtonKey.equals(session.lastNavKey))) {
+                navTarget = scan.chatButton;
+                navKey = scan.chatButtonKey;
+            } else if (session.navTaps >= 1 && scan.chatThread != null
+                    && !scan.chatThreadKey.equals(session.lastNavKey)) {
+                navTarget = scan.chatThread;
+                navKey = scan.chatThreadKey;
             }
-            if (tapped) {
-                session.openedChat = true;
-                scanner.removeCallbacks(messageSendTick);
-                scanner.postDelayed(messageSendTick, CustomerMessageSender.RECHECK_MS);
-            } else {
-                cancelMessageSend("chat_open_refused", true);
+            if (navTarget != null && navTarget.isVisibleToUser() && navTarget.isEnabled()
+                    && hasClickAction(navTarget)) {
+                if (tapChatControl(navTarget, now)) {
+                    session.navTaps++;
+                    session.lastNavKey = navKey;
+                    scanner.removeCallbacks(messageSendTick);
+                    scanner.postDelayed(messageSendTick, CustomerMessageSender.RECHECK_MS);
+                } else {
+                    cancelMessageSend("chat_open_refused", true);
+                }
+                return;
             }
-            return;
         }
-        if (!session.openedChat && now - session.beganAt >= 1_500L) {
-            cancelMessageSend("no_chat_button", true);
+
+        if (session.navTaps == 0 && now - session.beganAt >= CustomerMessageSender.NO_CHAT_TIMEOUT_MS) {
+            cancelMessageSend("no_chat_button (chatBtn=" + (scan.chatButton != null)
+                    + ",input=" + (scan.chatInput != null) + ")", true);
             return;
         }
         scanner.removeCallbacks(messageSendTick);
         scanner.postDelayed(messageSendTick, CustomerMessageSender.RECHECK_MS);
     }
 
-    private void finishMessageSend(CustomerMessages.Stage stage) {
+    private void finishMessageSend(CustomerMessages.Stage stage, String sentText) {
+        long now = SystemClock.uptimeMillis();
         messageSend = null;
         messageSendWatched = false;
         scanner.removeCallbacks(messageSendTick);
         main.post(syncWatch);
-        messageTracker.markSent(stage);
+        messageTracker.markSent(stage, sentText, now);
         messagePrompt = null;
+        scheduleMessageCadence(now);
         DiagnosticLog.log(this, "messages", "customer message sent: stage=" + stage.name());
         onMain(() -> Toast.makeText(this, "Message sent.", Toast.LENGTH_SHORT).show());
         syncOverlay();
@@ -3759,8 +3910,12 @@ public final class OfferFilterService extends AccessibilityService {
         scanner.removeCallbacks(messageSendTick);
         main.post(syncWatch);
         DiagnosticLog.log(this, "messages", "customer message stopped: " + reason
+                + " (navTaps=" + session.navTaps + ",filled=" + session.filledText + ")"
                 + (copyFallback ? " (clipboard fallback)" : ""));
         if (copyFallback && !session.tappedSend) {
+            long now = SystemClock.uptimeMillis();
+            messageTracker.markSent(session.stage, session.text, now);
+            scheduleMessageCadence(now);
             String text = session.text;
             onMain(() -> {
                 boolean copied = CustomerMessageSender.copyToClipboard(this, text);
@@ -4234,8 +4389,8 @@ public final class OfferFilterService extends AccessibilityService {
             declineWaitTouched.incrementAndGet();
             scanner.postAtFrontOfQueue(declineWaitRead);
         }
-        // Any touch of the user's stops an in-flight customer message send at once.
-        if (messageSendWatched && touchAt >= messageSendBeganAt && echo == null) {
+        // Any touch of the user's (after a brief grace for releasing our own Send button) stops an in-flight send at once.
+        if (messageSendWatched && touchAt >= messageSendBeganAt + CustomerMessageSender.TOUCH_GRACE_MS && echo == null) {
             scanner.postAtFrontOfQueue(() -> cancelMessageSend("user_touch", false));
         }
         boolean peeking = peekWatched;
@@ -8143,6 +8298,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (offerOnScreen || scan.acceptLabel || scan.declineLabel) {
             peek.offerSign();
             if (messageSend != null) cancelMessageSend("offer_appeared", false);
+            scanner.removeCallbacks(messageCadenceTick);
             messagePrompt = null;
         }
         boolean bothControls = scan.accept != null && scan.decline != null;
@@ -8203,7 +8359,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (scan.accept == null || scan.decline == null) {
             cancelAutoAccept(true, "offer_controls_incomplete");
             if (offerEvidence) noteEvidenceWithoutControls(offer);
-            return handleOtherScreen(scan, offer, settings, now);
+            return handleOtherScreen(scan, look, offer, settings, now);
         }
         Dashing.seen(this);
         // The standalone parser deliberately ignores +$ / added-distance labels. A visible increment is still
@@ -8647,7 +8803,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /** A Dasher screen without both offer controls: delivery progress, idle, or an offer still loading. */
-    private boolean handleOtherScreen(Scan scan, OfferSnapshot offer, FilterSettings settings, long now) {
+    private boolean handleOtherScreen(Scan scan, Look look, OfferSnapshot offer, FilterSettings settings, long now) {
         if (consumeDeclineError()) return declineError.pending();
         boolean controlsGone = scan.accept == null && scan.decline == null && !scan.acceptLabel && !scan.declineLabel;
         acceptanceObservationEligible = controlsGone && !DasherScene.showsNewOffer(scan.text)
@@ -8731,6 +8887,7 @@ public final class OfferFilterService extends AccessibilityService {
                 DiagnosticLog.log(this, "route", "stored route cleared: " + end + "; no delivery marker");
             }
             ActiveRouteStore.clear(this);
+            scanner.removeCallbacks(messageCadenceTick);
             messageTracker.clear();
             messagePrompt = null;
             cancelMessageSend("route_ended", false);
@@ -8749,6 +8906,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (accepted != null) {
             recordAcceptance(accepted, "you tapped Accept, and Dasher showed a delivery screen");
             applyNotes();
+            if (messageSend == null && DasherScene.showsRoute(scan.text) && CustomerMessageStore.enabled(this)
+                    && Consent.accepted(this) && !PersonalText.accountScreen(scan.text)) {
+                messagePrompt = messageTracker.onRouteScreen(scan.text, now, CustomerMessages.currentLocalHour(),
+                        CustomerMessageStore.load(this));
+                scheduleMessageCadence(now);
+            }
             return false;
         }
         // Neither Accept nor Decline shows: the offer left alone has left the screen. What Dasher shows next is kept
@@ -8832,14 +8995,18 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Optional customer delivery lifecycle messages: advance an explicitly user-approved send, or derive the
         // current stage's customized prompt in memory while on a delivery screen (never over offers or account screens).
-        if (offerGone && !facts && !DeclineConfirmation.isSurface(scan.text) && !DasherScene.showsNewOffer(scan.text)
+        // Do not gate on !facts: real Dasher pickup/delivery screens show "$X.XX this offer", distance, or time, and
+        // chat history can contain "5 min" or "$", while offerGone + showsNewOffer + DeclineConfirmation already
+        // strictly exclude offers and confirmations.
+        if (offerGone && !DeclineConfirmation.isSurface(scan.text) && !DasherScene.showsNewOffer(scan.text)
                 && !PersonalText.accountScreen(scan.text)) {
             if (messageSend != null) {
-                stepMessageSend(scan, now);
+                stepMessageSend(scan, look, now);
             } else if (DasherScene.showsRoute(scan.text) && CustomerMessageStore.enabled(this)
                     && Consent.accepted(this)) {
                 messagePrompt = messageTracker.onRouteScreen(scan.text, now, CustomerMessages.currentLocalHour(),
                         CustomerMessageStore.load(this));
+                scheduleMessageCadence(now);
             }
         }
         if (scan.accept == null && scan.decline == null) {
@@ -10100,7 +10267,9 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private Scan read(AccessibilityNodeInfo root, int maxNodes, BooleanSupplier stop) {
         long started = System.nanoTime();
-        Scan scan = Scan.of(root, maxNodes, stop, pruneMaps(), messageSend != null);
+        CustomerMessageSender.Session send = messageSend;
+        Scan scan = Scan.of(root, maxNodes, stop, pruneMaps(), send != null,
+                send == null ? "" : send.customerFirstName);
         readTraversalNanos += System.nanoTime() - started;
         scanNodes += scan.visited;
         remoteFetches += scan.remoteFetches;
@@ -11090,8 +11259,13 @@ public final class OfferFilterService extends AccessibilityService {
         AccessibilityNodeInfo gear;
         /** Chat controls collected only while an explicitly user-approved customer message send is in flight. */
         AccessibilityNodeInfo chatButton;
+        int chatButtonRank;
+        String chatButtonKey = "";
+        AccessibilityNodeInfo chatThread;
+        String chatThreadKey = "";
         AccessibilityNodeInfo chatInput;
         AccessibilityNodeInfo chatSend;
+        AccessibilityNodeInfo chatAdjacentSend;
         /** Whether an Accept or Decline label showed, with or without a button to tap yet. */
         boolean acceptLabel;
         boolean declineLabel;
@@ -11115,21 +11289,46 @@ public final class OfferFilterService extends AccessibilityService {
         private BooleanSupplier stop;
         private boolean pruneMaps = true;
         private boolean collectChatControls;
+        private String chatCustomerName = "";
+        private List<AccessibilityNodeInfo> chatClickables;
 
         /**
          * @param maxNodes nodes read at most; a window with more is {@link #truncated}
          * @param stop asked before each child is fetched (each a call into Dasher); null to read on regardless
          * @param pruneMaps whether a map's subtree is left unread ({@link MapNodes})
          * @param collectChatControls whether to locate chat controls for an in-flight user-approved message send
+         * @param chatCustomerName customer first name (in memory only) for 2-step inbox row matching
          */
         static Scan of(AccessibilityNodeInfo root, int maxNodes, BooleanSupplier stop, boolean pruneMaps,
-                       boolean collectChatControls) {
+                       boolean collectChatControls, String chatCustomerName) {
             Scan scan = new Scan();
             scan.maxNodes = maxNodes;
             scan.stop = stop;
             scan.pruneMaps = pruneMaps;
             scan.collectChatControls = collectChatControls;
+            scan.chatCustomerName = chatCustomerName == null ? "" : chatCustomerName;
+            if (collectChatControls) scan.chatClickables = new ArrayList<>();
             scan.visit(root, 0);
+            if (collectChatControls && scan.chatInput != null && scan.chatSend == null
+                    && scan.chatClickables != null && !scan.chatClickables.isEmpty()) {
+                Rect inputBounds = new Rect();
+                scan.chatInput.getBoundsInScreen(inputBounds);
+                if (!inputBounds.isEmpty()) {
+                    AccessibilityNodeInfo best = null;
+                    int bestRight = Integer.MIN_VALUE;
+                    for (AccessibilityNodeInfo candidate : scan.chatClickables) {
+                        if (CustomerMessageSender.isAdjacentSendCandidate(candidate, inputBounds)) {
+                            Rect cb = new Rect();
+                            candidate.getBoundsInScreen(cb);
+                            if (cb.right > bestRight) {
+                                bestRight = cb.right;
+                                best = candidate;
+                            }
+                        }
+                    }
+                    scan.chatAdjacentSend = best;
+                }
+            }
             return scan;
         }
 
@@ -11145,9 +11344,26 @@ public final class OfferFilterService extends AccessibilityService {
                 if (node.isEnabled() && hasClickAction(node)) {
                     actionable = true;
                     clickable++;
+                    if (collectChatControls && chatClickables != null && chatClickables.size() < 96) {
+                        chatClickables.add(node);
+                    }
                 }
-                if (collectChatControls && chatInput == null && CustomerMessageSender.isChatInput(node)) {
-                    chatInput = node;
+                if (collectChatControls) {
+                    if (chatInput == null && CustomerMessageSender.isChatInput(node)) {
+                        chatInput = node;
+                    }
+                    int idRank = CustomerMessageSender.chatOpenNodeRank(node);
+                    if (idRank > chatButtonRank) {
+                        AccessibilityNodeInfo target = clickTarget(node);
+                        if (target != null) {
+                            chatButton = target;
+                            chatButtonRank = idRank;
+                            chatButtonKey = CustomerMessageSender.navKey(node, "");
+                        }
+                    }
+                    if (chatSend == null && CustomerMessageSender.isChatSendNode(node)) {
+                        chatSend = clickTarget(node);
+                    }
                 }
                 addLabel(node, node.getText());
                 addLabel(node, node.getContentDescription());
@@ -11207,8 +11423,21 @@ public final class OfferFilterService extends AccessibilityService {
             if (!text.contains(label)) text.add(label);
             if (gear == null && GEAR_LABEL.equalsIgnoreCase(label)) gear = node;
             if (collectChatControls) {
-                if (chatButton == null && CustomerMessageSender.isChatOpenLabel(label)) {
-                    chatButton = clickTarget(node);
+                int rank = CustomerMessageSender.chatOpenRank(label);
+                if (rank > chatButtonRank) {
+                    AccessibilityNodeInfo target = clickTarget(node);
+                    if (target != null) {
+                        chatButton = target;
+                        chatButtonRank = rank;
+                        chatButtonKey = CustomerMessageSender.navKey(node, label);
+                    }
+                }
+                if (chatThread == null && CustomerMessageSender.isCustomerThreadLabel(label, chatCustomerName)) {
+                    AccessibilityNodeInfo target = clickTarget(node);
+                    if (target != null) {
+                        chatThread = target;
+                        chatThreadKey = CustomerMessageSender.navKey(node, label);
+                    }
                 }
                 if (chatSend == null && CustomerMessageSender.isChatSendLabel(label)) {
                     chatSend = clickTarget(node);

@@ -112,12 +112,17 @@ final class CustomerMessageDialogs {
                     onWayToggle.isChecked(), dropOffToggle.isChecked());
             CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
             int hour = CustomerMessages.currentLocalHour();
-            previewGreeting.setText("Greeting: "
-                    + CustomerMessages.compose(CustomerMessages.Stage.GREETING, sample, cfg, hour, 0));
-            previewOnWay.setText("On the way: "
-                    + CustomerMessages.compose(CustomerMessages.Stage.ON_THE_WAY, sample, cfg, hour, 0));
-            previewDropOff.setText("Drop-off: "
-                    + CustomerMessages.compose(CustomerMessages.Stage.DROP_OFF, sample, cfg, hour, 0));
+            java.util.Set<String> used = new java.util.LinkedHashSet<>();
+            String greeting = CustomerMessages.compose(CustomerMessages.Stage.GREETING, sample, cfg, hour, 0);
+            used.addAll(FoodEmoji.extractEmojis(greeting));
+            CustomerMessages.DeliveryContext afterGreeting = sample.withPrior(true, false, used);
+            String onWay = CustomerMessages.compose(CustomerMessages.Stage.ON_THE_WAY, afterGreeting, cfg, hour, 0);
+            used.addAll(FoodEmoji.extractEmojis(onWay));
+            CustomerMessages.DeliveryContext afterOnWay = sample.withPrior(true, false, used);
+            String dropOff = CustomerMessages.compose(CustomerMessages.Stage.DROP_OFF, afterOnWay, cfg, hour, 0);
+            previewGreeting.setText("Greeting: " + greeting);
+            previewOnWay.setText("On the way: " + onWay);
+            previewDropOff.setText("Drop-off: " + dropOff);
         };
 
         for (int i = 0; i < tones.length; i++) {

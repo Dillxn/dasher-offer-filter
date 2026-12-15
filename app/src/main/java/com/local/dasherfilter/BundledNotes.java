@@ -590,6 +590,12 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.72",
+                "Customer delivery messages now keep emojis fresh across a whole conversation, pace automatic prompts "
+                        + "so rapid pickups never double-text customers, and distinguish pickup/receipt screens from "
+                        + "drop-off.",
+                "In-app Send is more reliable across pickup screens with pay or time figures, 2-step chat/contact "
+                        + "flows, and Compose chat inputs.");
         release("0.6.71",
                 "Optional Customer delivery messages (off by default in Settings): prompts you with customized "
                         + "greeting, store-wait, on-the-way and drop-off messages using the customer's first name, "

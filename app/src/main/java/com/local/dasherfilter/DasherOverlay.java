@@ -878,7 +878,7 @@ final class DasherOverlay implements DasherTab.Listener {
      */
     private void syncMessageCard() {
         boolean wanted = messagePrompt != null && !suspended && !dragging && !oursBeside
-                && scene == DasherScene.ROUTE && !area.isEmpty() && CustomerMessageStore.enabled(service);
+                && verdict == null && !area.isEmpty() && CustomerMessageStore.enabled(service);
         if (!wanted) {
             hideMessageCard();
             return;
