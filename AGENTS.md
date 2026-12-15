@@ -16,6 +16,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.75 (15 December 2026): fix stuck "Reconnect background offers" screen
+
+- The owner reported on 0.6.74: "i'm getting stuck on a 'reconnect background offers' screen even after reconnecting it".
+- **Root cause (`SetupFlow`):** On Android 15/16 after an in-place APK update, `NotificationManager.isNotificationListenerAccessGranted` stays true while `OfferNotificationService` remains unbound (`active == null`) and `requestRebind()` alone can silently no-op. Returning from Notification Access also left `listenerMissingSince` past `GRACE_MS`, and `Screen.BACKGROUND_RECONNECT` had no secondary link—locking the user out of the homepage, Settings, and Check for updates even while screen reading was connected.
+- **Fix (`SetupFlow.java`):** `kickListenerRebind()` cycles `OfferNotificationService` via `PackageManager.setComponentEnabledSetting(DISABLED -> ENABLED, DONT_KILL_APP)` before `requestRebind()`; `resumed()` resets `listenerMissingSince` and `reconnectAskedAt` and nudges rebind when returning from Notification Access; `Screen.BACKGROUND_RECONNECT` now shows a `"Continue without background offers"` link (`Action.CONTINUE_WITHOUT_BACKGROUND`, sets `skipBackgroundReconnect` until Android binds the listener).
+- No new data/permissions/actions: Notice 53 and Terms/Privacy 0.6.71 unchanged; no kept suites changed, none added.
+
 # 0.6.74 (15 December 2026): fix prompt tap pass-through, harden E2E chat send, clean scanner keywords
 
 - The owner reported on 0.6.73: "e2e send message flow almost never works correctly. safety scan on previous apk install failed btw also" (clarifying: taps on Send passed through to Dasher or copied without opening chat, and Google Play Protect flagged the APK as unsafe/harmful).

@@ -1,3 +1,12 @@
+## 0.6.75 — Fix stuck "Reconnect background offers" screen
+
+Version 0.6.75 (code 167) fixes a bug where Android 15/16 could leave `OfferNotificationService` unbound after an APK update and trap the user on the **Reconnect background offers** screen:
+
+- **Stronger NotificationListener rebind (`SetupFlow.kickListenerRebind`).** Tapping **Reconnect** (or returning from Android's Notification Access page with access enabled) now cycles `OfferNotificationService`'s component state (`DISABLED → ENABLED` with `DONT_KILL_APP`) right before calling `NotificationListenerService.requestRebind`, clearing stale post-update Android listener bindings where `requestRebind` alone silently no-ops.
+- **Fresh grace window on return.** Returning from Notification Access settings resets `listenerMissingSince` and `reconnectAskedAt` so Android gets a clean 5-second binding window instead of immediately re-showing the reconnect wall.
+- **Always an escape hatch.** Added a **"Continue without background offers"** link on **Reconnect background offers** so screen reading, settings, customer messages, and Check for updates remain accessible even if Android delays or blocks background listener binding (and background offers automatically resume as soon as Android binds the listener).
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.74 — Fix prompt tap pass-through, harden E2E chat send & clean scanner keywords
 
 Version 0.6.74 (code 166) fixes the root causes behind customer message prompts ignoring taps or failing to open Dasher chat, and cleans up sensitive keyword literals in `CustomerMessageSender`:

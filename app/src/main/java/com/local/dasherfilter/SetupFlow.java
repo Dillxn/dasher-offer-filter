@@ -57,8 +57,8 @@ final class SetupFlow {
 
     /** What a button on setup's page does. */
     enum Action {
-        OPEN_ACCESSIBILITY, OPEN_APP_INFO, OPEN_NOTIFICATION_ACCESS, RECONNECT, ALLOW_ALERTS, ALLOW_LOCATION, NOT_NOW,
-        START, SET_MY_OWN
+        OPEN_ACCESSIBILITY, OPEN_APP_INFO, OPEN_NOTIFICATION_ACCESS, RECONNECT, CONTINUE_WITHOUT_BACKGROUND,
+        ALLOW_ALERTS, ALLOW_LOCATION, NOT_NOW, START, SET_MY_OWN
     }
 
     /** One step as setup's page shows it. */
@@ -186,6 +186,7 @@ final class SetupFlow {
     static final String TRY_AGAIN = "Try the switch again";
     static final String OPEN_NOTIFICATION_ACCESS = "Open notification access";
     static final String RECONNECT = "Reconnect";
+    static final String CONTINUE_WITHOUT_BACKGROUND = "Continue without background offers";
     static final String ALLOW_ALERTS = "Allow alerts";
     static final String ALLOW_LOCATION = "Allow location";
     static final String NOT_NOW = "Not now";
@@ -220,6 +221,8 @@ final class SetupFlow {
     private long readerMissingSince = -1;
     private long listenerMissingSince = -1;
     private long reconnectAskedAt = -1;
+    /** User chose to continue to the homepage while Android keeps the notification listener unbound. */
+    private boolean skipBackgroundReconnect;
     /** The screen shown last, for the log (null: none). */
     private Screen shown;
 
@@ -308,11 +311,13 @@ final class SetupFlow {
         if (prefs.contains(PHASE_BACKGROUND)) prefs.edit().remove(PHASE_BACKGROUND).apply();
         if (OfferNotificationService.isConnected()) {
             listenerMissingSince = -1;
-        } else {
+            skipBackgroundReconnect = false;
+        } else if (!skipBackgroundReconnect) {
             if (listenerMissingSince < 0 || now < listenerMissingSince) listenerMissingSince = now;
             if (now - listenerMissingSince >= GRACE_MS) {
                 return new Page(Screen.BACKGROUND_RECONNECT, walking ? 2 : 0, of, RECONNECT_TITLE,
-                        Collections.singletonList(RECONNECT_WORDS), RECONNECT, Action.RECONNECT, null, null);
+                        Collections.singletonList(RECONNECT_WORDS), RECONNECT, Action.RECONNECT,
+                        CONTINUE_WITHOUT_BACKGROUND, Action.CONTINUE_WITHOUT_BACKGROUND);
             }
         }
         if (!walking) return null;
@@ -438,6 +443,11 @@ final class SetupFlow {
             String phase = phaseKey(sent);
             if (on(sent)) {
                 edit.remove(phase);
+                if (sent == RestrictedSettingsGuide.Access.NOTIFICATIONS) {
+                    listenerMissingSince = SystemClock.elapsedRealtime();
+                    reconnectAskedAt = -1;
+                    if (!OfferNotificationService.isConnected()) kickListenerRebind();
+                }
                 DiagnosticLog.log(activity, "setup", name(sent) + " on, back from Android's page");
             } else if (TRY.equals(why) && mayBeBlocked(sent, prefs, mode)) {
                 edit.putString(phase, BLOCKED);
@@ -535,6 +545,10 @@ final class SetupFlow {
             case RECONNECT:
                 reconnect();
                 break;
+            case CONTINUE_WITHOUT_BACKGROUND:
+                skipBackgroundReconnect = true;
+                DiagnosticLog.log(activity, "setup", "continued without background offers while listener unbound");
+                break;
             case ALLOW_ALERTS:
                 allowAlerts();
                 break;
@@ -625,17 +639,42 @@ final class SetupFlow {
                 && now - reconnectAskedAt < RECONNECT_GRACE_MS;
         if (!askedLately) {
             reconnectAskedAt = now;
-            try {
-                NotificationListenerService.requestRebind(new ComponentName(activity, OfferNotificationService.class));
+            listenerMissingSince = SystemClock.elapsedRealtime();
+            if (kickListenerRebind()) {
                 DiagnosticLog.log(activity, "setup", "notification access allowed but not connected; rebind asked");
                 ReadingStopped.afterRebind(activity);
                 toast(REBINDING);
                 return;
-            } catch (RuntimeException refused) {
-                DiagnosticLog.log(activity, "setup", "rebind refused: " + refused.getClass().getSimpleName());
             }
         }
         openNotificationAccess(true);
+    }
+
+    /**
+     * Cycles OfferNotificationService's component enabled state (DISABLED -> ENABLED with DONT_KILL_APP) before
+     * calling {@link NotificationListenerService#requestRebind}, which clears stale Android 14-16 post-update
+     * listener bindings where {@code requestRebind} alone silently no-ops.
+     */
+    private boolean kickListenerRebind() {
+        ComponentName component = new ComponentName(activity, OfferNotificationService.class);
+        try {
+            PackageManager pm = activity.getPackageManager();
+            if (pm != null) {
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP);
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to requestRebind below.
+        }
+        try {
+            NotificationListenerService.requestRebind(component);
+            return true;
+        } catch (RuntimeException refused) {
+            DiagnosticLog.log(activity, "setup", "rebind refused: " + refused.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /**
