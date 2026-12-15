@@ -1,10 +1,10 @@
 {
   "packageName": "com.local.dasherfilter",
-  "versionCode": 165,
-  "versionName": "0.6.73",
+  "versionCode": 166,
+  "versionName": "0.6.74",
   "apkUrl": "https://api.github.com/repos/Dillxn/dasher-offer-filter/contents/release/OfferFilter.apk?ref=main",
-  "sha256": "88745838bb166ca5f02be48c720b1d209d58b1448a095d361f48a94d3c205d51",
+  "sha256": "7e94940f0ffd8fb2d78bd23874ecfa579649861100a4e90740ffc57c284626a5",
   "size": 1650579,
   "encoding": "raw",
-  "sourceCommit": "a8481a20bdb7b2e5eea8356c828eba2c6210980e"
+  "sourceCommit": "602a08f0d76e7ad9b9faf8b57020426816454f75"
 }
