@@ -310,6 +310,8 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Readiness location;
     private Readiness locationAllTheTime;
     private Switch areasToggle;
+    private Switch customerMessagesToggle;
+    private Button customerMessagesRow;
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
     private Button feedbackRow;
@@ -1798,6 +1800,28 @@ public final class MainActivity extends Activity implements Updater.Busy {
             if (on && !AreaMap.hasPermission(this)) askForLocation();
             refresh();
         });
+        customerMessagesToggle = ui.toggle(switches, CustomerMessageDialogs.SWITCH_TITLE,
+                CustomerMessageStore.enabled(this));
+        customerMessagesToggle.setText(ui.twoLines(CustomerMessageDialogs.SWITCH_TITLE,
+                CustomerMessageDialogs.SWITCH_LINE));
+        customerMessagesToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == CustomerMessageStore.enabled(this)) return;
+            if (!on) {
+                CustomerMessageStore.setEnabled(this, false);
+                OfferFilterService.customerMessagesConfigChanged();
+                DiagnosticLog.log(this, "messages", "customer delivery messages turned off in Settings");
+                refreshSettings();
+                return;
+            }
+            customerMessagesToggle.setChecked(false);
+            CustomerMessageDialogs.confirmEnable(this, customerMessagesToggle, () -> {
+                OfferFilterService.customerMessagesConfigChanged();
+                refreshSettings();
+            });
+        });
+        customerMessagesRow = ui.listRow(switches, CustomerMessageDialogs.CUSTOMIZE_ROW,
+                () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings));
+        ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
         // The skip list (0.6.10) exists nowhere else: its stores, each removable.
         skippedRow = ui.listRow(switches, SKIPPED_STORES, this::showSkippedStores);
         showSkippedCount();
@@ -2171,6 +2195,13 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (showingSettings) ui.setRow(feedbackRow, FeedbackDialogs.SETTINGS, Feedback.status(this));
         boolean diagnostics = Feedback.diagnosticsOn(this);
         if (diagnosticsToggle.isChecked() != diagnostics) diagnosticsToggle.setChecked(diagnostics);
+        boolean messagesOn = CustomerMessageStore.enabled(this);
+        if (customerMessagesToggle != null && customerMessagesToggle.isChecked() != messagesOn) {
+            customerMessagesToggle.setChecked(messagesOn);
+        }
+        if (customerMessagesRow != null) {
+            ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
+        }
     }
 
     /** A submission changed (sent, waiting, refused): Settings' line follows, if the page is up. */
@@ -3200,6 +3231,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
                     RestartSuppression.clear(this);
                     AutoAcceptMemory.clear(this);
                     ScannerFailure.clear(this);
+                    OfferFilterService.clearCustomerMessages();
                     // Automatic diagnostics not yet sent, what this dash counted for them, and stop summaries (their
                     // files go off this thread; a summary being built is never queued).
                     Feedback.clearAutomatic(this);
