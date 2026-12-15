@@ -123,15 +123,15 @@ final class MessagePromptCard extends LinearLayout {
         actions.setOrientation(HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
 
-        sendButton = compactButton(context, "Send", true);
+        sendButton = compactButton(context, "Copy & chat", true);
         sendButton.setOnClickListener(v -> {
             if (this.listener != null && current != null && sendButton.isEnabled()) {
                 sendButton.setEnabled(false);
-                sendButton.setText("Sending…");
+                sendButton.setText("Opening…");
                 this.listener.sendApproved(current);
             }
         });
-        LayoutParams sendParams = new LayoutParams(0, ui.dp(38), 1.3f);
+        LayoutParams sendParams = new LayoutParams(0, ui.dp(38), 1.4f);
         sendParams.setMarginEnd(ui.dp(6));
         actions.addView(sendButton, sendParams);
 
@@ -147,7 +147,7 @@ final class MessagePromptCard extends LinearLayout {
         copyButton.setOnClickListener(v -> {
             if (this.listener != null && current != null) this.listener.copyMessage(current);
         });
-        LayoutParams copyParams = new LayoutParams(0, ui.dp(38), 0.85f);
+        LayoutParams copyParams = new LayoutParams(0, ui.dp(38), 0.75f);
         actions.addView(copyButton, copyParams);
 
         addView(actions, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -176,7 +176,7 @@ final class MessagePromptCard extends LinearLayout {
         contextHint.setVisibility(prompt.contextHint.isEmpty() ? GONE : VISIBLE);
         preview.setText(prompt.message);
         sendButton.setEnabled(true);
-        sendButton.setText(prompt.alreadySent ? "Send again" : "Send");
+        sendButton.setText(prompt.alreadySent ? "Copy & chat" : "Copy & chat");
         swapButton.setText("Swap " + (prompt.variantIndex + 1) + "/" + prompt.variantCount);
         setContentDescription("Customer message suggestion for " + prompt.badge + ": " + prompt.message);
     }

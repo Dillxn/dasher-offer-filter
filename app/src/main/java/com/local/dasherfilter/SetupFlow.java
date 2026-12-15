@@ -650,24 +650,9 @@ final class SetupFlow {
         openNotificationAccess(true);
     }
 
-    /**
-     * Cycles OfferNotificationService's component enabled state (DISABLED -> ENABLED with DONT_KILL_APP) before
-     * calling {@link NotificationListenerService#requestRebind}, which clears stale Android 14-16 post-update
-     * listener bindings where {@code requestRebind} alone silently no-ops.
-     */
+    /** Asks Android to rebind OfferNotificationService without disabling or altering manifest components. */
     private boolean kickListenerRebind() {
         ComponentName component = new ComponentName(activity, OfferNotificationService.class);
-        try {
-            PackageManager pm = activity.getPackageManager();
-            if (pm != null) {
-                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                        PackageManager.DONT_KILL_APP);
-                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                        PackageManager.DONT_KILL_APP);
-            }
-        } catch (RuntimeException ignored) {
-            // Fall through to requestRebind below.
-        }
         try {
             NotificationListenerService.requestRebind(component);
             return true;

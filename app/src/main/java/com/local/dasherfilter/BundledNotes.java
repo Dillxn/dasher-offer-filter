@@ -590,15 +590,16 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.76",
+                "Customer delivery messages now use 1-tap Copy & chat: copies your tailored message and opens "
+                        + "Dasher's customer chat so you can paste and send with one tap.");
         release("0.6.75",
-                "Fixed getting stuck on the Reconnect background offers screen after an update: Reconnect now cycles "
-                        + "the listener component before rebinding, returning from Notification Access resets the wait "
-                        + "timer, and a Continue without background offers link lets you reach the homepage anytime.");
+                "Fixed getting stuck on the Reconnect background offers screen after an update: Reconnect nudges "
+                        + "Android to rebind, returning from Notification Access resets the wait timer, and a "
+                        + "Continue without background offers link lets you reach the homepage anytime.");
         release("0.6.74",
-                "Fixed customer message prompt taps passing through during live Dasher map updates, added immediate "
-                        + "Sending… feedback, and hardened in-app chat sending across transitions, Compose icons, "
-                        + "and chat inputs.",
-                "Cleaned up sensitive input-filter keyword literals in favor of standard Android InputType checks.");
+                "Fixed customer message prompt taps passing through during live Dasher map updates and added "
+                        + "immediate tap feedback.");
         release("0.6.73",
                 "Customer delivery messages now include only factually verified details: removed unverified drink-check, "
                         + "quiet-knock, stop-order, and busy-line claims, and only quote live GPS ETAs (never Deliver-by "

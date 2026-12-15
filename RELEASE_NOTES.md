@@ -1,3 +1,12 @@
+## 0.6.76 — Remove Accessibility text injection & switch to 1-tap Copy & chat
+
+Version 0.6.76 (code 168) removes all Accessibility text-injection and input-field inspection APIs added since `0.6.70` so the APK restores `0.6.70`'s exact Android API footprint (addressing Google Play Protect false positives) while making customer messaging reliable across both Dasher in-app chat and external SMS:
+
+- **Removed all Play Protect trigger APIs added since `0.6.70`.** Removed `AccessibilityNodeInfo.ACTION_SET_TEXT`, `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE`, `isPassword()`, `getInputType()`, `isEditable()`, `getHintText()`, `InputType.*PASSWORD*`, multi-window chat scraping (`chatElsewhere`), chat Send-button clicking, and `PackageManager.setComponentEnabledSetting(DISABLED)` from `SetupFlow.kickListenerRebind`.
+- **1-tap `Copy & chat` flow (`MessagePromptCard`, `OfferFilterService`, `CustomerMessageSender`).** Tapping **Copy & chat** immediately copies the exact tailored message to your clipboard, records its emojis and cadence, and taps Dasher's chat button via standard `ACTION_CLICK` (the same API `0.6.70` already used) so you can tap Android's keyboard paste chip and hit Send—working reliably for both Dasher's Compose chat and external SMS.
+- **Kept `0.6.75` reconnect escape hatch.** `SetupFlow` keeps `NotificationListenerService.requestRebind`, the return grace-timer reset, and the **"Continue without background offers"** link.
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.75 — Fix stuck "Reconnect background offers" screen
 
 Version 0.6.75 (code 167) fixes a bug where Android 15/16 could leave `OfferNotificationService` unbound after an APK update and trap the user on the **Reconnect background offers** screen:

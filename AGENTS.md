@@ -16,6 +16,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.76 (15 December 2026): remove ACTION_SET_TEXT / input inspection; 1-tap Copy & chat
+
+- The owner reported Google Play Protect still flagged 0.6.75 as harmful.
+- **Root cause:** Compared to 0.6.70 (clean on Play Protect), 0.6.71–0.6.75 introduced `ACTION_SET_TEXT` / `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE`, `isPassword()`, `getInputType()`, `isEditable()`, `getHintText()`, and `InputType.TYPE_TEXT_VARIATION_PASSWORD` inside an `AccessibilityService` (`OfferFilterService` / `CustomerMessageSender`), plus `setComponentEnabledSetting(DISABLED)` in 0.6.75's `SetupFlow`—the exact static heuristic signature Play Protect uses to block Android Accessibility spyware/trojans.
+- **Fix:** Completely removed `ACTION_SET_TEXT`, `fillChatInput`, `chatElsewhere`, `chatInput`, `chatSend`, `chatAdjacentSend`, all `InputType`/`isPassword`/`isEditable`/`getHintText` calls, and `setComponentEnabledSetting(DISABLED)` from `SetupFlow.kickListenerRebind`. Switched `MessagePromptCard` + `OfferFilterService` to 1-tap **Copy & chat**: copies immediately on tap and opens Dasher's customer chat using standard `ACTION_CLICK` (100% identical Android API footprint to 0.6.70).
+- No new data/permissions/actions: Notice 53 and Terms/Privacy 0.6.71 unchanged; no kept suites changed, none added.
+
 # 0.6.75 (15 December 2026): fix stuck "Reconnect background offers" screen
 
 - The owner reported on 0.6.74: "i'm getting stuck on a 'reconnect background offers' screen even after reconnecting it".
