@@ -1,12 +1,16 @@
 package com.local.dasherfilter;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Deterministic, offline food and store emoji matching for customer delivery messages. No network call and no language
- * model: specific food items read on Dasher's screen take priority over the store's name, and multi-word phrases run
- * before single words so "ice cream" or "boba tea" pick their own icon.
+ * model: specific food items read on Dasher's screen take priority and are never padded with a guessed chain emoji.
+ * When item text is unavailable, only unambiguous specialty chains receive a specific item icon; broad multi-menu
+ * restaurants use a neutral dining icon, convenience/retail stores use a bag icon, and unknown stores omit the icon.
  */
 final class FoodEmoji {
     private FoodEmoji() {}
@@ -16,26 +20,28 @@ final class FoodEmoji {
             // Cold sweets & bakery phrases (before generic coffee/cream/bread)
             {"ice cream", "🍦"}, {"frozen yogurt", "🍦"}, {"soft serve", "🍦"}, {"milkshake", "🥤"},
             {"mcflurry", "🍦"}, {"blizzard", "🍦"}, {"sundae", "🍨"}, {"gelato", "🍨"}, {"sorbet", "🍨"},
-            {"cinnamon roll", "🥐"}, {"chocolate chip", "🍪"}, {"funnel cake", "🍩"}, {"cheesecake", "🍰"},
-            {"apple pie", "🥧"}, {"pumpkin pie", "🥧"}, {"pecan pie", "🥧"}, {"key lime", "🥧"},
-            {"french toast", "🥞"}, {"hash brown", "🥔"}, {"breakfast burrito", "🌯"}, {"egg mcmuffin", "🍳"},
-            {"breakfast sandwich", "🥪"}, {"biscuit and gravy", "🥐"},
+            {"chocolate chip cookie", "🍪"}, {"chocolate chip cookies", "🍪"}, {"funnel cake", "🍩"},
+            {"cheesecake", "🍰"}, {"apple pie", "🥧"}, {"pumpkin pie", "🥧"}, {"pecan pie", "🥧"},
+            {"key lime pie", "🥧"}, {"french toast", "🥞"}, {"hash brown", "🥔"}, {"hash browns", "🥔"},
+            {"breakfast burrito", "🌯"}, {"egg mcmuffin", "🍳"}, {"breakfast sandwich", "🥪"},
 
             // Drinks (kept distinct so food + drink pairing works cleanly)
-            {"bubble tea", "🧋"}, {"boba tea", "🧋"}, {"milk tea", "🧋"}, {"brown sugar", "🧋"},
+            {"bubble tea", "🧋"}, {"boba tea", "🧋"}, {"milk tea", "🧋"},
+            {"brown sugar boba", "🧋"}, {"brown sugar milk tea", "🧋"},
             {"cold brew", "☕"}, {"iced coffee", "☕"}, {"iced latte", "☕"}, {"hot chocolate", "☕"},
-            {"chai latte", "☕"}, {"matcha latte", "🍵"}, {"green tea", "🍵"}, {"iced tea", "🧋"},
+            {"chai latte", "☕"}, {"matcha latte", "🍵"}, {"green tea", "🍵"}, {"iced tea", "🥤"},
             {"sweet tea", "🥤"}, {"root beer", "🥤"}, {"dr pepper", "🥤"}, {"mountain dew", "🥤"},
-            {"orange juice", "🧃"}, {"apple juice", "🧃"}, {"fruit punch", "🥤"}, {"strawberry shake", "🥤"},
-            {"chocolate shake", "🥤"}, {"vanilla shake", "🥤"}, {"pina colada", "🥤"},
+            {"baja blast", "🥤"}, {"orange juice", "🧃"}, {"apple juice", "🧃"}, {"fruit punch", "🥤"},
+            {"strawberry shake", "🥤"}, {"chocolate shake", "🥤"}, {"vanilla shake", "🥤"}, {"pina colada", "🥤"},
 
             // Asian & noodle phrases
             {"pad thai", "🍜"}, {"lo mein", "🍜"}, {"chow mein", "🍜"}, {"fried rice", "🍚"},
-            {"white rice", "🍚"}, {"brown rice", "🍚"}, {"sushi roll", "🍣"}, {"california roll", "🍣"},
-            {"spicy tuna", "🍣"}, {"poke bowl", "🍣"}, {"dim sum", "🥟"}, {"spring roll", "🥟"},
-            {"egg roll", "🥟"}, {"crab rangoon", "🥟"}, {"orange chicken", "🥡"}, {"general tso", "🥡"},
-            {"kung pao", "🥡"}, {"sweet and sour", "🥡"}, {"butter chicken", "🍛"}, {"tikka masala", "🍛"},
-            {"chicken curry", "🍛"}, {"garlic naan", "🫓"}, {"miso soup", "🍜"}, {"tonkotsu", "🍜"},
+            {"white rice", "🍚"}, {"brown rice", "🍚"}, {"rice bowl", "🍚"}, {"noodle bowl", "🍜"},
+            {"sushi roll", "🍣"}, {"california roll", "🍣"}, {"spicy tuna", "🍣"}, {"poke bowl", "🍣"},
+            {"dim sum", "🥟"}, {"spring roll", "🥟"}, {"egg roll", "🥟"}, {"crab rangoon", "🥟"},
+            {"orange chicken", "🥡"}, {"general tso", "🥡"}, {"kung pao", "🥡"}, {"sweet and sour", "🥡"},
+            {"butter chicken", "🍛"}, {"tikka masala", "🍛"}, {"chicken curry", "🍛"},
+            {"garlic naan", "🫓"}, {"miso soup", "🍜"}, {"tonkotsu", "🍜"},
 
             // Mexican & Tex-Mex phrases
             {"burrito bowl", "🌯"}, {"crunchwrap", "🌮"}, {"carne asada", "🌮"}, {"chips and queso", "🧀"},
@@ -44,19 +50,23 @@ final class FoodEmoji {
             // Burgers, sandwiches, chicken & American phrases
             {"big mac", "🍔"}, {"quarter pounder", "🍔"}, {"baconator", "🍔"}, {"double cheeseburger", "🍔"},
             {"veggie burger", "🍔"}, {"turkey burger", "🍔"}, {"chicken sandwich", "🥪"}, {"grilled cheese", "🥪"},
-            {"philly cheesesteak", "🥪"}, {"cheesesteak", "🥪"}, {"club sandwich", "🥪"}, {"pulled pork", "🍖"},
-            {"baby back", "🍖"}, {"fried chicken", "🍗"}, {"chicken wings", "🍗"}, {"boneless wings", "🍗"},
-            {"chicken tenders", "🍗"}, {"chicken nuggets", "🍗"}, {"chicken strips", "🍗"}, {"hot wings", "🍗"},
-            {"buffalo wings", "🍗"}, {"hot dog", "🌭"}, {"corn dog", "🌭"}, {"chili dog", "🌭"},
-            {"french fries", "🍟"}, {"curly fries", "🍟"}, {"waffle fries", "🍟"}, {"sweet potato fries", "🍟"},
-            {"cheese fries", "🍟"}, {"tater tots", "🍟"}, {"onion rings", "🧅"}, {"mozzarella sticks", "🧀"},
-            {"mac and cheese", "🧀"}, {"mac & cheese", "🧀"}, {"garlic bread", "🥖"}, {"breadsticks", "🥖"},
-            {"caesar salad", "🥗"}, {"cobb salad", "🥗"}, {"greek salad", "🥗"}, {"acai bowl", "🥣"},
-            {"grain bowl", "🥗"}, {"clam chowder", "🍲"}, {"tomato soup", "🍲"}, {"chicken noodle", "🍲"},
-            {"fish and chips", "🐟"}, {"shrimp scampi", "🍤"}, {"lobster roll", "🦞"}, {"crab legs", "🦀"},
-            {"pepperoni pizza", "🍕"}, {"cheese pizza", "🍕"}, {"deep dish", "🍕"}, {"flatbread pizza", "🍕"},
-            {"chicken alfredo", "🍝"}, {"spaghetti", "🍝"}, {"fettuccine", "🍝"}, {"lasagna", "🍝"},
-            {"ravioli", "🍝"}, {"penne", "🍝"}, {"rigatoni", "🍝"}, {"tortellini", "🍝"},
+            {"philly cheesesteak", "🥪"}, {"cheesesteak", "🥪"}, {"club sandwich", "🥪"},
+            {"sub sandwich", "🥪"}, {"italian sub", "🥪"}, {"turkey sub", "🥪"}, {"chicken sub", "🥪"},
+            {"meatball sub", "🥪"}, {"steak sub", "🥪"}, {"veggie sub", "🥪"}, {"club sub", "🥪"},
+            {"chicken wrap", "🌯"}, {"turkey wrap", "🌯"}, {"caesar wrap", "🌯"}, {"breakfast wrap", "🌯"},
+            {"pulled pork", "🍖"}, {"baby back", "🍖"}, {"fried chicken", "🍗"}, {"chicken wings", "🍗"},
+            {"boneless wings", "🍗"}, {"chicken tenders", "🍗"}, {"chicken nuggets", "🍗"}, {"chicken strips", "🍗"},
+            {"hot wings", "🍗"}, {"buffalo wings", "🍗"}, {"hot dog", "🌭"}, {"corn dog", "🌭"},
+            {"chili dog", "🌭"}, {"french fries", "🍟"}, {"curly fries", "🍟"}, {"waffle fries", "🍟"},
+            {"sweet potato fries", "🍟"}, {"cheese fries", "🍟"}, {"tater tots", "🍟"}, {"onion rings", "🧅"},
+            {"mozzarella sticks", "🧀"}, {"mac and cheese", "🧀"}, {"mac & cheese", "🧀"},
+            {"garlic bread", "🥖"}, {"breadsticks", "🥖"}, {"caesar salad", "🥗"}, {"cobb salad", "🥗"},
+            {"greek salad", "🥗"}, {"acai bowl", "🥣"}, {"grain bowl", "🥗"}, {"clam chowder", "🍲"},
+            {"tomato soup", "🍲"}, {"chicken noodle", "🍲"}, {"fish and chips", "🐟"}, {"shrimp scampi", "🍤"},
+            {"lobster roll", "🦞"}, {"crab legs", "🦀"}, {"pepperoni pizza", "🍕"}, {"cheese pizza", "🍕"},
+            {"deep dish", "🍕"}, {"flatbread pizza", "🍕"}, {"chicken alfredo", "🍝"}, {"spaghetti", "🍝"},
+            {"fettuccine", "🍝"}, {"lasagna", "🍝"}, {"ravioli", "🍝"}, {"penne", "🍝"}, {"rigatoni", "🍝"},
+            {"tortellini", "🍝"},
             {"dog food", "🐾"}, {"cat food", "🐾"}, {"cat litter", "🐾"}, {"pet food", "🐾"},
             {"flower bouquet", "💐"}, {"dozen roses", "💐"}
     };
@@ -66,14 +76,13 @@ final class FoodEmoji {
             {"pizza", "🍕"}, {"calzone", "🍕"}, {"stromboli", "🍕"}, {"flatbread", "🍕"},
             {"taco", "🌮"}, {"tacos", "🌮"}, {"quesadilla", "🌮"}, {"nachos", "🌮"}, {"enchilada", "🌮"},
             {"fajita", "🌮"}, {"chalupa", "🌮"}, {"gordita", "🌮"}, {"taquito", "🌮"},
-            {"burrito", "🌯"}, {"burritos", "🌯"}, {"wrap", "🌯"}, {"wraps", "🌯"}, {"gyro", "🌯"},
-            {"shawarma", "🌯"}, {"falafel", "🧆"}, {"kebab", "🥙"}, {"pita", "🥙"},
+            {"burrito", "🌯"}, {"burritos", "🌯"}, {"gyro", "🌯"}, {"shawarma", "🌯"},
+            {"falafel", "🧆"}, {"kebab", "🥙"}, {"pita", "🥙"},
             {"burger", "🍔"}, {"burgers", "🍔"}, {"cheeseburger", "🍔"}, {"whopper", "🍔"}, {"slider", "🍔"},
-            {"sliders", "🍔"}, {"patty", "🍔"},
-            {"fries", "🍟"}, {"fry", "🍟"}, {"tots", "🍟"},
+            {"sliders", "🍔"},
+            {"fries", "🍟"}, {"tots", "🍟"},
             {"wings", "🍗"}, {"wing", "🍗"}, {"tenders", "🍗"}, {"nuggets", "🍗"}, {"drumstick", "🍗"},
-            {"chicken", "🍗"}, {"rotisserie", "🍗"},
-            {"sub", "🥪"}, {"subs", "🥪"}, {"sandwich", "🥪"}, {"sandwiches", "🥪"}, {"hoagie", "🥪"},
+            {"subs", "🥪"}, {"sandwich", "🥪"}, {"sandwiches", "🥪"}, {"hoagie", "🥪"},
             {"panini", "🥪"}, {"grinder", "🥪"}, {"blt", "🥪"}, {"reuben", "🥪"}, {"cubano", "🥪"},
             {"hotdog", "🌭"}, {"bratwurst", "🌭"}, {"sausage", "🌭"},
             {"sushi", "🍣"}, {"sashimi", "🍣"}, {"nigiri", "🍣"}, {"maki", "🍣"}, {"poke", "🍣"},
@@ -83,17 +92,17 @@ final class FoodEmoji {
             {"curry", "🍛"}, {"biryani", "🍛"}, {"tikka", "🍛"}, {"masala", "🍛"}, {"vindaloo", "🍛"},
             {"bibimbap", "🍚"}, {"rice", "🍚"}, {"risotto", "🍚"},
             {"pasta", "🍝"}, {"gnocchi", "🍝"}, {"ziti", "🍝"}, {"linguine", "🍝"}, {"macaroni", "🍝"},
+            {"salad", "🥗"}, {"salads", "🥗"}, {"soup", "🍲"}, {"chili", "🍲"}, {"stew", "🍲"},
             {"steak", "🥩"}, {"ribeye", "🥩"}, {"sirloin", "🥩"}, {"filet", "🥩"}, {"brisket", "🥩"},
             {"bbq", "🍖"}, {"barbecue", "🍖"}, {"ribs", "🍖"}, {"pork", "🍖"},
+            {"chicken", "🍗"}, {"rotisserie", "🍗"},
             {"shrimp", "🍤"}, {"lobster", "🦞"}, {"crab", "🦀"}, {"salmon", "🐟"}, {"tilapia", "🐟"},
             {"cod", "🐟"}, {"catfish", "🐟"}, {"oyster", "🦪"}, {"seafood", "🦞"},
-            {"salad", "🥗"}, {"salads", "🥗"}, {"greens", "🥗"}, {"soup", "🍲"}, {"chili", "🍲"},
-            {"stew", "🍲"}, {"bowl", "🥣"},
 
             // Breakfast
             {"pancake", "🥞"}, {"pancakes", "🥞"}, {"waffle", "🧇"}, {"waffles", "🧇"},
             {"omelet", "🍳"}, {"omelette", "🍳"}, {"eggs", "🍳"}, {"egg", "🍳"}, {"bacon", "🥓"},
-            {"bagel", "🥯"}, {"bagels", "🥯"}, {"croissant", "🥐"}, {"biscuit", "🥐"}, {"muffin", "🧁"},
+            {"bagel", "🥯"}, {"bagels", "🥯"}, {"croissant", "🥐"}, {"muffin", "🧁"},
 
             // Sweets & bakery
             {"donut", "🍩"}, {"donuts", "🍩"}, {"doughnut", "🍩"}, {"doughnuts", "🍩"}, {"churro", "🍩"},
@@ -105,11 +114,10 @@ final class FoodEmoji {
             // Drinks
             {"coffee", "☕"}, {"latte", "☕"}, {"espresso", "☕"}, {"cappuccino", "☕"}, {"macchiato", "☕"},
             {"mocha", "☕"}, {"americano", "☕"}, {"frappuccino", "☕"}, {"cocoa", "☕"},
-            {"boba", "🧋"}, {"matcha", "🍵"}, {"chai", "🍵"}, {"tea", "🧋"},
+            {"boba", "🧋"}, {"matcha", "🍵"}, {"chai", "🍵"}, {"tea", "🍵"},
             {"smoothie", "🥤"}, {"shake", "🥤"}, {"slush", "🥤"}, {"slushie", "🥤"}, {"freeze", "🥤"},
-            {"baja blast", "🥤"}, {"frappe", "🥤"}, {"lemonade", "🍋"},
+            {"frappe", "🥤"}, {"lemonade", "🍋"},
             {"soda", "🥤"}, {"coke", "🥤"}, {"pepsi", "🥤"}, {"sprite", "🥤"}, {"fanta", "🥤"},
-            {"dr pepper", "🥤"}, {"mountain dew", "🥤"}, {"root beer", "🥤"},
             {"gatorade", "🥤"}, {"juice", "🧃"}, {"horchata", "🥤"}, {"drink", "🥤"}, {"drinks", "🥤"},
             {"beverage", "🥤"}, {"water", "💧"},
 
@@ -119,95 +127,103 @@ final class FoodEmoji {
             {"grocery", "🛒"}, {"groceries", "🛒"}, {"produce", "🥬"}, {"milk", "🥛"}, {"bread", "🍞"}
     };
 
+    /**
+     * Store-name fallback icons (used ONLY when no specific food item matched).
+     * Single-specialty shops map to their core category; broad multi-menu chains use neutral dining ({@code 🍽️});
+     * convenience/gas/retail stores use a bag ({@code 🛍️}) so we never guess a specific food item they didn't order.
+     */
     private static final String[][] STORE_CHAINS = {
-            // Pizza
+            // Pizza specialty
             {"domino", "🍕"}, {"pizza hut", "🍕"}, {"papa john", "🍕"}, {"little caesars", "🍕"},
             {"marco's", "🍕"}, {"marcos", "🍕"}, {"blaze pizza", "🍕"}, {"mod pizza", "🍕"},
             {"papa murphy", "🍕"}, {"jet's pizza", "🍕"}, {"jets pizza", "🍕"}, {"donatos", "🍕"},
             {"larosa", "🍕"}, {"sbarro", "🍕"}, {"mellow mushroom", "🍕"}, {"round table", "🍕"},
             {"cicis", "🍕"}, {"hungry howie", "🍕"}, {"pizza", "🍕"},
 
-            // Tacos & Burritos
+            // Taco & burrito specialty
             {"taco bell", "🌮"}, {"del taco", "🌮"}, {"torchy", "🌮"}, {"velvet taco", "🌮"},
             {"taco john", "🌮"}, {"taco cabana", "🌮"}, {"fuzzy's taco", "🌮"}, {"taco", "🌮"},
-            {"chipotle", "🌯"}, {"qdoba", "🌯"}, {"moe's southwest", "🌯"}, {"moes southwest", "🌯"},
-            {"baja fresh", "🌯"}, {"freebirds", "🌯"}, {"rubio", "🌮"}, {"el pollo loco", "🌮"},
-            {"chuy", "🌮"}, {"on the border", "🌮"}, {"mexican", "🌮"}, {"taqueria", "🌮"},
+            {"taqueria", "🌮"}, {"chipotle", "🌯"}, {"qdoba", "🌯"}, {"moe's southwest", "🌯"},
+            {"moes southwest", "🌯"}, {"baja fresh", "🌯"}, {"freebirds", "🌯"}, {"rubio", "🌮"},
 
-            // Burgers
-            {"mcdonald", "🍔"}, {"burger king", "🍔"}, {"wendy", "🍔"}, {"five guys", "🍔"},
-            {"in-n-out", "🍔"}, {"shake shack", "🍔"}, {"whataburger", "🍔"}, {"culver", "🍔"},
-            {"sonic", "🍔"}, {"smashburger", "🍔"}, {"red robin", "🍔"}, {"steak 'n shake", "🍔"},
-            {"steak n shake", "🍔"}, {"white castle", "🍔"}, {"checkers", "🍔"}, {"rally's", "🍔"},
-            {"carl's jr", "🍔"}, {"hardee", "🍔"}, {"jack in the box", "🍔"}, {"freddy's", "🍔"},
-            {"habit burger", "🍔"}, {"fuddruckers", "🍔"}, {"johnny rockets", "🍔"}, {"burger", "🍔"},
+            // Burger-focused joints
+            {"five guys", "🍔"}, {"in-n-out", "🍔"}, {"shake shack", "🍔"}, {"whataburger", "🍔"},
+            {"smashburger", "🍔"}, {"habit burger", "🍔"}, {"fuddruckers", "🍔"}, {"burger", "🍔"},
 
-            // Chicken & Wings
+            // Chicken & wing specialty
             {"chick-fil-a", "🍗"}, {"chick fil a", "🍗"}, {"popeyes", "🍗"}, {"kfc", "🍗"},
             {"raising cane", "🍗"}, {"zaxby", "🍗"}, {"wingstop", "🍗"}, {"buffalo wild wings", "🍗"},
             {"bojangles", "🍗"}, {"church's", "🍗"}, {"dave's hot chicken", "🍗"}, {"nando", "🍗"},
-            {"slim chickens", "🍗"}, {"el pollo", "🍗"}, {"wing", "🍗"}, {"chicken", "🍗"},
+            {"slim chickens", "🍗"}, {"el pollo loco", "🍗"}, {"wings", "🍗"}, {"chicken", "🍗"},
 
-            // Sandwiches & Subs
+            // Sub & sandwich specialty
             {"subway", "🥪"}, {"jersey mike", "🥪"}, {"jimmy john", "🥪"}, {"firehouse subs", "🥪"},
             {"dibella", "🥪"}, {"penn station", "🥪"}, {"potbelly", "🥪"}, {"which wich", "🥪"},
-            {"arby", "🥪"}, {"schlotzsky", "🥪"}, {"mcalister", "🥪"}, {"jason's deli", "🥪"},
-            {"capriotti", "🥪"}, {"charleys", "🥪"}, {"deli", "🥪"}, {"subs", "🥪"}, {"sandwich", "🥪"},
+            {"mcalister", "🥪"}, {"jason's deli", "🥪"}, {"capriotti", "🥪"}, {"charleys", "🥪"},
+            {"deli", "🥪"}, {"subs", "🥪"}, {"sandwich", "🥪"},
 
-            // Coffee, Boba & Donuts
-            {"starbucks", "☕"}, {"dunkin", "🍩"}, {"dutch bros", "☕"}, {"peet's", "☕"},
-            {"tim hortons", "☕"}, {"caribou", "☕"}, {"biggby", "☕"}, {"scooter's", "☕"},
-            {"7 brew", "☕"}, {"philz", "☕"}, {"blue bottle", "☕"}, {"coffee", "☕"}, {"cafe", "☕"},
-            {"café", "☕"}, {"espresso", "☕"},
+            // Coffee, boba, donut & bagel specialty
+            {"starbucks", "☕"}, {"dutch bros", "☕"}, {"peet's", "☕"}, {"caribou", "☕"},
+            {"biggby", "☕"}, {"scooter's", "☕"}, {"7 brew", "☕"}, {"philz", "☕"},
+            {"blue bottle", "☕"}, {"coffee", "☕"}, {"espresso", "☕"},
             {"gong cha", "🧋"}, {"kung fu tea", "🧋"}, {"tiger sugar", "🧋"}, {"sharetea", "🧋"},
             {"ding tea", "🧋"}, {"boba", "🧋"},
             {"krispy kreme", "🍩"}, {"duck donuts", "🍩"}, {"shipley", "🍩"}, {"donut", "🍩"},
             {"einstein bros", "🥯"}, {"bruegger", "🥯"}, {"bagel", "🥯"},
 
-            // Bakery, Cookies & Ice Cream
+            // Bakery, cookies, ice cream & smoothies
             {"crumbl", "🍪"}, {"insomnia cookies", "🍪"}, {"mrs. fields", "🍪"}, {"cookie", "🍪"},
             {"cinnabon", "🥐"}, {"nothing bundt", "🍰"}, {"cheesecake factory", "🍰"}, {"bakery", "🧁"},
-            {"dairy queen", "🍦"}, {"baskin-robbins", "🍦"}, {"baskin robbins", "🍦"}, {"cold stone", "🍦"},
+            {"baskin-robbins", "🍦"}, {"baskin robbins", "🍦"}, {"cold stone", "🍦"},
             {"ben & jerry", "🍦"}, {"graeter", "🍦"}, {"jeni's", "🍦"}, {"rita's", "🍧"},
             {"bruster", "🍦"}, {"handel's", "🍦"}, {"ice cream", "🍦"}, {"gelato", "🍨"},
             {"jamba", "🥤"}, {"smoothie king", "🥤"}, {"tropical smoothie", "🥤"}, {"smoothie", "🥤"},
 
-            // Asian & Noodles
+            // Asian & noodle specialty
             {"panda express", "🥡"}, {"p.f. chang", "🥡"}, {"pf chang", "🥡"}, {"pei wei", "🥡"},
             {"benihana", "🍣"}, {"kura", "🍣"}, {"sushi", "🍣"}, {"ramen", "🍜"}, {"pho", "🍜"},
             {"noodles & company", "🍜"}, {"noodles and company", "🍜"}, {"thai", "🍜"}, {"chinese", "🥡"},
             {"indian", "🍛"}, {"hibachi", "🍱"}, {"teriyaki", "🍱"}, {"korean", "🍜"}, {"vietnamese", "🍜"},
             {"dumpling", "🥟"}, {"wok", "🥡"},
 
-            // Italian & Pasta
+            // Italian & pasta specialty
             {"olive garden", "🍝"}, {"fazoli", "🍝"}, {"carrabba", "🍝"}, {"maggiano", "🍝"},
             {"buca di beppo", "🍝"}, {"italian", "🍝"}, {"pasta", "🍝"},
 
-            // Breakfast
-            {"ihop", "🥞"}, {"waffle house", "🧇"}, {"denny", "🥞"}, {"cracker barrel", "🥞"},
-            {"bob evans", "🥞"}, {"first watch", "🍳"}, {"snooze", "🍳"}, {"perkins", "🥞"},
-            {"original pancake", "🥞"}, {"breakfast", "🍳"},
+            // Breakfast specialty
+            {"ihop", "🥞"}, {"waffle house", "🧇"}, {"original pancake", "🥞"},
 
-            // Steak, BBQ, Seafood & Salads
+            // Steak, BBQ, seafood & salad specialty
             {"outback", "🥩"}, {"texas roadhouse", "🥩"}, {"longhorn", "🥩"}, {"ruth's chris", "🥩"},
+            {"steakhouse", "🥩"},
             {"mission bbq", "🍖"}, {"dickey's", "🍖"}, {"famous dave", "🍖"}, {"city barbeque", "🍖"},
-            {"bbq", "🍖"}, {"barbeque", "🍖"}, {"barbecue", "🍖"}, {"steakhouse", "🥩"},
+            {"bbq", "🍖"}, {"barbeque", "🍖"}, {"barbecue", "🍖"},
             {"red lobster", "🦞"}, {"long john silver", "🐟"}, {"captain d", "🐟"}, {"bonefish", "🐟"},
             {"joe's crab", "🦀"}, {"seafood", "🦞"},
-            {"panera", "🥗"}, {"sweetgreen", "🥗"}, {"cava", "🥗"}, {"saladworks", "🥗"},
-            {"chopt", "🥗"}, {"crisp & green", "🥗"}, {"salad", "🥗"},
-            {"chili's", "🍽️"}, {"applebee", "🍽️"}, {"tgi fridays", "🍽️"}, {"yard house", "🍽️"},
-            {"portillo", "🌭"}, {"wienerschnitzel", "🌭"}, {"skyline chili", "🍝"}, {"gold star chili", "🍝"},
+            {"sweetgreen", "🥗"}, {"saladworks", "🥗"}, {"chopt", "🥗"}, {"crisp & green", "🥗"},
+            {"portillo", "🌭"}, {"wienerschnitzel", "🌭"},
 
-            // Grocery, Convenience, Pharmacy, Retail, Pets, Flowers
+            // Broad multi-menu restaurants (neutral dining icon unless real item text specifies the food)
+            {"mcdonald", "🍽️"}, {"burger king", "🍽️"}, {"wendy", "🍽️"}, {"culver", "🍽️"},
+            {"sonic", "🍽️"}, {"red robin", "🍽️"}, {"steak 'n shake", "🍽️"}, {"steak n shake", "🍽️"},
+            {"white castle", "🍽️"}, {"checkers", "🍽️"}, {"rally's", "🍽️"}, {"carl's jr", "🍽️"},
+            {"hardee", "🍽️"}, {"jack in the box", "🍽️"}, {"freddy's", "🍽️"}, {"johnny rockets", "🍽️"},
+            {"arby", "🍽️"}, {"schlotzsky", "🍽️"}, {"dunkin", "🍽️"}, {"tim hortons", "🍽️"},
+            {"dairy queen", "🍽️"}, {"panera", "🍽️"}, {"cava", "🍽️"}, {"chuy", "🍽️"},
+            {"on the border", "🍽️"}, {"mexican", "🍽️"}, {"denny", "🍽️"}, {"cracker barrel", "🍽️"},
+            {"bob evans", "🍽️"}, {"first watch", "🍽️"}, {"snooze", "🍽️"}, {"perkins", "🍽️"},
+            {"chili's", "🍽️"}, {"applebee", "🍽️"}, {"tgi fridays", "🍽️"}, {"yard house", "🍽️"},
+            {"skyline chili", "🍽️"}, {"gold star chili", "🍽️"}, {"cafe", "🍽️"}, {"café", "🍽️"},
+
+            // Grocery, convenience, pharmacy, retail, pets & flowers
             {"target", "🛒"}, {"walmart", "🛒"}, {"kroger", "🛒"}, {"aldi", "🛒"}, {"meijer", "🛒"},
             {"publix", "🛒"}, {"safeway", "🛒"}, {"albertsons", "🛒"}, {"trader joe", "🛒"},
             {"whole foods", "🛒"}, {"costco", "🛒"}, {"sam's club", "🛒"}, {"wegmans", "🛒"},
             {"h-e-b", "🛒"}, {"heb", "🛒"}, {"sprouts", "🛒"}, {"food lion", "🛒"}, {"giant eagle", "🛒"},
             {"hy-vee", "🛒"}, {"winn-dixie", "🛒"}, {"dashmart", "🛒"}, {"grocery", "🛒"}, {"market", "🛒"},
             {"cvs", "🛍️"}, {"walgreens", "🛍️"}, {"rite aid", "🛍️"}, {"pharmacy", "💊"},
-            {"7-eleven", "🛍️"}, {"wawa", "🥪"}, {"sheetz", "🥪"}, {"speedway", "🛍️"},
-            {"circle k", "🛍️"}, {"quiktrip", "🛍️"}, {"casey's", "🍕"}, {"dollar general", "🛍️"},
+            {"7-eleven", "🛍️"}, {"wawa", "🛍️"}, {"sheetz", "🛍️"}, {"speedway", "🛍️"},
+            {"circle k", "🛍️"}, {"quiktrip", "🛍️"}, {"casey's", "🛍️"}, {"dollar general", "🛍️"},
             {"family dollar", "🛍️"}, {"five below", "🛍️"}, {"total wine", "🍷"}, {"liquor", "🍾"},
             {"petsmart", "🐾"}, {"petco", "🐾"}, {"pet supplies", "🐾"},
             {"florist", "💐"}, {"flowers", "💐"}, {"edible arrangements", "🍓"},
@@ -217,17 +233,17 @@ final class FoodEmoji {
 
     private static final String[] DRINK_HINTS = {
             "drink", "drinks", "soda", "coke", "pepsi", "sprite", "fanta", "lemonade", "shake",
-            "milkshake", "smoothie", "slush", "slushie", "tea", "boba", "coffee", "latte", "espresso",
-            "cappuccino", "macchiato", "mocha", "frappuccino", "cold brew", "juice", "horchata",
-            "beverage", "fountain", "gatorade", "root beer", "dr pepper", "mountain dew", "iced"
+            "milkshake", "smoothie", "slush", "slushie", "freeze", "baja blast", "frappe",
+            "tea", "boba", "coffee", "latte", "espresso", "cappuccino", "macchiato", "mocha",
+            "frappuccino", "cold brew", "juice", "horchata", "beverage", "fountain", "gatorade",
+            "root beer", "dr pepper", "mountain dew"
     };
 
     private static final String[] DRINK_EMOJIS = {"☕", "🧋", "🍵", "🥤", "🧃", "💧", "🍋"};
 
     /**
-     * One or two complementary emojis for this order: the best specific match from the food items read on screen
-     * (paired with a drink/side emoji if clearly present), else the store's chain/category emoji, else a shopping cart
-     * or plate fallback.
+     * One or two complementary emojis for this order: matched strictly from read food items when present, else from
+     * an unambiguous store chain, else {@code 🛒} for Shop & Deliver or "" when unknown.
      */
     static String forOrder(List<String> foodItems, String storeName, boolean shopping) {
         return forOrderExcluding(foodItems, storeName, shopping, null, true);
@@ -235,10 +251,10 @@ final class FoodEmoji {
 
     /**
      * Picks one unused food/store emoji (or up to two when {@code allowPair} is true) while strictly avoiding every
-     * emoji in {@code used}. Returns "" if every matching order emoji was already used in this conversation.
+     * emoji in {@code used}. Returns "" if every factually justified order emoji was already used in this conversation.
      */
     static String forOrderExcluding(List<String> foodItems, String storeName, boolean shopping,
-                                    java.util.Set<String> used, boolean allowPair) {
+                                    Set<String> used, boolean allowPair) {
         List<String> candidates = collectOrderEmojis(foodItems, storeName, shopping);
         String primary = null;
         String secondary = null;
@@ -264,23 +280,32 @@ final class FoodEmoji {
         return primary;
     }
 
-    /** Ordered list of distinct order emojis: specific food items first, then store chain, then category fallback. */
+    /**
+     * Ordered list of factually justified order emojis:
+     * 1) If real food items matched, ONLY those matched item emojis (never padded with a guessed store-chain emoji).
+     * 2) Otherwise, the store's chain/category icon if recognized.
+     * 3) Otherwise, {@code 🛒} for Shop & Deliver, or empty list (never assumes a restaurant plate for unknown stores).
+     */
     static List<String> collectOrderEmojis(List<String> foodItems, String storeName, boolean shopping) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         if (foodItems != null) {
             for (String item : foodItems) {
                 String match = matchFood(item);
                 if (match != null && !out.contains(match)) out.add(match);
             }
         }
+        if (!out.isEmpty()) return out;
         String store = matchStore(storeName);
-        if (store != null && !out.contains(store)) out.add(store);
-        if (out.isEmpty()) out.add(shopping ? "🛒" : "🍽️");
+        if (store != null) {
+            out.add(store);
+        } else if (shopping) {
+            out.add("🛒");
+        }
         return out;
     }
 
     /** Picks the first emoji from {@code candidates} that has not been used yet in this conversation, or "". */
-    static String pickUnused(java.util.Set<String> used, String... candidates) {
+    static String pickUnused(Set<String> used, String... candidates) {
         if (candidates == null) return "";
         for (String candidate : candidates) {
             if (candidate != null && !candidate.isEmpty() && !isUsed(candidate, used)) {
@@ -291,8 +316,8 @@ final class FoodEmoji {
     }
 
     /** Extracts every emoji cluster present in {@code text} (including variation selectors and ZWJ sequences). */
-    static java.util.Set<String> extractEmojis(String text) {
-        java.util.Set<String> found = new java.util.LinkedHashSet<>();
+    static Set<String> extractEmojis(String text) {
+        Set<String> found = new LinkedHashSet<>();
         if (text == null || text.isEmpty()) return found;
         int i = 0;
         int len = text.length();
@@ -324,7 +349,7 @@ final class FoodEmoji {
         return found;
     }
 
-    static boolean isUsed(String emoji, java.util.Set<String> used) {
+    static boolean isUsed(String emoji, Set<String> used) {
         if (emoji == null || emoji.isEmpty() || used == null || used.isEmpty()) return false;
         return used.contains(canonicalEmoji(emoji)) || used.contains(emoji);
     }
@@ -339,15 +364,13 @@ final class FoodEmoji {
                 || (cp >= 0x231A && cp <= 0x23FF);
     }
 
-    /** Whether the order's items or store clearly indicate drinks. */
-    static boolean hasDrink(List<String> foodItems, String storeName) {
-        if (foodItems != null) {
-            for (String item : foodItems) {
-                if (containsAnyWordOrPhrase(normalize(item), DRINK_HINTS)) return true;
-            }
+    /** Whether read food items explicitly contain a drink (never guessed from store name alone). */
+    static boolean hasDrink(List<String> foodItems) {
+        if (foodItems == null) return false;
+        for (String item : foodItems) {
+            if (containsAnyWordOrPhrase(normalize(item), DRINK_HINTS)) return true;
         }
-        String storeEmoji = matchStore(storeName);
-        return storeEmoji != null && isDrinkEmoji(storeEmoji);
+        return false;
     }
 
     static String matchFood(String raw) {
@@ -366,13 +389,38 @@ final class FoodEmoji {
         String text = normalize(raw);
         if (text.isEmpty()) return null;
         for (String[] pair : STORE_CHAINS) {
-            if (pair[0].indexOf(' ') >= 0 || pair[0].indexOf('-') >= 0 || pair[0].indexOf('\'') >= 0) {
-                if (containsPhrase(text, pair[0])) return pair[1];
-            } else {
-                if (containsWord(text, pair[0]) || text.contains(pair[0])) return pair[1];
-            }
+            if (matchesStoreToken(text, pair[0])) return pair[1];
         }
         return null;
+    }
+
+    /**
+     * Whole-word/phrase matcher allowing brand possessive or plural endings ({@code 's} / {@code s}) so "mcdonald"
+     * matches "McDonald's" and "McDonalds", while "deli" NEVER matches "delivery" or "delicious".
+     */
+    private static boolean matchesStoreToken(String text, String token) {
+        int at = text.indexOf(token);
+        while (at >= 0) {
+            boolean leftOk = at == 0 || !Character.isLetterOrDigit(text.charAt(at - 1));
+            int end = at + token.length();
+            boolean rightOk = isStoreBoundary(text, end);
+            if (leftOk && rightOk) return true;
+            at = text.indexOf(token, at + 1);
+        }
+        return false;
+    }
+
+    private static boolean isStoreBoundary(String text, int end) {
+        if (end >= text.length()) return true;
+        char c = text.charAt(end);
+        if (!Character.isLetterOrDigit(c)) {
+            return true;
+        }
+        // Allow trailing plural 's' on a brand stem (e.g. "mcdonalds", "wendys", "dominos").
+        if (c == 's' && (end + 1 == text.length() || !Character.isLetterOrDigit(text.charAt(end + 1)))) {
+            return true;
+        }
+        return false;
     }
 
     private static boolean isDrinkEmoji(String emoji) {

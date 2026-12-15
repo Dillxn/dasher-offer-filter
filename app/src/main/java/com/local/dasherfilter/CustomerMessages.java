@@ -16,13 +16,18 @@ import java.util.regex.Pattern;
 
 /**
  * Deterministic, zero-LLM customer delivery lifecycle messaging engine. Reads raw Dasher delivery labels strictly in
- * memory (customer first name, store name, food items, drop-off style, ETA, stacked/shopping/busy/drink cues) to craft
- * natural, conversation-aware greeting, store-wait, on-the-way, and drop-off messages.
+ * memory (customer first name, store name, food items, drop-off style, live ETA, pickup/arrival state, stacked,
+ * shopping, and explicit store-delay cues) to craft natural, conversation-aware greeting, store-wait, on-the-way, and
+ * drop-off messages.
  *
  * <p>Key invariants:
  * <ul>
- *   <li><b>Accurate topics:</b> pickup/receipt screens never trigger drop-off or on-the-way prompts; delivery stages
- *       progress monotonically forward per customer.</li>
+ *   <li><b>Factual grounding:</b> every detail in a generated message (location phase, store wait duration, busy/prep
+ *       status, live ETA, drop-off style, stacked status, food emojis) must be positively justified by Dasher's current
+ *       delivery context or local clock — never guessed or fabricated.</li>
+ *   <li><b>Accurate topics:</b> pickup/receipt screens never trigger drop-off or on-the-way prompts; pre-arrival
+ *       buttons ("Arrived at store", "Arrived at customer") are distinguished from completed arrival/drop-off; delivery
+ *       stages progress monotonically forward per customer.</li>
  *   <li><b>No reused emojis:</b> emojis already sent in a customer's conversation are tracked in memory and never
  *       repeated in later messages to that customer.</li>
  *   <li><b>Respectful cadence:</b> automatic prompts observe per-transition cooldowns so rapid pickups never double-text
@@ -31,7 +36,7 @@ import java.util.regex.Pattern;
  * </ul>
  */
 final class CustomerMessages {
-    /** How long on a pickup screen before prompting a proactive store-wait status update. */
+    /** How long actually at the store (post-arrival) before prompting a proactive store-wait status update. */
     static final long WAIT_PROMPT_MS = 5 * 60_000L;
     /** Minimum spacing between Greeting and a store-wait update. */
     static final long COOLDOWN_GREETING_TO_WAIT_MS = 3 * 60_000L;
@@ -41,13 +46,15 @@ final class CustomerMessages {
     static final long COOLDOWN_WAIT_TO_ON_WAY_MS = 90_000L;
     /** Minimum spacing between any earlier message and Drop-off. */
     static final long COOLDOWN_TO_DROP_OFF_MS = 60_000L;
+    /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
+    static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
     static final int MAX_ITEMS = 12;
     /** Number of deterministic phrasing variations available per stage via Swap. */
     static final int VARIANT_COUNT = 3;
 
     enum Stage {
-        GREETING("Greeting", "Heading to pickup"),
+        GREETING("Greeting", "Pickup"),
         WAITING_UPDATE("Wait update", "Waiting at store"),
         ON_THE_WAY("On the way", "Heading to customer"),
         DROP_OFF("Drop-off", "Order delivered");
@@ -82,7 +89,7 @@ final class CustomerMessages {
         }
     }
 
-    /** Immutable snapshot of facts observed in memory during the current delivery. Never persisted or logged. */
+    /** Immutable snapshot of positively observed delivery facts in memory. Never persisted or logged. */
     static final class DeliveryContext {
         final String customerFirstName;
         final String storeName;
@@ -91,8 +98,10 @@ final class CustomerMessages {
         final String etaText;
         final boolean stacked;
         final boolean shopping;
-        final boolean hasDrinks;
-        final boolean storeBusy;
+        final boolean arrivedAtStore;
+        final boolean activelyShopping;
+        final boolean storeSaysNotReady;
+        final boolean storeSaysBusy;
         final int waitMinutes;
         final long seed;
         final boolean hasPriorMessage;
@@ -101,14 +110,17 @@ final class CustomerMessages {
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
-                        boolean hasDrinks, boolean storeBusy, int waitMinutes, long seed) {
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed) {
             this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
-                    hasDrinks, storeBusy, waitMinutes, seed, false, false, Collections.emptySet());
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    false, false, Collections.emptySet());
         }
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
-                        boolean hasDrinks, boolean storeBusy, int waitMinutes, long seed,
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed,
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis) {
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
             this.storeName = storeName == null ? "" : storeName;
@@ -118,8 +130,10 @@ final class CustomerMessages {
             this.etaText = etaText == null ? "" : etaText;
             this.stacked = stacked;
             this.shopping = shopping;
-            this.hasDrinks = hasDrinks;
-            this.storeBusy = storeBusy;
+            this.arrivedAtStore = arrivedAtStore;
+            this.activelyShopping = activelyShopping;
+            this.storeSaysNotReady = storeSaysNotReady;
+            this.storeSaysBusy = storeSaysBusy;
             this.waitMinutes = Math.max(0, waitMinutes);
             this.seed = seed;
             this.hasPriorMessage = hasPriorMessage;
@@ -130,13 +144,14 @@ final class CustomerMessages {
 
         DeliveryContext withPrior(boolean priorMessage, boolean waitUpdate, Set<String> used) {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
-                    stacked, shopping, hasDrinks, storeBusy, waitMinutes, seed, priorMessage, waitUpdate, used);
+                    stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
+                    waitMinutes, seed, priorMessage, waitUpdate, used);
         }
 
         static DeliveryContext sample() {
             return new DeliveryContext("Sam", "Taco Bell",
                     Arrays.asList("2x Crunchy Taco Supreme", "1x Baja Blast Freeze"),
-                    DropoffStyle.LEAVE_AT_DOOR, "7:45 PM", false, false, true, false, 7, 42L);
+                    DropoffStyle.LEAVE_AT_DOOR, "7:45 PM", false, false, false, false, false, false, 7, 42L);
         }
     }
 
@@ -220,34 +235,51 @@ final class CustomerMessages {
                     + "|call|message|chat|help|support|leave it.*|hand it.*|take photo.*|verify.*|subtotal.*|total.*"
                     + "|this dash.*|make this.*|remember to.*|receipt.*|order #.*)$");
 
+    /**
+     * Genuine live ETA markers ONLY — never matches "Deliver by <time>" (DoorDash's deadline, not live GPS ETA)
+     * and never matches bare "12 min" (which could be prep time or wait time).
+     */
     private static final Pattern ETA_TIME = Pattern.compile(
-            "(?i)(?:deliver by|arriving at|eta|arrive by)\\s+(\\d{1,2}:\\d{2}\\s*(?:[ap]m)?)");
+            "(?i)(?:arriving at|eta|estimated arrival)\\s+(\\d{1,2}:\\d{2}\\s*(?:[ap]m)?)");
     private static final Pattern ETA_MINUTES = Pattern.compile(
-            "(?i)^(?:about\\s+)?(\\d{1,2})\\s*(?:min|mins|minutes)(?:\\s+away)?$");
+            "(?i)(?:\\b(?:about\\s+)?(\\d{1,2})\\s*(?:min|mins|minutes)\\s+away\\b|\\beta\\s+(\\d{1,2})\\s*(?:min|mins|minutes)\\b)");
 
-    // ---- Strict stage markers (pickup wins over ambiguous drop-off phrasing) ----
+    // ---- Strict stage markers (pickup wins over ambiguous drop-off phrasing; pre-arrival != arrived) ----
 
-    /** Unambiguous pickup/store markers: whenever any of these shows, the dasher has NOT dropped off the order. */
-    private static final List<String> PICKUP_PREFIXES = Arrays.asList(
-            "pick up by ", "pickup by ", "pick up from ", "pickup from ", "verify items for ",
-            "take photo of receipt", "photo of receipt");
-    private static final List<String> PICKUP_LABELS = Arrays.asList(
-            "arrived at store", "arrived at pickup", "complete pickup steps", "confirm pickup",
-            "confirm pick up", "complete pickup", "slide to confirm pickup", "verify correct order",
-            "verify items", "check you have the correct order from pick-up", "start shopping",
-            "proceed to checkout", "take a photo of the receipt", "take photo of the receipt",
-            "take photo of receipt", "receipt photo", "verify pickup", "confirm order",
-            "picked up order", "waiting for your order", "order still being prepared",
-            "still being prepared", "order not ready", "tell us what's happening");
+    /** Pre-arrival pickup labels shown while still heading to the store (e.g. the "Arrived at store" button). */
+    private static final List<String> HEADING_TO_PICKUP_PREFIXES = Arrays.asList(
+            "pick up by ", "pickup by ", "pick up from ", "pickup from ");
+    private static final List<String> HEADING_TO_PICKUP_LABELS = Arrays.asList(
+            "arrived at store", "arrived at pickup");
 
-    /** Unambiguous drop-off arrival/completion markers (never bare "take photo" or "complete delivery steps"). */
+    /** Post-arrival pickup/shopping labels proving the dasher is actually at the store. */
+    private static final List<String> AT_STORE_PREFIXES = Arrays.asList(
+            "verify items for ", "take photo of receipt", "photo of receipt");
+    private static final List<String> AT_STORE_LABELS = Arrays.asList(
+            "complete pickup steps", "confirm pickup", "confirm pick up", "complete pickup",
+            "slide to confirm pickup", "verify correct order", "verify items",
+            "check you have the correct order from pick-up", "start shopping",
+            "proceed to checkout", "pay with red card", "items to shop", "scanning barcode",
+            "take a photo of the receipt", "take photo of the receipt", "take photo of receipt",
+            "receipt photo", "verify pickup", "confirm order", "picked up order",
+            "waiting for your order", "order still being prepared", "still being prepared",
+            "order not ready", "tell us what's happening");
+
+    /** Labels proving the dasher is actively shopping in-store (not merely heading to the store). */
+    private static final List<String> ACTIVE_SHOPPING_LABELS = Arrays.asList(
+            "items to shop", "scanning barcode", "proceed to checkout", "pay with red card");
+
+    /**
+     * Unambiguous drop-off completion markers.
+     * Excludes pre-arrival buttons ("Arrived at customer" / "Arrived at drop-off"), bare "take photo",
+     * "arriving soon", and "complete delivery steps".
+     */
     private static final List<String> DROP_OFF_COMPLETE_STRONG = Arrays.asList(
             "take photo of drop-off location", "take photo of drop off location",
             "take a photo of drop-off", "take a photo of the drop-off",
             "take photo of where you left", "drop-off photo",
             "confirm to complete delivery", "handed order to customer",
-            "confirm you handed order directly to customer",
-            "arrived at customer", "arrived at drop-off", "arrived at dropoff");
+            "confirm you handed order directly to customer");
     /** Exact-match-only completion labels (never substring-matching "complete delivery steps"). */
     private static final Set<String> DROP_OFF_COMPLETE_EXACT = new HashSet<>(Arrays.asList(
             "complete delivery", "confirm drop-off", "confirm dropoff"));
@@ -256,20 +288,22 @@ final class CustomerMessages {
     private static final List<String> DROP_OFF_ROUTE_PREFIXES = Arrays.asList(
             "deliver by ", "delivery for ", "deliver to ", "drop-off for ", "dropoff for ", "arriving at ");
     private static final List<String> DROP_OFF_ROUTE_LABELS = Arrays.asList(
+            "arrived at customer", "arrived at drop-off", "arrived at dropoff",
             "complete delivery steps", "leave it at the door", "hand it to me");
 
-    private static final List<String> BUSY_MARKERS = Arrays.asList(
-            "still being prepared", "order not ready", "order still being prepared",
-            "tell us what's happening", "waiting for your order", "long line",
-            "drive-thru", "drive thru", "store busy", "store is busy", "could not get help");
+    /** Explicit order-not-ready labels (never standard buttons like "Tell us what's happening" or "Drive-thru"). */
+    private static final List<String> STORE_NOT_READY_MARKERS = Arrays.asList(
+            "order still being prepared", "still being prepared", "order not ready");
+    /** Explicit store-busy labels. */
+    private static final List<String> STORE_BUSY_MARKERS = Arrays.asList(
+            "store busy", "store is busy", "long line");
+
     private static final List<String> STACKED_MARKERS = Arrays.asList(
             "multiple dropoffs", "multiple drop-offs", "pick up 2 orders", "pick up 3 orders",
             "2 orders", "3 orders", "stacked", "2nd order", "second order", "next stop");
     private static final List<String> SHOPPING_MARKERS = Arrays.asList(
             "shop & deliver", "shop and deliver", "start shopping", "red card",
             "proceed to checkout", "items to shop", "scanning barcode");
-    private static final List<String> DRINK_REMINDER_MARKERS = Arrays.asList(
-            "remember to grab the drinks", "don't forget the drinks", "includes drinks");
 
     private CustomerMessages() {}
 
@@ -323,10 +357,10 @@ final class CustomerMessages {
         return trimmed;
     }
 
-    static String extractStoreName(List<String> labels, String fallbackStore) {
+    static String extractStoreName(List<String> labels, String fallbackStore, String customerFirstName) {
         if (labels != null) {
             String fromOffer = StoreName.read(labels);
-            if (!fromOffer.isEmpty()) return fromOffer;
+            if (!fromOffer.isEmpty() && !looksLikeCustomer(fromOffer, customerFirstName)) return fromOffer;
             for (String rawLabel : labels) {
                 String raw = cleanLabel(rawLabel);
                 Matcher prefixed = STORE_PREFIX.matcher(raw);
@@ -336,6 +370,7 @@ final class CustomerMessages {
                     if (candidate.length() >= 2 && candidate.length() <= StoreName.MOST_CHARS
                             && !NON_STORE_DESTINATIONS.contains(lower)
                             && !lower.startsWith("store ")
+                            && !looksLikeCustomer(candidate, customerFirstName)
                             && !PersonalText.mask(candidate).contains(PersonalText.ADDRESS)) {
                         return candidate;
                     }
@@ -343,6 +378,13 @@ final class CustomerMessages {
             }
         }
         return fallbackStore == null ? "" : fallbackStore.trim();
+    }
+
+    private static boolean looksLikeCustomer(String candidate, String customerFirstName) {
+        if (candidate == null || customerFirstName == null || customerFirstName.isEmpty()) return false;
+        String lower = candidate.toLowerCase(Locale.US).trim();
+        String first = customerFirstName.toLowerCase(Locale.US).trim();
+        return lower.equals(first) || lower.startsWith(first + " ");
     }
 
     static List<String> extractFoodItems(List<String> labels) {
@@ -410,6 +452,7 @@ final class CustomerMessages {
         return DropoffStyle.UNKNOWN;
     }
 
+    /** Extracts ONLY a genuine live ETA (never DoorDash's "Deliver by" deadline or bare prep/wait minutes). */
     static String extractEta(List<String> labels) {
         if (labels == null) return "";
         for (String rawLabel : labels) {
@@ -420,9 +463,12 @@ final class CustomerMessages {
         for (String rawLabel : labels) {
             String raw = cleanLabel(rawLabel);
             Matcher mins = ETA_MINUTES.matcher(raw);
-            if (mins.matches()) {
-                int m = Integer.parseInt(mins.group(1));
-                if (m >= 1 && m <= 60) return m + " min";
+            if (mins.find()) {
+                String g = mins.group(1) != null ? mins.group(1) : mins.group(2);
+                if (g != null) {
+                    int m = Integer.parseInt(g);
+                    if (m >= 1 && m <= 60) return m + " min";
+                }
             }
         }
         return "";
@@ -456,21 +502,28 @@ final class CustomerMessages {
         return false;
     }
 
+    /** Whether Dasher's screen proves the dasher has arrived at the pickup store (post-arrival controls). */
+    static boolean isAtStoreScreen(List<String> labels) {
+        return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES);
+    }
+
+    /** Whether Dasher's screen is on the pickup leg (heading to store OR already at store). */
     static boolean isPickupScreen(List<String> labels) {
-        return showsAny(labels, PICKUP_LABELS, PICKUP_PREFIXES);
+        return isAtStoreScreen(labels) || showsAny(labels, HEADING_TO_PICKUP_LABELS, HEADING_TO_PICKUP_PREFIXES);
     }
 
     /**
      * Classifies which lifecycle stage Dasher's current delivery screen corresponds to, or null if not clearly one.
      * Pickup/receipt screens unconditionally stay in pickup stages ({@link Stage#GREETING} /
-     * {@link Stage#WAITING_UPDATE}) so a receipt photo or pickup verification never triggers a drop-off prompt.
+     * {@link Stage#WAITING_UPDATE}); store wait updates trigger only after actual at-store time or explicit delay cues.
      */
-    static Stage detectStage(List<String> labels, boolean pickupSeen, boolean leftPickup,
-                             long waitMs, boolean storeBusy) {
+    static Stage detectStage(List<String> labels, boolean atStoreSeen, boolean leftPickup,
+                             long atStoreWaitMs, boolean storeDelayCue) {
         if (labels == null || labels.isEmpty()) return null;
         if (isPickupScreen(labels)) {
             if (leftPickup) return null; // Never regress backward once already on the drop-off leg.
-            return (storeBusy || waitMs >= WAIT_PROMPT_MS) ? Stage.WAITING_UPDATE : Stage.GREETING;
+            boolean waitDue = storeDelayCue || (atStoreSeen && atStoreWaitMs >= WAIT_PROMPT_MS);
+            return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
         }
         if (showsAny(labels, DROP_OFF_COMPLETE_STRONG, null)) {
             return Stage.DROP_OFF;
@@ -482,21 +535,22 @@ final class CustomerMessages {
         if (dropoffRoute) {
             return Stage.ON_THE_WAY;
         }
-        if (pickupSeen && !leftPickup && (storeBusy || waitMs >= WAIT_PROMPT_MS)) {
+        if (atStoreSeen && !leftPickup && (storeDelayCue || atStoreWaitMs >= WAIT_PROMPT_MS)) {
             return Stage.WAITING_UPDATE;
         }
         return null;
     }
 
-    // ---- Deterministic, conversation-aware message composer (zero LLM) ----
+    // ---- Deterministic, factually grounded message composer (zero LLM) ----
 
     static String compose(Stage stage, DeliveryContext ctx, CustomerMessageStore.Config config,
                           int hourOfDay, int variantOffset) {
         if (stage == null) stage = Stage.GREETING;
         DeliveryContext c = ctx == null ? new DeliveryContext("", "", null, DropoffStyle.UNKNOWN, "",
-                false, false, false, false, 0, 0L) : ctx;
+                false, false, false, false, false, false, 0, 0L) : ctx;
         CustomerMessageStore.Tone tone = config == null ? CustomerMessageStore.Tone.FRIENDLY : config.tone;
         boolean emojiOn = config == null || config.includeEmoji;
+        boolean onWayEnabled = config == null || config.stageEnabled(Stage.ON_THE_WAY);
         String dasherName = config == null ? "" : config.dasherName;
         DayPart part = DayPart.ofHour(hourOfDay);
 
@@ -510,7 +564,7 @@ final class CustomerMessages {
         String body;
         switch (stage) {
             case GREETING:
-                body = composeGreeting(c, tone, part, emojiOn, used, name, store, variant);
+                body = composeGreeting(c, tone, part, emojiOn, onWayEnabled, used, name, store, variant);
                 break;
             case WAITING_UPDATE:
                 body = composeWaitUpdate(c, tone, emojiOn, used, name, store, variant);
@@ -545,58 +599,101 @@ final class CustomerMessages {
     }
 
     private static String composeGreeting(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
-                                          boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        // Reserve secondary food/drink emojis for later stages by picking a single primary order emoji here.
-        String openerEmoji = part == DayPart.MORNING
-                ? takeStageEmoji(emojiOn, used, "☀️", "👋")
-                : part == DayPart.LATE_NIGHT
+                                          boolean emojiOn, boolean onWayEnabled, Set<String> used,
+                                          String name, String store, int variant) {
+        // Only use weather-independent emojis: 👋 always fits; 🌙 only at late night (never assume sunny weather ☀️).
+        String openerEmoji = part == DayPart.LATE_NIGHT
                 ? takeStageEmoji(emojiOn, used, "🌙", "👋")
                 : takeStageEmoji(emojiOn, used, "👋");
+        // Pick one primary factually-justified order emoji here (reserving any secondary read item emoji for later).
         String foodEmoji = takeOrderEmoji(c, emojiOn, used, false);
 
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
         String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
+        String atPlace = store.isEmpty() ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
 
         String action;
         if (c.shopping) {
-            if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                action = store.isEmpty()
-                        ? "I have started shopping for your order" + emojiTail + " and will reach out if anything needs a swap."
-                        : "I have started shopping for your order at " + store + emojiTail + " and will reach out if anything needs a swap.";
-            } else if (variant == 1) {
-                action = store.isEmpty()
-                        ? "Starting to shop your order now" + emojiTail + " — I'll message you if anything is out of stock!"
-                        : "Starting to shop your order at " + store + emojiTail + " — I'll message you if anything is out of stock!";
+            if (c.activelyShopping) {
+                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+                    action = "I have started shopping for " + orderPhrase + emojiTail
+                            + " and will reach out if anything needs a substitution.";
+                } else if (variant == 1) {
+                    action = "Started shopping " + orderPhrase + emojiTail
+                            + " — I'll reach out if anything is out of stock!";
+                } else {
+                    action = "I'm shopping " + orderPhrase + " now" + emojiTail
+                            + " and will let you know if anything needs a substitution!";
+                }
+            } else if (c.arrivedAtStore) {
+                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+                    action = "I am at " + atPlace + " getting started on your order" + emojiTail
+                            + " and will reach out if anything needs a substitution.";
+                } else {
+                    action = "I'm at " + atPlace + " getting started on your order" + emojiTail
+                            + " — I'll message you if anything needs a substitution!";
+                }
             } else {
-                action = store.isEmpty()
-                        ? "I'm shopping your order now" + emojiTail + " and will let you know if anything needs a substitution!"
-                        : "I'm at " + store + " shopping your order now" + emojiTail + " and will let you know if anything needs a swap!";
+                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+                    action = "I am heading to " + atPlace + " to shop your order" + emojiTail
+                            + " and will reach out if anything needs a substitution.";
+                } else {
+                    action = "I'm heading to " + atPlace + " to shop your order" + emojiTail
+                            + " — I'll message you if anything needs a substitution!";
+                }
+            }
+        } else if (c.arrivedAtStore) {
+            // Already at the pickup store: never claim we are still "heading over".
+            if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+                action = variant == 0
+                        ? "I am at " + atPlace + " to pick up your order" + emojiTail + "."
+                        : "I have arrived to pick up " + orderPhrase + emojiTail
+                                + (onWayEnabled ? " and will update you once I am on the way." : ".");
+            } else if (tone == CustomerMessageStore.Tone.CASUAL) {
+                action = variant == 0
+                        ? "I'm at " + atPlace + " grabbing your order now" + emojiTail + "!"
+                        : variant == 1
+                        ? "Here at " + atPlace + " picking up your order" + emojiTail
+                                + (onWayEnabled ? " — I'll keep you posted!" : "!")
+                        : "Just got to " + atPlace + " for your order" + emojiTail + "!";
+            } else {
+                action = variant == 0
+                        ? "I'm at " + atPlace + " picking up your order now" + emojiTail
+                                + (onWayEnabled ? " and will keep you posted!" : "!")
+                        : variant == 1
+                        ? "Here at " + atPlace + " for your order" + emojiTail + "!"
+                                + (onWayEnabled ? " I'll update you once I'm on the way." : "")
+                        : "I'm at " + atPlace + " to pick up your order" + emojiTail + "!";
             }
         } else if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             action = variant == 0
                     ? "I am on my way to pick up " + orderPhrase + emojiTail + "."
                     : variant == 1
-                    ? "I have been assigned to " + orderPhrase + emojiTail + " and am heading to the pickup now."
-                    : "I am heading to pick up " + orderPhrase + emojiTail + " and will update you once I am on the way.";
+                    ? "I have been assigned to " + orderPhrase + emojiTail + " and am heading to pickup now."
+                    : "I am heading to pick up " + orderPhrase + emojiTail
+                            + (onWayEnabled ? " and will update you once I am on the way." : ".");
         } else if (tone == CustomerMessageStore.Tone.CASUAL) {
             action = variant == 0
-                    ? "Heading over to grab " + orderPhrase + " now" + emojiTail + "!"
+                    ? "Heading over to pick up " + orderPhrase + " now" + emojiTail + "!"
                     : variant == 1
-                    ? "On my way to pick up " + orderPhrase + emojiTail + " — I'll keep you posted!"
-                    : "Just got " + orderPhrase + emojiTail + " and heading to pick it up now!";
+                    ? "On my way to pick up " + orderPhrase + emojiTail
+                            + (onWayEnabled ? " — I'll keep you posted!" : "!")
+                    : "Just accepted " + orderPhrase + emojiTail + " and heading to pick it up now!";
         } else {
             action = variant == 0
-                    ? "I'm heading to pick up " + orderPhrase + " now" + emojiTail + " and will keep you posted!"
+                    ? "I'm heading to pick up " + orderPhrase + " now" + emojiTail
+                            + (onWayEnabled ? " and will keep you posted!" : "!")
                     : variant == 1
-                    ? "I'm on my way to grab " + orderPhrase + emojiTail + "! I'll update you once I'm headed your way."
-                    : "Just got " + orderPhrase + emojiTail + " — heading over to pick it up now!";
+                    ? "I'm on my way to pick up " + orderPhrase + emojiTail + "!"
+                            + (onWayEnabled ? " I'll update you once I'm headed your way." : "")
+                    : "Just accepted " + orderPhrase + emojiTail + " — heading to pick it up now!";
         }
 
         if (c.stacked) {
-            action = action + (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                    ? " DoorDash paired another nearby stop on this route, so I will keep you updated."
-                    : " DoorDash paired another quick stop on my route, so I'll keep you posted!");
+            action = action + (tone == CustomerMessageStore.Tone.PROFESSIONAL || !onWayEnabled
+                    ? " DoorDash batched this route with another stop."
+                    : " DoorDash batched this route with another stop, so I'll keep you updated!");
         }
         return salutation + " " + action;
     }
@@ -605,42 +702,50 @@ final class CustomerMessages {
                                             boolean emojiOn, Set<String> used, String name, String store, int variant) {
         String addr = name.isEmpty() ? "" : ", " + name;
         String place = store.isEmpty() ? "the store" : store;
-        String waitEmoji = takeStageEmoji(emojiOn, used, "⏳", "👨‍🍳", "⏱️");
+        // Neutral wait icons only (never assume a kitchen chef 👨‍🍳 on retail/grocery/pharmacy pickups).
+        String waitEmoji = takeStageEmoji(emojiOn, used, "⏳", "⏱️");
         // Only use a food emoji if Greeting was never sent (and it hasn't been used yet).
         String foodEmoji = !c.hasPriorMessage ? takeOrderEmoji(c, emojiOn, used, false) : "";
         String emojiTail = joinEmoji(foodEmoji, waitEmoji);
-        String waited = c.waitMinutes >= 6 ? " (about " + c.waitMinutes + " min so far)" : "";
+        String waited = c.waitMinutes >= 5 ? " (about " + c.waitMinutes + " min so far)" : "";
         String firstHi = !c.hasPriorMessage && !name.isEmpty() ? "Hi " + name + " — " : "";
+        String headOut = c.stacked ? "head out" : "head your way";
 
+        // Stick strictly to facts observed on screen: never claim "busy" or "slow line" unless Dasher literally showed it.
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-            if (c.storeBusy) {
-                return "Quick update" + addr + ": " + place + " is busy and still preparing your order"
-                        + waited + emojiTail + ". I am waiting here and will head straight to you once it is ready.";
+            if (c.storeSaysBusy) {
+                return "Quick update" + addr + ": " + place + " is busy and I am still waiting on your order"
+                        + waited + emojiTail + ". I will " + headOut + " as soon as it is ready.";
             }
-            return "Quick update" + addr + ": " + place + " is still preparing your order" + waited + emojiTail
-                    + ". I will let you know as soon as I am on my way.";
+            if (c.storeSaysNotReady) {
+                return "Quick update" + addr + ": " + place + " is still preparing your order" + waited + emojiTail
+                        + ". I am waiting here and will " + headOut + " as soon as it is ready.";
+            }
+            return "Quick update" + addr + ": I am still at " + place + " waiting on your order" + waited + emojiTail
+                    + " and will " + headOut + " as soon as it is ready.";
         }
-        if (c.storeBusy) {
-            if (variant == 1) {
-                return firstHi + "Quick heads-up" + (firstHi.isEmpty() ? addr : "") + " — the line at " + place
-                        + " is moving a bit slow" + waited + emojiTail + " Hanging tight and heading right over once it's up!";
-            }
+        if (c.storeSaysBusy) {
             return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — " + place
-                    + " is pretty busy and still working on your order" + waited + emojiTail
-                    + " Thanks for your patience, I'll head straight over as soon as it's ready!";
+                    + " is busy and I'm still waiting on your order" + waited + emojiTail
+                    + " Thanks for your patience, I'll " + headOut + " as soon as it's ready!";
+        }
+        if (c.storeSaysNotReady) {
+            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — " + place
+                    + " is still preparing your order" + waited + emojiTail
+                    + " I'm waiting here and will " + headOut + " as soon as it's ready!";
         }
         if (variant == 0) {
-            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — " + place
-                    + " is still finishing up your order" + waited + emojiTail
-                    + " I'm right here waiting and will head straight to you once it's ready!";
+            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — I'm still at " + place
+                    + " waiting on your order" + waited + emojiTail
+                    + " I'll " + headOut + " as soon as it's ready!";
         }
         if (variant == 1) {
-            return firstHi + "Just keeping you in the loop" + (firstHi.isEmpty() ? addr : "") + "! " + place
-                    + " is still working on your order" + waited + emojiTail
-                    + " I'll be on the road the moment they hand it over.";
+            return firstHi + "Just keeping you in the loop" + (firstHi.isEmpty() ? addr : "")
+                    + "! Still waiting on your order at " + place + waited + emojiTail
+                    + " I'll " + headOut + " the moment it's ready.";
         }
-        return firstHi + "Still hanging tight at " + place + " for your order" + (firstHi.isEmpty() ? addr : "")
-                + waited + emojiTail + " Heading your way as soon as it's ready!";
+        return firstHi + "Still at " + place + " waiting on your order" + (firstHi.isEmpty() ? addr : "")
+                + waited + emojiTail + " Heading " + (c.stacked ? "out" : "your way") + " as soon as it's ready!";
     }
 
     private static String composeOnTheWay(DeliveryContext c, CustomerMessageStore.Tone tone,
@@ -648,8 +753,7 @@ final class CustomerMessages {
         String addr = name.isEmpty() ? "" : ", " + name;
         String orderPhrase = store.isEmpty() ? "your order"
                 : (c.hasPriorMessage ? "your order" : "your " + store + " order");
-        // If Greeting was not sent, lead with an unused food emoji; if Greeting was sent, only pair an UNUSED
-        // secondary item/drink emoji (e.g. drink or fries), plus a fresh travel emoji.
+        // Only pair an unused emoji genuinely matched from THIS customer's order items/store, plus a fresh travel icon.
         String unusedOrderEmoji = takeOrderEmoji(c, emojiOn, used, false);
         String travelEmoji = takeStageEmoji(emojiOn, used, "🚗", "🛣️", "📍");
         String emojiTail = joinEmoji(unusedOrderEmoji, travelEmoji);
@@ -659,31 +763,26 @@ final class CustomerMessages {
             boolean isClock = c.etaText.contains(":");
             etaClause = isClock
                     ? (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                            ? " Estimated arrival is around " + c.etaText + "."
-                            : " Should be there around " + c.etaText + "!")
+                            ? " Current estimated arrival is around " + c.etaText + "."
+                            : " Current ETA is around " + c.etaText + "!")
                     : (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                            ? " Estimated arrival is about " + c.etaText + " away."
-                            : " About " + c.etaText + " out!");
+                            ? " Current estimated arrival is about " + c.etaText + " away."
+                            : " Current ETA is about " + c.etaText + " away!");
         }
+        // Only note stacked batching if not already mentioned in Greeting; never guess whether another stop is ahead.
         String extra = "";
-        if (c.stacked) {
-            extra = tone == CustomerMessageStore.Tone.PROFESSIONAL
-                    ? " I have one quick drop-off ahead on the route, then I am coming straight to you."
-                    : " I have one quick stop ahead of yours, then I'm headed straight to you!";
-        } else if (c.hasDrinks) {
-            extra = tone == CustomerMessageStore.Tone.PROFESSIONAL
-                    ? " I double-checked that your drinks are included."
-                    : " Double-checked your drinks are in the bag too!";
+        if (c.stacked && !c.hasPriorMessage) {
+            extra = " DoorDash batched this route with another stop.";
         }
 
-        // Acknowledge a prior store-wait update naturally!
+        // Acknowledge a prior store-wait update truthfully without assuming counter handoff vs shelf/checkout.
         if (c.sentWaitUpdate) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return "Good news" + addr + " — your order is ready and I am on my way now" + emojiTail
+                return "Good news" + addr + " — I have your order and am on the way now" + emojiTail
                         + "." + etaClause + extra + " Thank you for waiting.";
             }
-            return "Good news" + addr + " — they just handed over your order and I'm heading straight to you now!"
-                    + emojiTail + etaClause + extra + " Thanks for hanging tight!";
+            return "Good news" + addr + " — I have your order and I'm on my way now!"
+                    + emojiTail + etaClause + extra + " Thanks for waiting!";
         }
 
         // If no Greeting was sent yet, open warmly like a first message.
@@ -701,7 +800,7 @@ final class CustomerMessages {
         }
         if (tone == CustomerMessageStore.Tone.CASUAL) {
             String base = variant == 0
-                    ? opener + "Got " + orderPhrase + " and I'm on my way" + inlineAddr + "!" + emojiTail
+                    ? opener + "Picked up " + orderPhrase + inlineAddr + " and I'm on my way!" + emojiTail
                     : variant == 1
                     ? opener + "Picked up " + orderPhrase + inlineAddr + " — heading over now!" + emojiTail
                     : opener + "On the road with " + orderPhrase + inlineAddr + "!" + emojiTail;
@@ -711,7 +810,7 @@ final class CustomerMessages {
                 ? opener + "On my way with " + orderPhrase + inlineAddr + "!" + emojiTail
                 : variant == 1
                 ? opener + "Just picked up " + orderPhrase + inlineAddr + " — heading your way now!" + emojiTail
-                : opener + "Got " + orderPhrase + " packed up and I'm headed over" + inlineAddr + "!" + emojiTail;
+                : opener + "I have " + orderPhrase + " and I'm headed over" + inlineAddr + "!" + emojiTail;
         return base + etaClause + extra;
     }
 
@@ -723,33 +822,28 @@ final class CustomerMessages {
         String orderLower = store.isEmpty() ? "your order"
                 : (c.hasPriorMessage ? "your order" : "your " + store + " order");
 
-        // Use an unused food emoji only if no message has been sent yet; otherwise pick a fresh closing emoji.
+        // Use an unused order emoji only if no message has been sent yet; otherwise pick a neutral closing emoji
+        // (🚪 only when LEAVE_AT_DOOR is confirmed; never 😋 in case the order is non-food retail/pharmacy/pet).
         String leadEmoji = !c.hasPriorMessage
                 ? takeOrderEmoji(c, emojiOn, used, false)
                 : (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR
-                        ? takeStageEmoji(emojiOn, used, "✨", "🙌", "🚪", "😋")
-                        : takeStageEmoji(emojiOn, used, "🙌", "✨", "😋", "🎉"));
+                        ? takeStageEmoji(emojiOn, used, "✨", "🙌", "🚪")
+                        : takeStageEmoji(emojiOn, used, "🙌", "✨"));
         String emojiTail = leadEmoji.isEmpty() ? "" : " " + leadEmoji;
         String farewell = farewellPhrase(tone, part, emojiOn, used, variant);
         String opener = !c.hasPriorMessage && !name.isEmpty() ? "Hi " + name + "! " : "";
         String inlineAddr = opener.isEmpty() ? addr : "";
 
         if (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR) {
-            String quiet = part == DayPart.LATE_NIGHT
-                    ? (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                            ? " I did not knock or ring to keep things quiet."
-                            : " Kept it quiet for the night!")
-                    : "";
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return opener + orderPhrase + " has been left at your door" + inlineAddr + emojiTail + "."
-                        + quiet + " " + farewell;
+                return opener + orderPhrase + " has been left at your door" + inlineAddr + emojiTail + ". " + farewell;
             }
             String lead = variant == 0
                     ? opener + orderPhrase + " is right at your door" + inlineAddr + "!" + emojiTail
                     : variant == 1
                     ? opener + "Just left " + orderLower + " at your door" + inlineAddr + "!" + emojiTail
-                    : opener + "All set" + inlineAddr + " — " + orderLower + " is waiting at your door!" + emojiTail;
-            return lead + quiet + " " + farewell;
+                    : opener + "All set" + inlineAddr + " — " + orderLower + " is at your door!" + emojiTail;
+            return lead + " " + farewell;
         }
         if (c.dropoffStyle == DropoffStyle.HAND_TO_ME) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
@@ -798,7 +892,6 @@ final class CustomerMessages {
     private static String farewellPhrase(CustomerMessageStore.Tone tone, DayPart part, boolean emojiOn,
                                          Set<String> used, int variant) {
         String nightEmoji = part == DayPart.LATE_NIGHT ? takeStageEmoji(emojiOn, used, "🌙", "✨") : "";
-        String sunEmoji = part == DayPart.MORNING ? takeStageEmoji(emojiOn, used, "☀️", "✨") : "";
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             if (part == DayPart.MORNING) return "Enjoy, and have a great morning.";
             if (part == DayPart.AFTERNOON) return "Enjoy, and have a great afternoon.";
@@ -806,10 +899,10 @@ final class CustomerMessages {
             return "Enjoy, and have a restful night.";
         }
         if (part == DayPart.MORNING) {
-            return "Enjoy, and have a great morning!" + (sunEmoji.isEmpty() ? "" : " " + sunEmoji);
+            return "Enjoy, and have a great morning!";
         }
         if (part == DayPart.AFTERNOON) {
-            return variant == 1 ? "Enjoy, and have an awesome afternoon!" : "Enjoy your meal and have a great day!";
+            return variant == 1 ? "Enjoy, and have a great afternoon!" : "Enjoy, and have a great day!";
         }
         if (part == DayPart.EVENING) {
             return variant == 1 ? "Enjoy, and have a relaxing evening!" : "Enjoy your evening!";
@@ -826,14 +919,15 @@ final class CustomerMessages {
             String icon = FoodEmoji.forOrder(c.foodItems, c.storeName, c.shopping);
             if (!icon.isEmpty()) parts.add(icon);
         }
-        if (c.shopping) parts.add("Shop & Deliver");
+        if (c.shopping) parts.add(c.activelyShopping ? "Shopping" : "Shop & Deliver");
+        else if (stage == Stage.GREETING && c.arrivedAtStore) parts.add("At store");
         if (c.stacked) parts.add("Stacked");
         if (stage == Stage.WAITING_UPDATE && c.waitMinutes >= 5) parts.add(c.waitMinutes + " min wait");
-        else if (stage == Stage.WAITING_UPDATE && c.storeBusy) parts.add("Store busy");
+        else if (stage == Stage.WAITING_UPDATE && c.storeSaysBusy) parts.add("Store busy");
+        else if (stage == Stage.WAITING_UPDATE && c.storeSaysNotReady) parts.add("Still preparing");
         if (stage == Stage.ON_THE_WAY && !c.etaText.isEmpty()) parts.add("ETA " + c.etaText);
-        if (stage == Stage.ON_THE_WAY && c.hasDrinks) parts.add("Drinks");
         if (stage == Stage.DROP_OFF && c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR) {
-            parts.add(DayPart.ofHour(hourOfDay) == DayPart.LATE_NIGHT ? "Quiet drop-off" : "Leave at door");
+            parts.add("Leave at door");
         } else if (stage == Stage.DROP_OFF && c.dropoffStyle == DropoffStyle.HAND_TO_ME) {
             parts.add("Hand to customer");
         }
@@ -870,24 +964,28 @@ final class CustomerMessages {
     // ---- Stateful in-memory delivery lifecycle tracker (scanner thread) ----
 
     /**
-     * Tracks one active delivery's messaging state strictly in memory. Enforces monotonic stage progression per
-     * customer, conversation-wide emoji uniqueness, and respectful inter-message cadence. Never persists customer
-     * names, food items, or messages.
+     * Tracks one active delivery's messaging state strictly in memory. Enforces factual grounding (post-arrival store
+     * timing, fresh live ETA, clean stacked customer isolation), monotonic stage progression per customer,
+     * conversation-wide emoji uniqueness, and respectful inter-message cadence. Never persists customer names, food
+     * items, or messages.
      */
     static final class Tracker {
         private boolean active;
         private long seed;
-        private long pickupSeenAt = -1;
+        private long atStoreSinceMs = -1;
+        private boolean arrivedAtStore;
+        private boolean activelyShopping;
         private boolean leftPickup;
         private String customerFirstName = "";
         private String storeName = "";
         private final List<String> foodItems = new ArrayList<>();
         private DropoffStyle dropoffStyle = DropoffStyle.UNKNOWN;
         private String etaText = "";
+        private long etaSeenAt = -1;
         private boolean stacked;
         private boolean shopping;
-        private boolean hasDrinks;
-        private boolean storeBusy;
+        private boolean storeSaysNotReady;
+        private boolean storeSaysBusy;
         private Stage detectedStage;
         private Stage manualStage;
         private int variantOffset;
@@ -899,8 +997,11 @@ final class CustomerMessages {
 
         void onOfferAccepted(String offerStore, Integer stops, boolean isShopping, long uptimeMs) {
             if (!active) startNew(uptimeMs);
-            if (offerStore != null && !offerStore.trim().isEmpty()) storeName = offerStore.trim();
             if (stops != null && stops >= 3) stacked = true;
+            // On stacked offers (multiple possible restaurants), wait for each pickup screen to confirm its own store.
+            if (!stacked && offerStore != null && !offerStore.trim().isEmpty()) {
+                storeName = offerStore.trim();
+            }
             if (isShopping) shopping = true;
         }
 
@@ -909,21 +1010,30 @@ final class CustomerMessages {
             if (config == null || !config.enabled || labels == null || labels.isEmpty()) return null;
             if (!active) startNew(uptimeMs);
 
+            if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
+            if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
+
             String readCustomer = extractCustomerFirstName(labels);
             if (!readCustomer.isEmpty()) {
-                // New customer on a stacked drop-off starts a fresh conversation (fresh stages, cadence, emojis).
+                // Switching to another customer on a stacked route clears all per-customer facts so Customer A's
+                // store name, food items, drop-off style, ETA, stages, cadence, and emojis never leak to Customer B.
                 if (!customerFirstName.isEmpty() && !customerFirstName.equalsIgnoreCase(readCustomer) && stacked) {
                     sent.clear();
                     dismissed.clear();
+                    foodItems.clear();
+                    storeName = "";
+                    dropoffStyle = DropoffStyle.UNKNOWN;
+                    etaText = "";
+                    etaSeenAt = -1;
+                    storeSaysNotReady = false;
+                    storeSaysBusy = false;
                     if (isPickupScreen(labels)) {
-                        foodItems.clear();
                         leftPickup = false;
-                        pickupSeenAt = -1;
-                        storeBusy = false;
+                        arrivedAtStore = false;
+                        activelyShopping = false;
+                        atStoreSinceMs = -1;
                     }
                     detectedStage = null;
-                    etaText = "";
-                    dropoffStyle = DropoffStyle.UNKNOWN;
                     usedEmojis.clear();
                     lastSentAt = -1;
                     lastSentStage = null;
@@ -931,30 +1041,54 @@ final class CustomerMessages {
                 }
                 customerFirstName = readCustomer;
             }
-            String readStore = extractStoreName(labels, storeName);
-            if (!readStore.isEmpty()) storeName = readStore;
+
+            boolean atStore = isAtStoreScreen(labels);
+            boolean pickup = atStore || isPickupScreen(labels);
+            if (atStore) {
+                arrivedAtStore = true;
+                if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
+            }
+            if (showsAny(labels, ACTIVE_SHOPPING_LABELS, null)) {
+                shopping = true;
+                arrivedAtStore = true;
+                activelyShopping = true;
+                if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
+            }
+
+            // Only read store names on pickup screens (or before leaving pickup) so drop-off labels never overwrite it.
+            if (pickup || !leftPickup) {
+                String readStore = extractStoreName(labels, storeName, customerFirstName);
+                if (!readStore.isEmpty()) storeName = readStore;
+            }
+
             for (String item : extractFoodItems(labels)) {
                 if (foodItems.size() >= MAX_ITEMS) break;
                 if (!foodItems.contains(item)) foodItems.add(item);
             }
             DropoffStyle readStyle = extractDropoffStyle(labels);
             if (readStyle != DropoffStyle.UNKNOWN) dropoffStyle = readStyle;
-            boolean pickup = isPickupScreen(labels);
+
             if (!pickup) {
                 String readEta = extractEta(labels);
-                if (!readEta.isEmpty()) etaText = readEta;
-            }
-            if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
-            if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
-            if (showsAny(labels, BUSY_MARKERS, null)) storeBusy = true;
-            if (showsAny(labels, DRINK_REMINDER_MARKERS, null) || FoodEmoji.hasDrink(foodItems, storeName)) {
-                hasDrinks = true;
+                if (!readEta.isEmpty()) {
+                    etaText = readEta;
+                    etaSeenAt = uptimeMs;
+                } else if (etaSeenAt >= 0 && uptimeMs - etaSeenAt > ETA_FRESH_MS) {
+                    etaText = "";
+                    etaSeenAt = -1;
+                }
+            } else {
+                etaText = "";
+                etaSeenAt = -1;
             }
 
-            if (pickup && pickupSeenAt < 0) pickupSeenAt = uptimeMs;
-            long waitMs = pickupSeenAt >= 0 && uptimeMs >= pickupSeenAt ? uptimeMs - pickupSeenAt : 0;
+            if (showsAny(labels, STORE_NOT_READY_MARKERS, null)) storeSaysNotReady = true;
+            if (showsAny(labels, STORE_BUSY_MARKERS, null)) storeSaysBusy = true;
 
-            Stage stage = detectStage(labels, pickupSeenAt >= 0, leftPickup, waitMs, storeBusy);
+            long atStoreWaitMs = atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
+            boolean storeDelayCue = storeSaysNotReady || storeSaysBusy;
+
+            Stage stage = detectStage(labels, atStoreSinceMs >= 0, leftPickup, atStoreWaitMs, storeDelayCue);
             if (stage == Stage.ON_THE_WAY || stage == Stage.DROP_OFF) {
                 leftPickup = true;
             }
@@ -990,7 +1124,7 @@ final class CustomerMessages {
 
         /**
          * Milliseconds until an automatic prompt should be re-checked (either for a cadence cooldown or a 5-minute
-         * pickup wait prompt), or -1 if no automatic prompt is waiting on a timer.
+         * actual at-store wait prompt), or -1 if no automatic prompt is waiting on a timer.
          */
         long nextTimerDelayMs(long uptimeMs, CustomerMessageStore.Config config) {
             if (!active || config == null || !config.enabled || manualStage != null) return -1;
@@ -999,9 +1133,9 @@ final class CustomerMessages {
                 long rem = cadenceRemainingMs(detectedStage, uptimeMs);
                 if (rem > 0) return rem;
             }
-            if (!leftPickup && pickupSeenAt >= 0 && config.stageEnabled(Stage.WAITING_UPDATE)
+            if (!leftPickup && atStoreSinceMs >= 0 && config.stageEnabled(Stage.WAITING_UPDATE)
                     && !sent.contains(Stage.WAITING_UPDATE) && !dismissed.contains(Stage.WAITING_UPDATE)) {
-                long waited = uptimeMs >= pickupSeenAt ? uptimeMs - pickupSeenAt : 0;
+                long waited = uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
                 long waitRem = Math.max(0, WAIT_PROMPT_MS - waited);
                 long cadRem = cadenceRemainingMs(Stage.WAITING_UPDATE, uptimeMs);
                 long delay = Math.max(waitRem, cadRem);
@@ -1015,9 +1149,9 @@ final class CustomerMessages {
             Stage target = manualStage != null ? manualStage : detectedStage;
             if (target == null) return null;
             if (manualStage == null) {
-                // Promote pickup -> WAITING_UPDATE if timer elapsed on a static pickup screen.
-                if (!leftPickup && target == Stage.GREETING && pickupSeenAt >= 0
-                        && uptimeMs >= pickupSeenAt && uptimeMs - pickupSeenAt >= WAIT_PROMPT_MS
+                // Promote pickup -> WAITING_UPDATE only once actual post-arrival store wait time reaches 5 min.
+                if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
+                        && uptimeMs >= atStoreSinceMs && uptimeMs - atStoreSinceMs >= WAIT_PROMPT_MS
                         && (sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING))) {
                     target = Stage.WAITING_UPDATE;
                     detectedStage = Stage.WAITING_UPDATE;
@@ -1084,17 +1218,20 @@ final class CustomerMessages {
         void clear() {
             active = false;
             seed = 0;
-            pickupSeenAt = -1;
+            atStoreSinceMs = -1;
+            arrivedAtStore = false;
+            activelyShopping = false;
             leftPickup = false;
             customerFirstName = "";
             storeName = "";
             foodItems.clear();
             dropoffStyle = DropoffStyle.UNKNOWN;
             etaText = "";
+            etaSeenAt = -1;
             stacked = false;
             shopping = false;
-            hasDrinks = false;
-            storeBusy = false;
+            storeSaysNotReady = false;
+            storeSaysBusy = false;
             detectedStage = null;
             manualStage = null;
             variantOffset = 0;
@@ -1112,11 +1249,13 @@ final class CustomerMessages {
         }
 
         private DeliveryContext snapshot(long uptimeMs) {
-            int waitMins = pickupSeenAt >= 0 && uptimeMs >= pickupSeenAt
-                    ? (int) ((uptimeMs - pickupSeenAt) / 60_000L) : 0;
-            return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
-                    stacked, shopping, hasDrinks, storeBusy, waitMins, seed,
-                    !sent.isEmpty(), sent.contains(Stage.WAITING_UPDATE), usedEmojis);
+            int waitMins = atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs
+                    ? (int) ((uptimeMs - atStoreSinceMs) / 60_000L) : 0;
+            String liveEta = (etaSeenAt >= 0 && uptimeMs >= etaSeenAt && uptimeMs - etaSeenAt <= ETA_FRESH_MS)
+                    ? etaText : "";
+            return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
+                    stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
+                    waitMins, seed, !sent.isEmpty(), sent.contains(Stage.WAITING_UPDATE), usedEmojis);
         }
     }
 }

@@ -590,6 +590,12 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.73",
+                "Customer delivery messages now include only factually verified details: removed unverified drink-check, "
+                        + "quiet-knock, stop-order, and busy-line claims, and only quote live GPS ETAs (never Deliver-by "
+                        + "deadlines) and actual at-store wait times.",
+                "Food emojis now come strictly from read order items when available (never padded with guessed chain "
+                        + "emojis), and stacked orders isolate each customer's store and items cleanly.");
         release("0.6.72",
                 "Customer delivery messages now keep emojis fresh across a whole conversation, pace automatic prompts "
                         + "so rapid pickups never double-text customers, and distinguish pickup/receipt screens from "

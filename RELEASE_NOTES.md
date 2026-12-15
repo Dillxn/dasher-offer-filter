@@ -1,3 +1,23 @@
+## 0.6.73 — Strictly factual customer delivery messages
+
+Version 0.6.73 (code 165) audits every sentence, cue, timer, and emoji in customer delivery messages so every detail is strictly justified by Dasher's observed delivery state or the phone's local clock:
+
+- **Removed all unverified / fabricated claims.**
+  - Removed `"Double-checked your drinks are in the bag too!"` / `"I double-checked that your drinks are included"` (Offer Filter cannot verify whether drinks were checked or sealed in a bag).
+  - Removed `"I did not knock or ring to keep things quiet"` / `"Kept it quiet for the night!"` (Offer Filter cannot verify whether you knocked or rang).
+  - Removed `"I have one quick drop-off ahead of yours"` and `"nearby/quick"` stacked wording (Offer Filter does not know stop order; stacked notes now state only `"DoorDash batched this route with another stop"` and avoid claiming `"straight to you"`).
+  - Removed `"they just handed over your order"`, `"Got your order packed up"`, `"Enjoy your meal"` (now `"Enjoy, and have a great day!"` so grocery/pharmacy/retail orders stay accurate), and sunny-weather `☀️` / chef `👨‍🍳` / yummy-face `😋` assumptions.
+  - Only promises an on-the-way update in Greeting when the On-the-way stage is enabled in Settings.
+- **Accurate arrival & wait-time facts.**
+  - Distinguished Dasher's pre-arrival `"Arrived at store"` button (heading to pickup) from post-arrival screens (`Confirm pickup`, `Verify items`, `Take photo of receipt`, `Start shopping`, etc.). The 5-minute wait timer starts only after actually arriving at the store (never while driving), and Greeting reflects whether you are heading to the store, already at the store, or actively shopping.
+  - Distinguished Dasher's pre-arrival `"Arrived at customer"` / `"Arrived at drop-off"` buttons (en route → `ON_THE_WAY`) from drop-off completion screens (`Take photo of drop-off location`, `Confirm to complete delivery`, `Handed order to customer`, exact `Complete delivery`).
+  - Wait updates only say `"busy"` or `"still preparing"` when Dasher literally displays those labels (no longer triggered by standard `"Tell us what's happening"`, `"Waiting for your order"`, or `"Drive-thru"` text); otherwise they truthfully say `"I'm still at [store] waiting on your order"`.
+- **Live ETA only (no deadlines or stale times).** `extractEta` now reads only genuine live ETA labels (`Arriving at <time>`, `ETA <time>`, `<N> min away`) — never DoorDash's `Deliver by <time>` deadline or bare `<N> min` — and expires after 60 seconds so stale arrival times are never quoted.
+- **Factually grounded emojis & stacked customer isolation.**
+  - When real food items are read from Dasher, `FoodEmoji` uses ONLY emojis matched from those items (never pads with a guessed store-chain emoji), prioritizes dish words over proteins (`Chicken Salad` → `🥗`, `Chicken Ramen` → `🍜`), enforces word boundaries on store names (fixing `"deli"` matching `"delivery"`), removes ambiguous keywords (`"brown sugar"`, `"chocolate chip"`, `"bowl"`, `"sub"`, `"fry"`, `"iced"`), maps broad multi-menu chains (`McDonald's`, `Panera`, `Dunkin'`, etc.) to `🍽️`, gas/convenience stores (`Wawa`, `Sheetz`, `Casey's`, etc.) to `🛍️`, and omits the icon for unknown stores.
+  - Switching customers on a stacked route clears `storeName`, `foodItems`, `etaText`, `dropoffStyle`, stages, cadence, and used emojis so Customer A's restaurant or items can never leak into Customer B's messages; `extractStoreName` runs only on the pickup leg and rejects the customer's own name.
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.72 — Customer messages polish: fresh emojis, cadence, accurate stages & robust in-app send
 
 Version 0.6.72 (code 164) refines the optional customer delivery lifecycle messaging feature from real-world testing on 0.6.71:

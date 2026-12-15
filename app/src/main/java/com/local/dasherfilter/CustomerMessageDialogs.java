@@ -25,9 +25,10 @@ final class CustomerMessageDialogs {
     static final String CUSTOMIZE_ROW = "Message style & stages";
     static final String CONFIRM_TITLE = "Turn on customer delivery messages?";
     static final String CONFIRM_MESSAGE = "During a delivery, " + AppName.NAME + " can prompt you with a tailored "
-            + "greeting, store-wait update, on-the-way update or drop-off message using the customer's first name, "
-            + "food-matched emojis and delivery cues (such as leave at door, stacked stops or late night). Everything "
-            + "runs on this phone with fixed templates and no AI or LLM.\n\n"
+            + "greeting, store-wait update, on-the-way update or drop-off message using only facts visible on "
+            + "Dasher's screen (customer first name, store, order items, live ETA, leave at door vs hand-off, "
+            + "batched routes and actual store wait time) plus local time of day. Everything runs on this phone with "
+            + "fixed templates and no AI or LLM.\n\n"
             + "Nothing is sent automatically. Only after you tap Send on a prompt will " + AppName.NAME + " open "
             + "Dasher's customer chat, fill that exact message and tap Send (or copy it to your clipboard if chat is "
             + "outside Dasher). Your touch always stops it. Customer names and message text stay in memory only for "
@@ -74,15 +75,15 @@ final class CustomerMessageDialogs {
 
         Switch greetingToggle = ui.toggle(body, "Greeting",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.GREETING));
-        greetingToggle.setText(ui.twoLines("Greeting", "When heading to pickup or starting to shop"));
+        greetingToggle.setText(ui.twoLines("Greeting", "When heading to pickup, at the store, or shopping"));
 
         Switch waitToggle = ui.toggle(body, "Store wait update",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE));
-        waitToggle.setText(ui.twoLines("Store wait update", "After 5 min at pickup or when Dasher shows a delay"));
+        waitToggle.setText(ui.twoLines("Store wait update", "After 5 min at the store or when Dasher shows a delay"));
 
         Switch onWayToggle = ui.toggle(body, "On the way",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.ON_THE_WAY));
-        onWayToggle.setText(ui.twoLines("On the way", "When heading to the customer, with ETA and drink cues"));
+        onWayToggle.setText(ui.twoLines("On the way", "When heading to the customer, with live ETA when shown"));
 
         Switch dropOffToggle = ui.toggle(body, "Drop-off",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
