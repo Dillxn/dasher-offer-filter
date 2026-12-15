@@ -1,3 +1,13 @@
+## 0.6.71 — Customer delivery lifecycle messages
+
+Version 0.6.71 (code 163) adds optional, zero-LLM customer delivery lifecycle messaging (off by default in Settings).
+
+- **Deterministic customization (no AI/LLM).** During an active delivery, Offer Filter reads Dasher's delivery screen strictly in memory (customer first name, store name, order items, drop-off style, ETA, stacked stops, Shop & Deliver, drink reminders, and store wait/busy cues) and composes tailored messages for four stages: **Greeting**, **Store wait update** (after 5 minutes at pickup or when Dasher indicates a delay), **On the way**, and **Drop-off** (including quiet late-night leave-at-door wording). `FoodEmoji` matches specific food items and major restaurant/grocery chains to relevant emojis deterministically.
+- **Per-send user approval.** A compact floating prompt card (`MessagePromptCard`) previews the exact message over Dasher's delivery screens (never over offers, decline confirmations, or other apps) with **Send**, **Swap** (cycles through 3 deterministic phrasing variants), stage switching, **Copy**, and **Skip**. Tapping the tucked tab during a delivery can also open the prompt manually.
+- **Safe sending with clipboard fallback.** Only after you tap **Send** does Offer Filter attempt a bounded accessibility sequence (tap Dasher's Message button, fill the chat box with that exact approved text, tap Send). Any touch on the screen, incoming offer, account screen, or deadline aborts immediately; if Dasher opens an external SMS app or unrecognized chat UI, the exact message is copied to your clipboard with a toast.
+- **Settings & privacy.** Opt in under **Settings → Customer delivery messages** (with explicit confirmation), and customize tone (Friendly / Casual / Professional), active stages, emoji toggle, and optional sign-off name with live sample previews under **Message style & stages**. Customer names, items, and message text are held only in memory for the current delivery and never saved or logged.
+- **Notice 53, Terms & Privacy.** Updated `TERMS.md`, `PRIVACY.md`, `LegalTexts.java`, and pinned expectations in `ConsentGateTest` and `LegalTextsTest` (no new tests added).
+
 ## 0.6.70 — Mid-dash add-ons
 
 Version 0.6.70 (code 162) judges each add-on using its own added work. The decision, ticket and chart use the same figures. An extra $4 for 1 mile and 2 minutes earns $4 per mile and $2 per minute, regardless of the active order. Earlier tickets retain their original scoring basis.

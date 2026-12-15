@@ -312,6 +312,10 @@ final class BundledNotes {
         // 0.6.40 (the owner, 23 October 2026: "the app should be declarative and therefore naturally self healing").
         notice(37, BAR_FOLLOWS);
         notice(38, HISTORY_REPAIRS);
+        // 0.6.71: optional, zero-LLM customer delivery lifecycle messages (off by default, per-send approval).
+        notice(53, "Settings now has an optional Customer delivery messages switch (off by default). Turned on, it "
+                + "suggests customized greeting, store-wait, on-the-way and drop-off messages using the customer's "
+                + "first name, food emojis and delivery cues, with no AI/LLM; nothing is sent until you tap Send.");
         // 0.6.68 (the owner, 25 November 2026: "that derivative score is the score we want to display and make
         // decisions on").
         notice(52, BEST_ACCEPT, ACCEPTS_RAISE);
@@ -586,6 +590,11 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.71",
+                "Optional Customer delivery messages (off by default in Settings): prompts you with customized "
+                        + "greeting, store-wait, on-the-way and drop-off messages using the customer's first name, "
+                        + "food emojis and delivery cues — zero LLM, and nothing sends until you tap Send.",
+                "Customize tone, stages, emojis and an optional sign-off name under Settings → Message style & stages.");
         release("0.6.70", "Mid-dash add-ons use their own added pay, distance, time and stops. "
                 + "An extra $4 for 1 mile and 2 minutes earns $4 per mile and $2 per minute.");
         release("0.6.69", "A blue line on the chart tracks your pay per active hour: what your last 10 accepts paid "

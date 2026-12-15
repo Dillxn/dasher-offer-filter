@@ -1,0 +1,185 @@
+package com.local.dasherfilter;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.TextWatcher;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+/**
+ * Settings dialogs for optional, deterministic (zero-LLM) customer delivery lifecycle messages: explicit opt-in
+ * confirmation and a style/stage customizer with live sample previews.
+ */
+@SuppressLint("SetTextI18n")
+final class CustomerMessageDialogs {
+    static final String SWITCH_TITLE = "Customer delivery messages";
+    static final String SWITCH_LINE = "Suggest tailored pickup, wait and drop-off messages; you approve each send";
+    static final String CUSTOMIZE_ROW = "Message style & stages";
+    static final String CONFIRM_TITLE = "Turn on customer delivery messages?";
+    static final String CONFIRM_MESSAGE = "During a delivery, " + AppName.NAME + " can prompt you with a tailored "
+            + "greeting, store-wait update, on-the-way update or drop-off message using the customer's first name, "
+            + "food-matched emojis and delivery cues (such as leave at door, stacked stops or late night). Everything "
+            + "runs on this phone with fixed templates and no AI or LLM.\n\n"
+            + "Nothing is sent automatically. Only after you tap Send on a prompt will " + AppName.NAME + " open "
+            + "Dasher's customer chat, fill that exact message and tap Send (or copy it to your clipboard if chat is "
+            + "outside Dasher). Your touch always stops it. Customer names and message text stay in memory only for "
+            + "the active delivery and are never saved or sent to any server.";
+
+    private CustomerMessageDialogs() {}
+
+    static void confirmEnable(Activity activity, Switch toggle, Runnable onEnabled) {
+        OwnWindowTouches.show(new AlertDialog.Builder(activity)
+                .setTitle(CONFIRM_TITLE)
+                .setMessage(CONFIRM_MESSAGE)
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Enable messages", (dialog, which) -> {
+                    CustomerMessageStore.setEnabled(activity, true);
+                    toggle.setChecked(true);
+                    DiagnosticLog.log(activity, "messages", "customer delivery messages enabled in Settings");
+                    if (onEnabled != null) onEnabled.run();
+                }));
+    }
+
+    static void showCustomize(Activity activity, Ui ui, Runnable onChanged) {
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout body = ui.column();
+        int pad = ui.dp(20);
+        body.setPadding(pad, ui.dp(12), pad, ui.dp(8));
+        scroll.addView(body, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        body.addView(ui.text("Tone", 13, ui.inkSecondary, true));
+        LinearLayout toneRow = ui.row();
+        LinearLayout.LayoutParams toneRowParams = Ui.matchWidth();
+        toneRowParams.topMargin = ui.dp(6);
+        toneRowParams.bottomMargin = ui.dp(12);
+        body.addView(toneRow, toneRowParams);
+
+        CustomerMessageStore.Tone[] tones = CustomerMessageStore.Tone.values();
+        Button[] toneButtons = new Button[tones.length];
+        CustomerMessageStore.Tone[] selectedTone = {CustomerMessageStore.tone(activity)};
+
+        TextView previewHeader = ui.text("Live preview (sample Taco Bell order for Sam)", 13, ui.inkSecondary, true);
+        TextView previewGreeting = ui.text("", 13, ui.ink, false);
+        TextView previewOnWay = ui.text("", 13, ui.ink, false);
+        TextView previewDropOff = ui.text("", 13, ui.ink, false);
+
+        Switch greetingToggle = ui.toggle(body, "Greeting",
+                CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.GREETING));
+        greetingToggle.setText(ui.twoLines("Greeting", "When heading to pickup or starting to shop"));
+
+        Switch waitToggle = ui.toggle(body, "Store wait update",
+                CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE));
+        waitToggle.setText(ui.twoLines("Store wait update", "After 5 min at pickup or when Dasher shows a delay"));
+
+        Switch onWayToggle = ui.toggle(body, "On the way",
+                CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.ON_THE_WAY));
+        onWayToggle.setText(ui.twoLines("On the way", "When heading to the customer, with ETA and drink cues"));
+
+        Switch dropOffToggle = ui.toggle(body, "Drop-off",
+                CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
+        dropOffToggle.setText(ui.twoLines("Drop-off", "At delivery completion, tailored for door vs hand-off"));
+
+        Switch emojiToggle = ui.toggle(body, "Food & situation emojis",
+                CustomerMessageStore.includeEmoji(activity));
+
+        TextView signOffLabel = ui.text("Optional sign-off name", 13, ui.inkSecondary, true);
+        signOffLabel.setPadding(0, ui.dp(10), 0, ui.dp(4));
+        body.addView(signOffLabel);
+
+        EditText signOffInput = new EditText(activity);
+        signOffInput.setHint("Leave blank for no sign-off (e.g. Dillon)");
+        signOffInput.setSingleLine(true);
+        signOffInput.setTextColor(ui.ink);
+        signOffInput.setHintTextColor(ui.inkMuted);
+        signOffInput.setText(CustomerMessageStore.dasherName(activity));
+        signOffInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(CustomerMessageStore.MAX_DASHER_NAME_CHARS)});
+        body.addView(signOffInput, Ui.matchWidth());
+
+        Runnable refreshPreview = () -> {
+            CustomerMessageStore.Config cfg = new CustomerMessageStore.Config(
+                    true, selectedTone[0], emojiToggle.isChecked(),
+                    signOffInput.getText() == null ? "" : signOffInput.getText().toString(),
+                    greetingToggle.isChecked(), waitToggle.isChecked(),
+                    onWayToggle.isChecked(), dropOffToggle.isChecked());
+            CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
+            int hour = CustomerMessages.currentLocalHour();
+            previewGreeting.setText("Greeting: "
+                    + CustomerMessages.compose(CustomerMessages.Stage.GREETING, sample, cfg, hour, 0));
+            previewOnWay.setText("On the way: "
+                    + CustomerMessages.compose(CustomerMessages.Stage.ON_THE_WAY, sample, cfg, hour, 0));
+            previewDropOff.setText("Drop-off: "
+                    + CustomerMessages.compose(CustomerMessages.Stage.DROP_OFF, sample, cfg, hour, 0));
+        };
+
+        for (int i = 0; i < tones.length; i++) {
+            CustomerMessageStore.Tone tone = tones[i];
+            Button btn = ui.button(tone.label, tone == selectedTone[0], () -> {
+                selectedTone[0] = tone;
+                for (int j = 0; j < tones.length; j++) ui.style(toneButtons[j], tones[j] == selectedTone[0]);
+                refreshPreview.run();
+            });
+            btn.setPadding(ui.dp(10), 0, ui.dp(10), 0);
+            btn.setTextSize(13);
+            btn.setMinHeight(ui.dp(40));
+            btn.setMinimumHeight(ui.dp(40));
+            toneButtons[i] = btn;
+            LinearLayout.LayoutParams lp = Ui.weighted();
+            if (i < tones.length - 1) lp.setMarginEnd(ui.dp(6));
+            toneRow.addView(btn, lp);
+        }
+
+        emojiToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
+        signOffInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { refreshPreview.run(); }
+        });
+
+        LinearLayout previewBox = ui.column();
+        previewBox.setBackground(ui.rounded(ui.selectionWash, ui.border, 12));
+        int boxPad = ui.dp(12);
+        previewBox.setPadding(boxPad, boxPad, boxPad, boxPad);
+        previewBox.addView(previewHeader);
+        previewGreeting.setPadding(0, ui.dp(6), 0, ui.dp(4));
+        previewOnWay.setPadding(0, ui.dp(4), 0, ui.dp(4));
+        previewDropOff.setPadding(0, ui.dp(4), 0, 0);
+        previewBox.addView(previewGreeting);
+        previewBox.addView(previewOnWay);
+        previewBox.addView(previewDropOff);
+        LinearLayout.LayoutParams boxParams = Ui.matchWidth();
+        boxParams.topMargin = ui.dp(12);
+        body.addView(previewBox, boxParams);
+
+        refreshPreview.run();
+
+        OwnWindowTouches.show(new AlertDialog.Builder(activity)
+                .setTitle(CUSTOMIZE_ROW)
+                .setView(scroll)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    CustomerMessageStore.setTone(activity, selectedTone[0]);
+                    CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.GREETING,
+                            greetingToggle.isChecked());
+                    CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE,
+                            waitToggle.isChecked());
+                    CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.ON_THE_WAY,
+                            onWayToggle.isChecked());
+                    CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.DROP_OFF,
+                            dropOffToggle.isChecked());
+                    CustomerMessageStore.setIncludeEmoji(activity, emojiToggle.isChecked());
+                    CustomerMessageStore.setDasherName(activity,
+                            signOffInput.getText() == null ? "" : signOffInput.getText().toString());
+                    OfferFilterService.customerMessagesConfigChanged();
+                    if (onChanged != null) onChanged.run();
+                }));
+    }
+}

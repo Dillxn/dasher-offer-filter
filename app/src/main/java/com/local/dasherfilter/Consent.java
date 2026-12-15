@@ -112,7 +112,9 @@ final class Consent {
     // owner, 22 November 2026, after an 81% accept left the bar at 35%). The Terms say it; nothing else changed.
     // 52 (0.6.68): scores and the bar are measured against your best accept, the highest score against your minimums
     // of an offer you accepted yourself in the kept history (the owner, 25 November 2026). The Terms say it.
-    static final int VERSION = 52;
+    // 53 (0.6.71): optional customer delivery lifecycle messages (off by default in Settings; zero LLM, per-send user
+    // approval, in-memory only). The Terms and Privacy say it.
+    static final int VERSION = 53;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

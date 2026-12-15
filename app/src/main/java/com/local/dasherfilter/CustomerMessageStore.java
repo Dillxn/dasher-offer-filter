@@ -1,0 +1,155 @@
+package com.local.dasherfilter;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * Local preferences for optional customer delivery lifecycle messages. Keeps only the user's own choices (on/off,
+ * message tone, which lifecycle stages prompt, emoji toggle, and optional dasher first-name sign-off). Never stores
+ * customer names, store names, food items, or message text.
+ */
+final class CustomerMessageStore {
+    private static final String PREFS = "customer_messages";
+    private static final String ENABLED = "enabled";
+    private static final String TONE = "tone";
+    private static final String EMOJI = "emoji";
+    private static final String DASHER_NAME = "dasher_name";
+    private static final String STAGE_PREFIX = "stage_";
+    static final int MAX_DASHER_NAME_CHARS = 24;
+
+    enum Tone {
+        FRIENDLY("Friendly"),
+        CASUAL("Casual"),
+        PROFESSIONAL("Professional");
+
+        final String label;
+
+        Tone(String label) {
+            this.label = label;
+        }
+
+        static Tone fromName(String raw) {
+            if (raw != null) {
+                for (Tone tone : values()) if (tone.name().equals(raw)) return tone;
+            }
+            return FRIENDLY;
+        }
+    }
+
+    /** Immutable snapshot of the user's message preferences. */
+    static final class Config {
+        final boolean enabled;
+        final Tone tone;
+        final boolean includeEmoji;
+        final String dasherName;
+        final boolean greeting;
+        final boolean waitingUpdate;
+        final boolean onTheWay;
+        final boolean dropOff;
+
+        Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
+               boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff) {
+            this.enabled = enabled;
+            this.tone = tone == null ? Tone.FRIENDLY : tone;
+            this.includeEmoji = includeEmoji;
+            this.dasherName = cleanDasherName(dasherName);
+            this.greeting = greeting;
+            this.waitingUpdate = waitingUpdate;
+            this.onTheWay = onTheWay;
+            this.dropOff = dropOff;
+        }
+
+        boolean stageEnabled(CustomerMessages.Stage stage) {
+            if (stage == null) return false;
+            switch (stage) {
+                case GREETING: return greeting;
+                case WAITING_UPDATE: return waitingUpdate;
+                case ON_THE_WAY: return onTheWay;
+                case DROP_OFF: return dropOff;
+                default: return false;
+            }
+        }
+
+        int enabledStageCount() {
+            return (greeting ? 1 : 0) + (waitingUpdate ? 1 : 0) + (onTheWay ? 1 : 0) + (dropOff ? 1 : 0);
+        }
+    }
+
+    private CustomerMessageStore() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static boolean enabled(Context context) {
+        return prefs(context).getBoolean(ENABLED, false);
+    }
+
+    static void setEnabled(Context context, boolean on) {
+        prefs(context).edit().putBoolean(ENABLED, on).apply();
+    }
+
+    static Tone tone(Context context) {
+        return Tone.fromName(prefs(context).getString(TONE, Tone.FRIENDLY.name()));
+    }
+
+    static void setTone(Context context, Tone tone) {
+        prefs(context).edit().putString(TONE, (tone == null ? Tone.FRIENDLY : tone).name()).apply();
+    }
+
+    static boolean includeEmoji(Context context) {
+        return prefs(context).getBoolean(EMOJI, true);
+    }
+
+    static void setIncludeEmoji(Context context, boolean on) {
+        prefs(context).edit().putBoolean(EMOJI, on).apply();
+    }
+
+    static String dasherName(Context context) {
+        return cleanDasherName(prefs(context).getString(DASHER_NAME, ""));
+    }
+
+    static void setDasherName(Context context, String name) {
+        prefs(context).edit().putString(DASHER_NAME, cleanDasherName(name)).apply();
+    }
+
+    static boolean stageEnabled(Context context, CustomerMessages.Stage stage) {
+        if (stage == null) return false;
+        return prefs(context).getBoolean(STAGE_PREFIX + stage.name(), true);
+    }
+
+    static void setStageEnabled(Context context, CustomerMessages.Stage stage, boolean on) {
+        if (stage == null) return;
+        prefs(context).edit().putBoolean(STAGE_PREFIX + stage.name(), on).apply();
+    }
+
+    static Config load(Context context) {
+        SharedPreferences p = prefs(context);
+        return new Config(
+                p.getBoolean(ENABLED, false),
+                Tone.fromName(p.getString(TONE, Tone.FRIENDLY.name())),
+                p.getBoolean(EMOJI, true),
+                p.getString(DASHER_NAME, ""),
+                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.GREETING.name(), true),
+                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.WAITING_UPDATE.name(), true),
+                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.ON_THE_WAY.name(), true),
+                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.DROP_OFF.name(), true));
+    }
+
+    static String summary(Context context) {
+        Config cfg = load(context);
+        StringBuilder out = new StringBuilder();
+        out.append(cfg.tone.label);
+        out.append(" · ").append(cfg.enabledStageCount()).append("/4 prompts");
+        if (!cfg.includeEmoji) out.append(" · no emoji");
+        if (!cfg.dasherName.isEmpty()) out.append(" · signed ").append(cfg.dasherName);
+        return out.toString();
+    }
+
+    static String cleanDasherName(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s+", " ").trim();
+        if (trimmed.length() > MAX_DASHER_NAME_CHARS) trimmed = trimmed.substring(0, MAX_DASHER_NAME_CHARS).trim();
+        return trimmed;
+    }
+}

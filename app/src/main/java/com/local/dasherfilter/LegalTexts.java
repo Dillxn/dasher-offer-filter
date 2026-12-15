@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 25 November 2026 · for {app} 0.6.68
+            Beta terms, effective 15 December 2026 · for {app} 0.6.71
 
             ## What {app} is
 
@@ -71,6 +71,14 @@ final class LegalTexts {
 
             ## What it does
 
+            - Customer delivery messages (from 0.6.71) are optional and start off in Settings. If you turn them on, \
+            during an active delivery the app uses fixed on-device templates (no AI or language model) to suggest a \
+            customized greeting, store-wait update, on-the-way update or drop-off message using the customer's \
+            first name, food-matched emojis and delivery cues (such as leave at door, stacked stops, ETA or late \
+            night). Nothing is sent automatically: you approve every message by tapping Send on the prompt, after \
+            which the app can open Dasher's customer chat, fill that exact text and tap Send (or copy it to your \
+            clipboard if chat is outside Dasher or unrecognized). Your touch, an incoming offer or leaving Dasher \
+            stops an in-flight send at once.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -292,7 +300,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 25 November 2026 · for {app} 0.6.68
+            Beta privacy policy, effective 15 December 2026 · for {app} 0.6.71
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -303,6 +311,14 @@ final class LegalTexts {
 
             ## What it reads on the phone
 
+            - Customer delivery messages (from 0.6.71; off by default in Settings): while turned on during an \
+            active delivery, the app reads the customer's first name, store name, food items, drop-off style and \
+            delivery cues from Dasher's screen strictly in memory on this phone to suggest fixed-template messages \
+            (no AI or language model and no network request). Nothing is sent unless you tap Send on the prompt. \
+            Customer names, items and message text are cleared when the delivery ends, you turn the switch off, you \
+            clear history or screen reading stops, and are never written to storage, logs, history or reports; only \
+            your own preferences (on/off, tone, enabled stages, emoji toggle and optional sign-off first name) are \
+            saved on the phone, and logs note only fixed-word stage events.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \

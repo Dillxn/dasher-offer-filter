@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "25 November 2026";
+    static final String TERMS_EFFECTIVE = "15 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.6.68";
+    static final String TERMS_VERSION = "0.6.71";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -70,6 +70,8 @@ public final class LegalTextsTest {
      * 0.6.67 the terms text only (an accept under 100% sets that bar to its score, which can raise it);
      * 0.6.68 both (scores, the bar and an accept's raises against your best accept; the privacy text says it is worked
      * out from the kept history and goes with a selected offer's feedback);
+     * 0.6.71 both (optional customer delivery lifecycle messages, off by default in Settings, zero LLM, per-send
+     * approval, in-memory only);
      * 0.6.58 the privacy text only (a line keeps the masked text read of its offer; figures are worked out from it);
      * 0.6.57 both (with learning on and no rule set, offers are read and an accept teaches whatever the switch);
      * 0.6.56 the privacy text only (diagnostics also go soon after an unread offer, at most twelve a day);
@@ -78,8 +80,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "25 November 2026";
-    static final String PRIVACY_VERSION = "0.6.68";
+    static final String PRIVACY_EFFECTIVE = "15 December 2026";
+    static final String PRIVACY_VERSION = "0.6.71";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

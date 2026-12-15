@@ -87,6 +87,12 @@ final class DasherOverlay implements DasherTab.Listener {
     private DasherGuide guide;
     private BackToMapChip chip;
     private ScoreTag scoreTag;
+    private MessagePromptCard messageCard;
+    /** Current customer delivery lifecycle message suggestion, or null when none should show. */
+    private CustomerMessages.Prompt messagePrompt;
+    private boolean messagePromptCurrent;
+    private MessagePromptCard.Listener messageListener;
+    private Runnable openMessagePrompt;
     /**
      * What the score tag shows: a score (-1 for none) and what came of its offer (DECLINE, KEEP or REVIEW), and
      * whether its DECLINE is only what auto-decline would do (paused, 0.6.35: nothing tapped).
@@ -153,7 +159,7 @@ final class DasherOverlay implements DasherTab.Listener {
 
     /** Whether anything of it is over Dasher now. */
     boolean isShowing() {
-        return !suspended && (tab != null || guide != null);
+        return !suspended && (tab != null || guide != null || messageCard != null);
     }
 
     DasherTab tab() {
@@ -172,6 +178,10 @@ final class DasherOverlay implements DasherTab.Listener {
         return scoreTag;
     }
 
+    MessagePromptCard messageCard() {
+        return messageCard;
+    }
+
     /** What a tap on the Back to map chip does (main thread). */
     void setBackToMap(Runnable tap) {
         backToMap = tap;
@@ -182,13 +192,23 @@ final class DasherOverlay implements DasherTab.Listener {
         openOurs = tap;
     }
 
+    /** Callbacks for the customer delivery message approval card (main thread). */
+    void setMessageListener(MessagePromptCard.Listener listener) {
+        messageListener = listener;
+    }
+
+    /** Opens a manual customer message prompt when the tucked tab is tapped during a delivery (main thread). */
+    void setOpenMessagePrompt(Runnable tap) {
+        openMessagePrompt = tap;
+    }
+
     /**
      * Follows Dasher: {@code dasher} is where it is on screen (null when it is not), {@code split} whether that is
      * one half of a split screen, and {@code scene} what the last read made of Dasher's screen. Split, the other half is
      * taken for Offer Filter's own (no tab).
      */
     void sync(Rect dasher, boolean split, DasherScene scene) {
-        sync(dasher, split, split, scene, null, -1, false, false, false);
+        sync(dasher, split, split, scene, null, -1, false, false, false, null, false);
     }
 
     /**
@@ -201,7 +221,7 @@ final class DasherOverlay implements DasherTab.Listener {
      */
     void sync(Rect dasher, boolean split, boolean oursBeside, DasherScene scene, OfferRule.Result verdict,
               boolean backToMap, boolean chipCurrent) {
-        sync(dasher, split, oursBeside, scene, verdict, -1, false, backToMap, chipCurrent);
+        sync(dasher, split, oursBeside, scene, verdict, -1, false, backToMap, chipCurrent, null, false);
     }
 
     /**
@@ -210,6 +230,16 @@ final class DasherOverlay implements DasherTab.Listener {
      */
     void sync(Rect dasher, boolean split, boolean oursBeside, DasherScene scene, OfferRule.Result verdict, int score,
               boolean declining, boolean backToMap, boolean chipCurrent) {
+        sync(dasher, split, oursBeside, scene, verdict, score, declining, backToMap, chipCurrent, null, false);
+    }
+
+    /**
+     * As above, with an optional customer delivery lifecycle message prompt ({@code messagePrompt}) and whether the
+     * read that produced it began after Dasher's last change ({@code messagePromptCurrent}).
+     */
+    void sync(Rect dasher, boolean split, boolean oursBeside, DasherScene scene, OfferRule.Result verdict, int score,
+              boolean declining, boolean backToMap, boolean chipCurrent,
+              CustomerMessages.Prompt messagePrompt, boolean messagePromptCurrent) {
         if (dasher == null || dasher.isEmpty() || !enabled(service)) {
             hide();
             return;
@@ -222,6 +252,8 @@ final class DasherOverlay implements DasherTab.Listener {
         this.verdict = verdict;
         this.chipWanted = backToMap;
         this.chipCurrent = backToMap && chipCurrent;
+        this.messagePrompt = messagePrompt;
+        this.messagePromptCurrent = messagePrompt != null && messagePromptCurrent;
         dashing = Dashing.now(service);
         noteScore(score, declining);
         // Beside Offer Filter's own half (which has the mascot) only the slim peek over a decided offer shows, in its
@@ -240,6 +272,7 @@ final class DasherOverlay implements DasherTab.Listener {
         syncScore();
         syncGuide();
         syncChip();
+        syncMessageCard();
     }
 
     /** Beside Offer Filter's own half: over an offer that passes or needs review, the coloured peek alone. */
@@ -392,6 +425,10 @@ final class DasherOverlay implements DasherTab.Listener {
             tuckLater();
             if (wasTucked) {
                 layoutTab();
+                if (scene == DasherScene.ROUTE && messagePrompt == null && CustomerMessageStore.enabled(service)) {
+                    Runnable open = openMessagePrompt;
+                    if (open != null) open.run();
+                }
                 return;
             }
         } else if (view.look() == DasherTab.Look.PEEK) {
@@ -451,6 +488,7 @@ final class DasherOverlay implements DasherTab.Listener {
         hideScore();
         hideGuide();
         hideChip();
+        hideMessageCard();
         boolean right = onRight();
         tab.setLook(DasherTab.Look.FLOATING, right, false);
         int width = ui().dp(DasherTab.WIDTH_DP);
@@ -476,6 +514,7 @@ final class DasherOverlay implements DasherTab.Listener {
         layoutTab();
         syncGuide();
         syncChip();
+        syncMessageCard();
     }
 
     @Override public boolean move(DasherTab.Move how) {
@@ -490,6 +529,7 @@ final class DasherOverlay implements DasherTab.Listener {
         layoutTab();
         syncGuide();
         syncChip();
+        syncMessageCard();
         return true;
     }
 
@@ -548,9 +588,14 @@ final class DasherOverlay implements DasherTab.Listener {
      * there is Dasher's); it stays in view, so a screen that changes all the time does not make it blink.
      */
     void dasherChanged() {
-        if (chip == null || !chipCurrent) return;
-        chipCurrent = false;
-        chipTouchable(false);
+        if (chip != null && chipCurrent) {
+            chipCurrent = false;
+            chipTouchable(false);
+        }
+        if (messageCard != null && messagePromptCurrent) {
+            messagePromptCurrent = false;
+            messageCardTouchable(false);
+        }
     }
 
     /** Whether the chip is on screen and takes touches (tests). */
@@ -811,6 +856,7 @@ final class DasherOverlay implements DasherTab.Listener {
         if (scoreTag != null) scoreTag.setVisibility(android.view.View.INVISIBLE);
         hideGuide();
         hideChip();
+        hideMessageCard();
     }
 
     void hide() {
@@ -821,6 +867,76 @@ final class DasherOverlay implements DasherTab.Listener {
         hideScore();
         hideGuide();
         hideChip();
+        hideMessageCard();
+    }
+
+    // ---- The customer message approval card ----
+
+    /**
+     * Shown only over Dasher's delivery screens ({@link DasherScene#ROUTE}) when the opt-in customer messaging feature
+     * has a ready suggestion, never over an offer, confirmation, wait screen, or another app.
+     */
+    private void syncMessageCard() {
+        boolean wanted = messagePrompt != null && !suspended && !dragging && !oursBeside
+                && scene == DasherScene.ROUTE && !area.isEmpty() && CustomerMessageStore.enabled(service);
+        if (!wanted) {
+            hideMessageCard();
+            return;
+        }
+        Ui ui = ui();
+        int width = Math.min(Math.max(ui.dp(220), area.width() - ui.dp(MessagePromptCard.SIDE_MARGIN_DP * 2)),
+                ui.dp(MessagePromptCard.MAX_WIDTH_DP));
+        if (messageCard == null) {
+            MessagePromptCard view = new MessagePromptCard(service, ui, messageListener);
+            view.show(messagePrompt);
+            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                    width, WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | (messagePromptCurrent ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+                    PixelFormat.TRANSLUCENT);
+            params.gravity = Gravity.TOP | Gravity.START;
+            int statusBar = statusBarHeight(service);
+            params.x = area.left + Math.max(0, (area.width() - width) / 2);
+            params.y = area.top + (area.top < statusBar ? statusBar : 0) + ui.dp(MessagePromptCard.BELOW_STATUS_DP);
+            try {
+                service.getSystemService(WindowManager.class).addView(view, params);
+                messageCard = view;
+            } catch (RuntimeException refused) {
+                DiagnosticLog.log(service, "accessibility", "message prompt card unavailable: "
+                        + refused.getClass().getSimpleName());
+                return;
+            }
+        } else {
+            messageCard.show(messagePrompt);
+        }
+        int statusBar = statusBarHeight(service);
+        int x = area.left + Math.max(0, (area.width() - width) / 2);
+        int y = area.top + (area.top < statusBar ? statusBar : 0) + ui.dp(MessagePromptCard.BELOW_STATUS_DP);
+        place(messageCard, x, y, width);
+        messageCardTouchable(messagePromptCurrent);
+    }
+
+    private void messageCardTouchable(boolean on) {
+        if (messageCard == null || !(messageCard.getLayoutParams() instanceof WindowManager.LayoutParams)) return;
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) messageCard.getLayoutParams();
+        int flags = on ? params.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                : params.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (flags == params.flags) return;
+        params.flags = flags;
+        try {
+            service.getSystemService(WindowManager.class).updateViewLayout(messageCard, params);
+        } catch (RuntimeException gone) {
+            // The window went with the service.
+        }
+    }
+
+    private void hideMessageCard() {
+        if (messageCard == null) return;
+        MessagePromptCard view = messageCard;
+        messageCard = null;
+        remove(view);
     }
 
     private void hideTab() {
