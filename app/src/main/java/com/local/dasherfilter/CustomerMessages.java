@@ -38,6 +38,11 @@ import java.util.regex.Pattern;
 final class CustomerMessages {
     /** How long actually at the store (post-arrival) before prompting a proactive store-wait status update. */
     static final long WAIT_PROMPT_MS = 5 * 60_000L;
+    /**
+     * A stage Dasher's screens just moved to shows its card only once it has stood this long (0.6.85; the owner: "message
+     * situational timing needs work"), so a card never flashes up over a screen passing by on the way to the next.
+     */
+    static final long CARD_SETTLE_MS = 2_000L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -1236,6 +1241,8 @@ final class CustomerMessages {
         private boolean storeSaysNotReady;
         private boolean storeSaysBusy;
         private Stage detectedStage;
+        /** When Dasher's screens moved to {@link #detectedStage} (-1: none yet), for {@link #CARD_SETTLE_MS}. */
+        private long stageSinceMs = -1;
         private Stage manualStage;
         private DeliveryLocation.Proximity lastProximity;
         private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
@@ -1373,6 +1380,7 @@ final class CustomerMessages {
             if (stage != null) {
                 // Monotonic progression per customer (once location guards approve the transition).
                 if (detectedStage == null || stage.ordinal() >= detectedStage.ordinal()) {
+                    if (stage != detectedStage) stageSinceMs = uptimeMs;
                     detectedStage = stage;
                 }
             }
@@ -1384,6 +1392,11 @@ final class CustomerMessages {
          */
         long nextTimerDelayMs(long uptimeMs, CustomerMessageStore.Config config) {
             if (!active || config == null || !config.enabled || manualStage != null) return -1;
+            long settleRem = settleRemainingMs(uptimeMs);
+            if (settleRem > 0 && detectedStage != null && config.stageEnabled(detectedStage)
+                    && !sent.contains(detectedStage) && !dismissed.contains(detectedStage)) {
+                return settleRem;
+            }
             if (!leftPickup && atStoreSinceMs >= 0 && config.stageEnabled(Stage.WAITING_UPDATE)
                     && !sent.contains(Stage.WAITING_UPDATE) && !dismissed.contains(Stage.WAITING_UPDATE)) {
                 long waited = uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
@@ -1418,8 +1431,20 @@ final class CustomerMessages {
                 if (!config.stageEnabled(target) || sent.contains(target) || dismissed.contains(target)) {
                     return null;
                 }
+                // A card for a screen only passing by is never shown (0.6.85): the stage must stand a moment first.
+                if (target == detectedStage && settleRemainingMs(uptimeMs) > 0) return null;
+                // At the customer's door already (GPS): "on my way" would come too late; the drop-off card follows.
+                if (target == Stage.ON_THE_WAY && lastProximity != null && lastProximity.isNearDestination()) {
+                    return null;
+                }
             }
             return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, sent.contains(target));
+        }
+
+        /** How long until the stage Dasher's screens moved to has stood {@link #CARD_SETTLE_MS} (0: it has). */
+        private long settleRemainingMs(long uptimeMs) {
+            if (stageSinceMs < 0 || uptimeMs < stageSinceMs) return 0;
+            return Math.max(0, stageSinceMs + CARD_SETTLE_MS - uptimeMs);
         }
 
         Prompt cycleStage(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
@@ -1498,6 +1523,7 @@ final class CustomerMessages {
             storeSaysNotReady = false;
             storeSaysBusy = false;
             detectedStage = null;
+            stageSinceMs = -1;
             manualStage = null;
             lastProximity = null;
             sent.clear();

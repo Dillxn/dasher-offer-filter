@@ -3554,7 +3554,8 @@ public final class OfferFilterService extends AccessibilityService {
         int score = scene == DasherScene.OFFER ? offerScore : -1;
         boolean chip = area != null && backToMapShows(seen);
         CustomerMessages.Prompt prompt = (area != null && isRouteForMessages() && messageSend == null
-                && CustomerMessageStore.enabled(this) && Consent.accepted(this)) ? messagePrompt : null;
+                && !messageCardHeldForDriving() && CustomerMessageStore.enabled(this) && Consent.accepted(this))
+                ? messagePrompt : null;
         // The chip and prompt card take touches only while the read that produced them began after Dasher's last event.
         OverlayState next = new OverlayState(area, area != null && seen.split, seen.oursBeside, scene, verdict, score,
                 score >= 0 && offerDeclining, chip, chip ? lastReadEvents : -1,
@@ -3580,6 +3581,16 @@ public final class OfferFilterService extends AccessibilityService {
      * Allows route screens that display their own figures (e.g. "$9.30 this offer" or "12 min"), while strictly
      * excluding offers, confirmations, active declines, and financial/account screens.
      */
+    /**
+     * Whether Dasher shows turn-by-turn navigation (0.6.85; the owner: "message situational timing needs work"): you are
+     * driving, so no message card shows over it. A card due meanwhile waits for the next delivery screen, a stop.
+     */
+    private boolean messageCardHeldForDriving() {
+        List<String> labels = sceneLabels;
+        return labels != null && (DasherScene.showsNavigation(labels)
+                || CustomerMessageSender.isInAppNavScreen(labels));
+    }
+
     private boolean isRouteForMessages() {
         if (offerOnScreen || readShowsQuestion || offerDeclining || decliningOffer != null) return false;
         if (scene == DasherScene.ROUTE) return true;
