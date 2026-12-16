@@ -42,7 +42,7 @@ final class CustomerMessages {
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
     static final int MAX_ITEMS = 12;
-    /** Number of deterministic phrasing variations available per stage via Swap. */
+    /** Number of deterministic phrasing variations per stage (picked from the delivery's seed; Swap retired 0.6.84). */
     static final int VARIANT_COUNT = 3;
 
     enum Stage {
@@ -160,7 +160,11 @@ final class CustomerMessages {
         }
     }
 
-    /** One ready-to-approve prompt for the overlay card. */
+    /**
+     * One ready-to-approve prompt for the overlay card. {@link #recipient} is the customer first name the message was
+     * written for ("" when Dasher showed none): a send is bound to it, so the message only ever goes into that
+     * customer's chat (0.6.84; the owner, 16 December 2026: "it just sent the message to the wrong person").
+     */
     static final class Prompt {
         final Stage stage;
         final String badge;
@@ -169,9 +173,10 @@ final class CustomerMessages {
         final int variantIndex;
         final int variantCount;
         final boolean alreadySent;
+        final String recipient;
 
         Prompt(Stage stage, String badge, String contextHint, String message,
-               int variantIndex, int variantCount, boolean alreadySent) {
+               int variantIndex, int variantCount, boolean alreadySent, String recipient) {
             this.stage = stage;
             this.badge = badge;
             this.contextHint = contextHint;
@@ -179,6 +184,7 @@ final class CustomerMessages {
             this.variantIndex = variantIndex;
             this.variantCount = variantCount;
             this.alreadySent = alreadySent;
+            this.recipient = recipient == null ? "" : recipient;
         }
 
         @Override public boolean equals(Object other) {
@@ -189,11 +195,12 @@ final class CustomerMessages {
                     && variantCount == that.variantCount && alreadySent == that.alreadySent
                     && Objects.equals(badge, that.badge)
                     && Objects.equals(contextHint, that.contextHint)
-                    && Objects.equals(message, that.message);
+                    && Objects.equals(message, that.message)
+                    && Objects.equals(recipient, that.recipient);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(stage, badge, contextHint, message, variantIndex, variantCount, alreadySent);
+            return Objects.hash(stage, badge, contextHint, message, variantIndex, variantCount, alreadySent, recipient);
         }
     }
 
@@ -351,39 +358,101 @@ final class CustomerMessages {
     // ---- Pure extraction helpers ----
 
     static String extractCustomerFirstName(List<String> labels) {
-        if (labels == null || labels.isEmpty()) return "";
+        List<String> names = customerNames(labels, true);
+        return names.isEmpty() ? "" : names.get(0);
+    }
+
+    /**
+     * Every distinct customer first name a screen shows, lower case, by the same wording
+     * {@link #extractCustomerFirstName} reads ("Deliver to Sam", "Order for Sam", "Customer" over "Sam", "Sam's order",
+     * a "Sam P" row): a stacked pickup or a Tasks list names more than one. In memory only, never kept or logged.
+     */
+    static Set<String> customerNamesOn(List<String> labels) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String name : customerNames(labels, false)) out.add(name.toLowerCase(Locale.US));
+        return out;
+    }
+
+    /** The names in reading order (wording before the bare "Sam P" rows); only the first when {@code firstOnly}. */
+    private static List<String> customerNames(List<String> labels, boolean firstOnly) {
+        List<String> out = new ArrayList<>();
+        if (labels == null || labels.isEmpty()) return out;
         for (int i = 0; i < labels.size(); i++) {
             String raw = cleanLabel(labels.get(i));
             if (raw.isEmpty()) continue;
             Matcher inline = CUSTOMER_INLINE.matcher(raw);
-            if (inline.find()) {
-                String candidate = cleanFirstName(inline.group(1));
-                if (!candidate.isEmpty()) return candidate;
+            while (inline.find()) {
+                if (addName(out, inline.group(1)) && firstOnly) return out;
             }
             if (CUSTOMER_HEADING_ONLY.matcher(raw).matches() && i + 1 < labels.size()) {
                 String next = cleanLabel(labels.get(i + 1));
                 Matcher first = FIRST_NAME_ONLY.matcher(next);
-                if (first.matches()) {
-                    String candidate = cleanFirstName(first.group(1));
-                    if (!candidate.isEmpty()) return candidate;
-                }
+                if (first.matches() && addName(out, first.group(1)) && firstOnly) return out;
             }
             Matcher possessive = POSSESSIVE_NAME.matcher(raw);
-            if (possessive.find()) {
-                String candidate = cleanFirstName(possessive.group(1));
-                if (!candidate.isEmpty()) return candidate;
+            while (possessive.find()) {
+                if (addName(out, possessive.group(1)) && firstOnly) return out;
             }
         }
         for (String rawLabel : labels) {
             String raw = cleanLabel(rawLabel);
             if (raw.isEmpty() || STORES_SHAPED_LIKE_NAMES.contains(raw.toLowerCase(Locale.US))) continue;
             Matcher initial = INITIAL_NAME.matcher(raw);
-            if (initial.matches()) {
-                String candidate = cleanFirstName(initial.group(1));
-                if (!candidate.isEmpty()) return candidate;
-            }
+            if (initial.matches() && addName(out, initial.group(1)) && firstOnly) return out;
         }
-        return "";
+        return out;
+    }
+
+    /**
+     * The one customer a delivery screen names, as written, else "": none, or several (a stacked pickup, a list of
+     * tasks), when no single name can be trusted to be the current customer. {@code self} (the Dasher's own sign-off
+     * name, if set) is never a customer.
+     */
+    static String soleCustomerFirstName(List<String> labels, String self) {
+        String own = firstWordOf(self);
+        String only = "";
+        for (String name : customerNames(labels, false)) {
+            if (!own.isEmpty() && name.equalsIgnoreCase(own)) continue;
+            if (!only.isEmpty()) return "";
+            only = name;
+        }
+        return only;
+    }
+
+    /** The first word of a name ("Dillon R" → "Dillon"), else "". */
+    static String firstWordOf(String name) {
+        if (name == null) return "";
+        String trimmed = name.trim();
+        if (trimmed.isEmpty()) return "";
+        int space = trimmed.indexOf(' ');
+        return (space > 0 ? trimmed.substring(0, space) : trimmed).replaceAll("[.,!?…:]+$", "");
+    }
+
+    /** Adds a cleaned first name once (case-insensitively); whether one was added. */
+    private static boolean addName(List<String> out, String raw) {
+        String candidate = cleanFirstName(raw);
+        if (candidate.isEmpty()) return false;
+        for (String have : out) {
+            if (have.equalsIgnoreCase(candidate)) return false;
+        }
+        out.add(candidate);
+        return true;
+    }
+
+    /** Whether {@code name} is a customer first name this class would read (2–20 letters, not a Dasher word). */
+    static boolean isPersonName(String name) {
+        return !cleanFirstName(name).isEmpty();
+    }
+
+    /**
+     * The first name of a label that is wholly a person's short name, as Dasher shows a customer in a row or a chat's
+     * header ("Sam P.", "Mary Ann S."), else "". Stores shaped like names (Circle K) are not people.
+     */
+    static String personRowName(String label) {
+        String raw = cleanLabel(label);
+        if (raw.isEmpty() || STORES_SHAPED_LIKE_NAMES.contains(raw.toLowerCase(Locale.US))) return "";
+        Matcher initial = INITIAL_NAME.matcher(raw);
+        return initial.matches() ? cleanFirstName(initial.group(1)) : "";
     }
 
     private static String cleanFirstName(String raw) {
@@ -1090,7 +1159,7 @@ final class CustomerMessages {
         String hint = contextHint(stage, c, config == null || config.includeEmoji, hourOfDay);
         String msg = compose(stage, c, config, hourOfDay, variantOffset);
         int shownIndex = Math.floorMod(variantOffset, VARIANT_COUNT);
-        return new Prompt(stage, badge, hint, msg, shownIndex, VARIANT_COUNT, alreadySent);
+        return new Prompt(stage, badge, hint, msg, shownIndex, VARIANT_COUNT, alreadySent, c.customerFirstName);
     }
 
     static int currentLocalHour() {
@@ -1133,7 +1202,6 @@ final class CustomerMessages {
         private boolean storeSaysBusy;
         private Stage detectedStage;
         private Stage manualStage;
-        private int variantOffset;
         private DeliveryLocation.Proximity lastProximity;
         private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
         private final EnumSet<Stage> dismissed = EnumSet.noneOf(Stage.class);
@@ -1172,7 +1240,10 @@ final class CustomerMessages {
             if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
             if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
 
-            String readCustomer = extractCustomerFirstName(labels);
+            // Only a screen naming one customer can say who the customer is (0.6.84: a list of tasks or a stacked
+            // pickup naming several, or the Dasher's own name, no longer switches the conversation to someone else).
+            String readCustomer = pickup || DasherScene.showsRoute(labels)
+                    ? soleCustomerFirstName(labels, config.dasherName) : "";
             if (!readCustomer.isEmpty()) {
                 // Switching to a different customer (stacked or back-to-back) clears all per-customer facts so the
                 // prior customer's store name, food items, drop-off style, ETA, stages, and emojis never leak over.
@@ -1313,20 +1384,13 @@ final class CustomerMessages {
                     return null;
                 }
             }
-            return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, variantOffset, sent.contains(target));
-        }
-
-        Prompt swapVariant(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
-            if (!active) return null;
-            variantOffset = (variantOffset + 1) % VARIANT_COUNT;
-            return currentPrompt(uptimeMs, hourOfDay, config);
+            return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, sent.contains(target));
         }
 
         Prompt cycleStage(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
             if (!active) startNew(uptimeMs);
             Stage base = manualStage != null ? manualStage : (detectedStage != null ? detectedStage : Stage.GREETING);
             manualStage = base.next();
-            variantOffset = 0;
             return currentPrompt(uptimeMs, hourOfDay, config);
         }
 
@@ -1352,7 +1416,6 @@ final class CustomerMessages {
                 usedEmojis.addAll(FoodEmoji.extractEmojis(sentText));
             }
             manualStage = null;
-            variantOffset = 0;
         }
 
         String customerFirstName() {
@@ -1361,6 +1424,16 @@ final class CustomerMessages {
 
         boolean hasLeftPickup() {
             return leftPickup;
+        }
+
+        /** Whether Dasher showed this delivery as stacked (several orders, several customers possible). */
+        boolean isStacked() {
+            return stacked;
+        }
+
+        /** The stage the delivery has reached by Dasher's own screens (not a stage picked by hand), or null. */
+        Stage detectedStage() {
+            return detectedStage;
         }
 
         boolean isActive() {
@@ -1391,7 +1464,6 @@ final class CustomerMessages {
             storeSaysBusy = false;
             detectedStage = null;
             manualStage = null;
-            variantOffset = 0;
             lastProximity = null;
             sent.clear();
             dismissed.clear();

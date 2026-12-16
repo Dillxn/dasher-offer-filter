@@ -14,16 +14,17 @@ import android.widget.TextView;
 /**
  * Floating per-send approval card shown over Dasher's delivery screens when customer lifecycle messages are enabled.
  * Displays the detected stage, situation cues, and exact customized message text; nothing is ever sent until the user
- * explicitly taps Send. Styled with {@link Ui} to match Offer Filter's day and night surfaces.
+ * explicitly taps Send. Skip leaves the stage's message unsent (0.6.84: Skip replaced Swap, Copy and the ✕; the owner,
+ * 16 December 2026: "remove the swap and copy buttons and replace with skip"). With dash flow automation on, the
+ * picked-up message's card says that GPS directions open next, whether it is sent or skipped. Styled with {@link Ui}
+ * to match Offer Filter's day and night surfaces.
  */
 @SuppressLint({"ViewConstructor", "SetTextI18n"})
 final class MessagePromptCard extends LinearLayout {
     interface Listener {
         void sendApproved(CustomerMessages.Prompt prompt);
-        void swapVariant();
         void cycleStage();
-        void copyMessage(CustomerMessages.Prompt prompt);
-        void dismissPrompt();
+        void skipPrompt(CustomerMessages.Prompt prompt);
     }
 
     static final int MAX_WIDTH_DP = 360;
@@ -37,8 +38,8 @@ final class MessagePromptCard extends LinearLayout {
     private final TextView contextHint;
     private final TextView preview;
     private final Button sendButton;
-    private final Button swapButton;
-    private final Button copyButton;
+    private final Button skipButton;
+    private final TextView nextStep;
     private CustomerMessages.Prompt current;
 
     MessagePromptCard(Context context, Ui ui, Listener listener) {
@@ -52,7 +53,7 @@ final class MessagePromptCard extends LinearLayout {
         int padV = ui.dp(10);
         setPadding(padH, padV, padH, padV);
 
-        // Header row: tappable stage pill (cycles stage) + optional "Sent" tag + dismiss button.
+        // Header row: tappable stage pill (cycles stage) + optional "Sent" tag.
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -82,21 +83,6 @@ final class MessagePromptCard extends LinearLayout {
 
         LinearLayout spacer = new LinearLayout(context);
         header.addView(spacer, new LayoutParams(0, 1, 1f));
-
-        TextView dismiss = new TextView(context);
-        dismiss.setText("✕");
-        dismiss.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        dismiss.setTextColor(ui.inkMuted);
-        dismiss.setGravity(Gravity.CENTER);
-        dismiss.setMinWidth(ui.dp(36));
-        dismiss.setMinHeight(ui.dp(36));
-        dismiss.setClickable(true);
-        dismiss.setFocusable(true);
-        dismiss.setContentDescription("Skip message");
-        dismiss.setOnClickListener(v -> {
-            if (this.listener != null) this.listener.dismissPrompt();
-        });
-        header.addView(dismiss);
         addView(header, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Context hint line (store + emoji + situational cues).
@@ -118,7 +104,7 @@ final class MessagePromptCard extends LinearLayout {
         preview.setPadding(0, 0, 0, ui.dp(8));
         addView(preview, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Action row: Send (primary), Swap (cycles phrasing), Copy (clipboard fallback).
+        // Action row: Send (primary) and Skip (this stage's message is not sent).
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -135,22 +121,30 @@ final class MessagePromptCard extends LinearLayout {
         sendParams.setMarginEnd(ui.dp(6));
         actions.addView(sendButton, sendParams);
 
-        swapButton = compactButton(context, "Swap", false);
-        swapButton.setOnClickListener(v -> {
-            if (this.listener != null) this.listener.swapVariant();
+        skipButton = compactButton(context, "Skip", false);
+        skipButton.setContentDescription("Skip this message");
+        skipButton.setOnClickListener(v -> {
+            if (this.listener != null && current != null && skipButton.isEnabled()) {
+                skipButton.setEnabled(false);
+                sendButton.setEnabled(false);
+                this.listener.skipPrompt(current);
+            }
         });
-        LayoutParams swapParams = new LayoutParams(0, ui.dp(38), 1f);
-        swapParams.setMarginEnd(ui.dp(6));
-        actions.addView(swapButton, swapParams);
-
-        copyButton = compactButton(context, "Copy", false);
-        copyButton.setOnClickListener(v -> {
-            if (this.listener != null && current != null) this.listener.copyMessage(current);
-        });
-        LayoutParams copyParams = new LayoutParams(0, ui.dp(38), 0.85f);
-        actions.addView(copyButton, copyParams);
+        LayoutParams skipParams = new LayoutParams(0, ui.dp(38), 1f);
+        actions.addView(skipButton, skipParams);
 
         addView(actions, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // What dash flow automation does next (the picked-up message only).
+        nextStep = new TextView(context);
+        nextStep.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        nextStep.setTextColor(ui.inkSecondary);
+        nextStep.setSingleLine(true);
+        nextStep.setEllipsize(TextUtils.TruncateAt.END);
+        nextStep.setPadding(0, ui.dp(6), 0, 0);
+        nextStep.setText("Then GPS directions open (Settings → Automate dash steps)");
+        nextStep.setVisibility(GONE);
+        addView(nextStep, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private Button compactButton(Context context, String label, boolean primary) {
@@ -168,6 +162,9 @@ final class MessagePromptCard extends LinearLayout {
     }
 
     void show(CustomerMessages.Prompt prompt) {
+        // The same suggestion shown again (the overlay re-syncs often) keeps a tap already in flight: Send stays
+        // "Sending…" and Skip stays off until the card goes or a new suggestion comes.
+        boolean again = prompt != null && prompt.equals(current);
         current = prompt;
         if (prompt == null) return;
         stagePill.setText(prompt.badge + " ▾");
@@ -175,10 +172,24 @@ final class MessagePromptCard extends LinearLayout {
         contextHint.setText(prompt.contextHint);
         contextHint.setVisibility(prompt.contextHint.isEmpty() ? GONE : VISIBLE);
         preview.setText(prompt.message);
+        if (!again) {
+            sendButton.setEnabled(true);
+            sendButton.setText(prompt.alreadySent ? "Send again" : "Send");
+            skipButton.setEnabled(true);
+        }
+        boolean directionsNext = prompt.stage == CustomerMessages.Stage.ON_THE_WAY
+                && DashAutomationStore.enabled(getContext());
+        nextStep.setVisibility(directionsNext ? VISIBLE : GONE);
+        setContentDescription("Customer message suggestion for " + prompt.badge + ": " + prompt.message
+                + (directionsNext ? ". Then GPS directions open." : ""));
+    }
+
+    /** Send and Skip back on: the tap in flight sent nothing (an offer came, or the customer changed). */
+    void ready() {
+        if (current == null) return;
         sendButton.setEnabled(true);
-        sendButton.setText(prompt.alreadySent ? "Send again" : "Send");
-        swapButton.setText("Swap " + (prompt.variantIndex + 1) + "/" + prompt.variantCount);
-        setContentDescription("Customer message suggestion for " + prompt.badge + ": " + prompt.message);
+        sendButton.setText(current.alreadySent ? "Send again" : "Send");
+        skipButton.setEnabled(true);
     }
 
     CustomerMessages.Prompt current() {

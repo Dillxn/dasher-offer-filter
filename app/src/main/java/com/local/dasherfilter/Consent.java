@@ -116,7 +116,11 @@ final class Consent {
     // approval, in-memory only). The Terms and Privacy say it.
     // 54 (0.6.81): optional customer delivery messages can use precise GPS + in-memory Android geocoder lookups to
     // track position relative to pickup store and drop-off destination and prevent premature drop-off prompts.
-    static final int VERSION = 54;
+    // 55 (0.6.84): optional Automate dash steps (off by default, confirmed in Settings) taps Dasher's Directions after
+    // you send or skip the picked-up message and keeps GPS directions open; a customer message is pasted and sent only
+    // in a chat tied to the customer it was written for (the owner, 16 December 2026: "it just sent the message to
+    // the wrong person"; "continue to automate the dash app process by clicking onto the gps nav").
+    static final int VERSION = 55;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
@@ -141,7 +145,8 @@ final class Consent {
                 + "(\"Are you sure you want to decline this offer?\"). Any other question it leaves to you and pauses. "
                 + "It may also go Back after a Dasher error, tap Dasher's ⚙ once to bring up a missing offer, briefly "
                 + "turn offer sound down and keep your unlocked screen on during a dash. Auto-accept is off unless you "
-                + "turn it on in Settings. Your touch stops it."},
+                + "turn it on in Settings. So is Automate dash steps, which taps Dasher's Directions after the "
+                + "picked-up message. Your touch stops it."},
         {"On by default.", "Autopilot puts pay first. Scores are a percent of your best accept, the best offer "
                 + "you accepted. Its bar moves from " + FilterStore.BAR_MIN + "% to " + FilterStore.BAR_MAX + "% of "
                 + "that, lower for an acceptance-rate goal or after you accept an offer below it. Each offer you accept "

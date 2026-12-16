@@ -29,6 +29,14 @@ final class BundledNotes {
     static final String ACCEPTS_RAISE = "Every offer you accept raises any minimum it beat, whatever it scores, so your "
             + "minimums are the highest you have accepted. Learning is always on: the Learn button is gone, and Undo "
             + "last change is in How offers are judged.";
+    /** 0.6.84: a customer message goes only into its own customer's chat (notice 55 and the 0.6.84 card). */
+    static final String RECIPIENT_CHECKED = "Customer messages are now pasted and sent only in a chat that names the "
+            + "customer they were written for, or one opened from that customer's delivery screen; otherwise nothing "
+            + "is sent.";
+    /** 0.6.84: the optional Automate dash steps switch (notice 55 and the 0.6.84 card). */
+    static final String AUTOMATE_DASH_STEPS = "New in Settings, off unless you turn it on: Automate dash steps. After you "
+            + "send or skip the picked-up message, it taps Dasher's Directions and keeps GPS directions open, without "
+            + "pressing Back. Your touch stops it.";
     /** How a line still to be written starts. */
     static final String PLACEHOLDER = "[DOCS PACKAGE:";
 
@@ -312,6 +320,10 @@ final class BundledNotes {
         // 0.6.40 (the owner, 23 October 2026: "the app should be declarative and therefore naturally self healing").
         notice(37, BAR_FOLLOWS);
         notice(38, HISTORY_REPAIRS);
+        // 0.6.84 (the owner, 16 December 2026: "it just sent the message to the wrong person"; "continue to automate
+        // the dash app process by clicking onto the gps nav ... the dash process automation part should be toggle
+        // able in settings").
+        notice(55, RECIPIENT_CHECKED, AUTOMATE_DASH_STEPS);
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -598,6 +610,10 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        // 0.6.84 (the owner, 16 December 2026: "it just sent the message to the wrong person. i also want to remove the
+        // swap and copy buttons and replace with skip").
+        release("0.6.84", RECIPIENT_CHECKED, "The message card's Swap and Copy buttons are gone; Skip leaves a message "
+                + "unsent.", AUTOMATE_DASH_STEPS);
         release("0.6.83",
                 "Fixed automatic message sending getting stuck on navigation screens: Offer Filter now cleanly exits "
                         + "Dasher's in-app navigation to reach customer chat, prioritizes delivery/order details over "

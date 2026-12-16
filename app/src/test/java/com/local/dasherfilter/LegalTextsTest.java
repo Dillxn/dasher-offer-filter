@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "15 December 2026";
+    static final String TERMS_EFFECTIVE = "16 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.6.81";
+    static final String TERMS_VERSION = "0.6.84";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -74,6 +74,8 @@ public final class LegalTextsTest {
      * approval, in-memory only);
      * 0.6.81 both (optional customer delivery messages GPS awareness relative to pickup store and drop-off destination,
      * precise location permission + in-memory Android geocoder lookups, direct Send and post-send return);
+     * 0.6.84 both (optional Automate dash steps taps Directions after the picked-up message; a customer message is
+     * pasted and sent only in a chat tied to its customer; Skip replaced Swap and Copy; the transient clipboard paste);
      * 0.6.58 the privacy text only (a line keeps the masked text read of its offer; figures are worked out from it);
      * 0.6.57 both (with learning on and no rule set, offers are read and an accept teaches whatever the switch);
      * 0.6.56 the privacy text only (diagnostics also go soon after an unread offer, at most twelve a day);
@@ -82,8 +84,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "15 December 2026";
-    static final String PRIVACY_VERSION = "0.6.81";
+    static final String PRIVACY_EFFECTIVE = "16 December 2026";
+    static final String PRIVACY_VERSION = "0.6.84";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

@@ -123,6 +123,21 @@ public final class MainActivity extends Activity implements Updater.Busy {
             + "offers stay yours. Your touch stops the current attempt.\n\nThe app can misread an offer. Enable this "
             + "only if you accept that risk.";
     /**
+     * Settings' dash flow automation switch (0.6.84; the owner, 16 December 2026: "the dash process automation part
+     * should be toggle able in settings"): off until its confirmation is accepted. Its one step so far opens Dasher's
+     * GPS directions after the picked-up message is sent or skipped (OfferFilterService.stepMessageNav).
+     */
+    static final String DASH_AUTOMATION_SWITCH = "Automate dash steps";
+    static final String DASH_AUTOMATION_LINE = "After the picked-up message, opens GPS directions";
+    static final String DASH_AUTOMATION_NEEDS_MESSAGES = "Works with Customer delivery messages on";
+    static final String DASH_AUTOMATION_TITLE = "Automate dash steps?";
+    static final String DASH_AUTOMATION_MESSAGE = "When you tap Send or Skip on the picked-up message, "
+            + AppName.NAME + " goes back to Dasher's delivery screen (out of the chat, after a send), taps Directions "
+            + "and keeps GPS directions open, tapping Directions again (3 taps at most in 45 seconds) if Dasher drops "
+            + "back to the delivery screen. It never presses Back once directions are open, and your touch or an "
+            + "incoming offer stops it.\n\nIt taps on Dasher's screen for you, and the app can misread a screen. "
+            + "Turn this on only if you accept that.";
+    /**
      * Clear history's confirmation: the spec's words, with the unsent automatic diagnostics it also clears (the
      * anonymous-feedback package's addition) kept in the list, and both things of Autopilot's it forgets named: the
      * acceptance rate Dasher showed and the note of its last bar change (AutopilotRuntime.cleared).
@@ -316,6 +331,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Switch areasToggle;
     private Switch customerMessagesToggle;
     private Button customerMessagesRow;
+    private Switch dashAutomationToggle;
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
     private Button feedbackRow;
@@ -1842,6 +1858,28 @@ public final class MainActivity extends Activity implements Updater.Busy {
         customerMessagesRow = ui.listRow(switches, CustomerMessageDialogs.CUSTOMIZE_ROW,
                 () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings, this::askForPreciseLocation));
         ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
+        // Dash flow automation (0.6.84): off until its own confirmation; it starts from the message card's tap.
+        dashAutomationToggle = ui.toggle(switches, DASH_AUTOMATION_SWITCH, DashAutomationStore.enabled(this));
+        dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
+        dashAutomationToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == DashAutomationStore.enabled(this)) return;
+            if (!on) {
+                DashAutomationStore.setEnabled(this, false);
+                DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
+                return;
+            }
+            // The switch stays off until the confirmation is explicitly accepted.
+            dashAutomationToggle.setChecked(false);
+            OwnWindowTouches.show(new AlertDialog.Builder(this)
+                    .setTitle(DASH_AUTOMATION_TITLE)
+                    .setMessage(DASH_AUTOMATION_MESSAGE)
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Turn on", (dialog, which) -> {
+                        DashAutomationStore.setEnabled(this, true);
+                        dashAutomationToggle.setChecked(true);
+                        DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
+                    }));
+        });
         // The skip list (0.6.10) exists nowhere else: its stores, each removable.
         skippedRow = ui.listRow(switches, SKIPPED_STORES, this::showSkippedStores);
         showSkippedCount();
@@ -2232,6 +2270,16 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (customerMessagesRow != null) {
             ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
         }
+        if (dashAutomationToggle != null) {
+            boolean automate = DashAutomationStore.enabled(this);
+            if (dashAutomationToggle.isChecked() != automate) dashAutomationToggle.setChecked(automate);
+            dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
+        }
+    }
+
+    /** The automation switch's line: what it does, or that it needs customer messages on to do anything. */
+    private String dashAutomationLine() {
+        return CustomerMessageStore.enabled(this) ? DASH_AUTOMATION_LINE : DASH_AUTOMATION_NEEDS_MESSAGES;
     }
 
     /** A submission changed (sent, waiting, refused): Settings' line follows, if the page is up. */

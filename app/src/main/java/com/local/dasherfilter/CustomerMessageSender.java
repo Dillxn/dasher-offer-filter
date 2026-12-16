@@ -6,10 +6,13 @@ import android.content.Context;
 import android.graphics.Rect;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Bounded, single-approval accessibility helper for sending one user-approved customer delivery message directly
@@ -50,6 +53,22 @@ final class CustomerMessageSender {
     static final int MAX_FILL_RETRIES = 4;
     /** Maximum dead-end bridge backtracks allowed while searching for chat. */
     static final int MAX_BACKTRACKS = 2;
+    /** Times a chat whose partner is someone else, or cannot be told, is backed out of before the send gives up. */
+    static final int MAX_VERIFY_BACKOUTS = 2;
+    /** Dash flow automation: how often Dasher is looked at while GPS directions open (one read a second). */
+    static final long NAV_RECHECK_MS = 1_000L;
+    /**
+     * Dash flow automation: the whole time given to opening GPS directions and keeping them open. Dasher has dropped
+     * back from its directions about 13 s after a Directions tap (DirectionsWatch, 0.6.70 reports), so the watch
+     * outlasts that.
+     */
+    static final long NAV_PHASE_MS = 45_000L;
+    /** Dash flow automation: directions must stay up this long before the step counts as done (past that drop). */
+    static final long NAV_HOLD_MS = 20_000L;
+    /** Dash flow automation: after a tap on Directions, how long Dasher is given to open them before another. */
+    static final long DIRECTIONS_SETTLE_MS = 2_500L;
+    /** Dash flow automation: taps on Directions at most, the first included (Dasher dropping back gets two more). */
+    static final int MAX_DIRECTIONS_TAPS = 3;
 
     /** Direct chat-opening button or collapsed composer trigger labels (rank 3 — highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
@@ -206,9 +225,40 @@ final class CustomerMessageSender {
     static final class Session {
         final CustomerMessages.Stage stage;
         final String text;
-        String customerFirstName;
+        /**
+         * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The
+         * message goes only into this customer's chat (0.6.84). In memory only.
+         */
+        String recipient;
+        /** The Dasher's own sign-off first name, lower case ("" if not set): never a chat partner or a customer. */
+        final String self;
         final long beganAt;
         final long deadlineAt;
+        /**
+         * Whether the last tap that opened a chat was tied to {@link #recipient}: the control named them, or the screen
+         * it was on named only them (or, on a delivery that is not stacked, no one). An unnamed chat is used only so.
+         */
+        boolean openTied;
+        /** The customer names on the screen of the last chat-opening tap (lower case). */
+        final Set<String> openFrameNames = new HashSet<>();
+        /** Chats backed out of because they were someone else's, or could not be told. */
+        int verifyBackouts;
+        /** Whether the delivery was stacked when the send began (several customers possible). */
+        boolean stacked;
+        /** Dash flow automation: after this message (the picked-up one), open GPS directions. */
+        boolean wantsDirections;
+        /** Dash flow automation: opening GPS directions (after the send's return, or a skipped message). */
+        boolean navigating;
+        long navStartedAt = -1;
+        long navDeadlineAt = -1;
+        int directionsTaps;
+        long directionsTappedAt = -1;
+        /** When directions were first seen up in this phase, and since when they have stayed up (-1: not up now). */
+        long navFirstSeenAt = -1;
+        long navUpSince = -1;
+        /** Times Dasher dropped back from directions to the delivery screen in this phase, and when it last did. */
+        int navDropBacks;
+        long navLostAt = -1;
         /** Screen-scoped nav keys ("<screenSig>|<navKey>") so same-label controls on a new screen are never skipped. */
         final Set<String> tappedScreenNavKeys = new HashSet<>();
         int navTaps;
@@ -217,7 +267,8 @@ final class CustomerMessageSender {
         boolean lastNavWasBridge;
         boolean exitedNavigation;
         int navExitAttempts;
-        boolean resumedNavigation;
+        /** Whether Send was tapped on Dasher's delivery screen itself (an inline message box), not in a chat. */
+        boolean sentOnDeliveryScreen;
         String lastTapScreenKey = "";
         boolean lastTapIncrementedDepth;
         int backtracks;
@@ -247,12 +298,32 @@ final class CustomerMessageSender {
         int screenExits;
         boolean sawInputBeforeLastBack;
 
-        Session(CustomerMessages.Stage stage, String text, String customerFirstName, long beganAt) {
+        Session(CustomerMessages.Stage stage, String text, String recipient, String self, long beganAt) {
             this.stage = stage;
             this.text = text;
-            this.customerFirstName = customerFirstName == null ? "" : customerFirstName.trim();
+            this.recipient = recipient == null ? "" : recipient.trim();
+            this.self = CustomerMessages.firstWordOf(self).toLowerCase(Locale.US);
             this.beganAt = beganAt;
             this.deadlineAt = beganAt + DEADLINE_MS;
+        }
+
+        /** The recipient in lower case, for matching; "" when unknown. */
+        String recipientKey() {
+            return recipient.toLowerCase(Locale.US);
+        }
+
+        /** Dash flow automation: open GPS directions now (nothing to send, or the send's return is done). */
+        void startNav(long now) {
+            returning = false;
+            navigating = true;
+            navStartedAt = now;
+            navDeadlineAt = now + NAV_PHASE_MS;
+            directionsTaps = 0;
+            directionsTappedAt = -1;
+            navFirstSeenAt = -1;
+            navUpSince = -1;
+            navDropBacks = 0;
+            navLostAt = -1;
         }
 
         void resetScreenExploration() {
@@ -268,7 +339,8 @@ final class CustomerMessageSender {
         void startReturn(long now) {
             tappedSend = true;
             sentAt = now;
-            returning = navDepth > 0 || exitedNavigation;
+            // With directions to open next, the chat is left even when the user had opened it themselves.
+            returning = navDepth > 0 || exitedNavigation || wantsDirections;
             returnDeadlineAt = now + RETURN_DEADLINE_MS;
             maxBackSteps = Math.min(Math.max(1, navDepth) + 2, 7);
             lastBackAt = -1;
@@ -278,6 +350,7 @@ final class CustomerMessageSender {
         }
 
         boolean expired(long now) {
+            if (navigating) return navDeadlineAt > 0 && now >= navDeadlineAt;
             return returning ? (returnDeadlineAt > 0 && now >= returnDeadlineAt) : (now >= deadlineAt);
         }
     }
@@ -394,6 +467,118 @@ final class CustomerMessageSender {
 
     static boolean isChatOpenLabel(String raw) {
         return chatOpenRank(raw) >= 2;
+    }
+
+    /** Words after "Message", "Chat with", "Call" and the like that are never a person. */
+    private static final Set<String> NOT_PERSON_WORDS = new HashSet<>(Arrays.asList(
+            "customer", "customers", "icon", "button", "bubble", "options", "option", "center", "now", "here",
+            "us", "agent", "support", "help", "store", "merchant", "restaurant", "dasher", "doordash", "chat",
+            "chats", "message", "messages", "text", "conversation", "conversations", "inbox", "a", "an", "the",
+            "or", "and", "with", "to", "our", "my", "your", "back", "again", "me", "them", "him", "her", "unread",
+            "new", "all", "more", "details", "info"));
+
+    /** Prefixes of chat, call and contact controls that name the person they reach ("Message Sam", "Call Sam P."). */
+    private static final String[] PERSON_CONTROL_PREFIXES = {
+            "send a message to ", "send message to ", "open chat with ", "conversation with ", "chat with ",
+            "call or message ", "call or text ", "message or call ", "text or call ", "call/message ", "call/text ",
+            "message/call ", "text/call ", "call & message ", "message & call ", "messaging ", "message ",
+            "texting ", "text ", "reply to ", "contact ", "call ", "chat "
+    };
+
+    /**
+     * The person a chat, call or contact control names, lower case ("Message Sam" → "sam", "Call Sam P." → "sam"),
+     * else "" ("Message", "Chat with customer", "Contact options"). In memory only.
+     */
+    static String namedPerson(String raw) {
+        if (raw == null) return "";
+        String norm = OfferControls.normalize(raw);
+        if (norm.isEmpty() || norm.length() > 72) return "";
+        String primary = primarySegment(norm).replaceAll("\\s*/\\s*", "/");
+        for (String prefix : PERSON_CONTROL_PREFIXES) {
+            if (!primary.startsWith(prefix)) continue;
+            String rest = primary.substring(prefix.length()).trim();
+            if (rest.isEmpty()) return "";
+            int space = rest.indexOf(' ');
+            String first = (space > 0 ? rest.substring(0, space) : rest).replaceAll("[.,!?…:]+$", "");
+            if (first.length() < 2 || NOT_PERSON_WORDS.contains(first) || !isLettersWord(first)
+                    || !CustomerMessages.isPersonName(first)) {
+                return "";
+            }
+            return first;
+        }
+        return "";
+    }
+
+    /** Separators inside one label between a chat header's name and the rest ("Sam P. · Customer"). */
+    private static final Pattern LABEL_SEGMENTS = Pattern.compile("\\s*[·•|,()—–]\\s*|\\s+-\\s+");
+
+    /**
+     * Who a chat screen shows as the other party, lower-case first names: a label that is wholly a person's short
+     * name ("Sam P.", as Dasher heads a chat or a row), or one segment of a header ("Sam P. · Customer"), a control
+     * naming them ("Call Sam", "Chat with Sam") or a short customer heading ("Customer: Sam"). Long labels (message
+     * bubbles) are not read, and {@code self} (the Dasher's sign-off name) is never a partner. In memory only.
+     */
+    static Set<String> chatPartnerNames(List<String> labels, String self) {
+        Set<String> out = new LinkedHashSet<>();
+        if (labels == null) return out;
+        String own = self == null ? "" : self.trim().toLowerCase(Locale.US);
+        for (String raw : labels) {
+            if (raw == null) continue;
+            String label = raw.trim();
+            if (label.isEmpty() || label.length() > 48) continue;
+            for (String segment : LABEL_SEGMENTS.split(label)) {
+                String name = CustomerMessages.personRowName(segment);
+                if (!name.isEmpty()) out.add(name.toLowerCase(Locale.US));
+            }
+            String controlled = namedPerson(label);
+            if (!controlled.isEmpty()) out.add(controlled);
+            if (label.length() <= 32) out.addAll(CustomerMessages.customerNamesOn(Collections.singletonList(label)));
+        }
+        if (!own.isEmpty()) out.remove(own);
+        return out;
+    }
+
+    /**
+     * Whether a chat screen names {@code recipient} by first name alone, as a whole short label or a segment of one
+     * ("Sam", "Sam · Customer"). Only ever a positive sign for the recipient: a bare word is never taken as someone else.
+     */
+    static boolean namesWeakly(List<String> labels, String recipient) {
+        if (labels == null || recipient == null || recipient.trim().length() < 2) return false;
+        String r = recipient.trim().toLowerCase(Locale.US);
+        for (String raw : labels) {
+            if (raw == null) continue;
+            String label = raw.trim();
+            if (label.isEmpty() || label.length() > 32) continue;
+            for (String segment : LABEL_SEGMENTS.split(label)) {
+                if (segment.trim().replaceAll("[.,!?…:]+$", "").toLowerCase(Locale.US).equals(r)) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether labels are positively Dasher's chat or Messages inbox rather than a delivery screen: a composer's words
+     * ("Type a message"), the chat's expiry banner, quick replies, or an inbox's own title. A delivery screen's Message
+     * or Messages button alone is not one. The conversation tracker reads no customer from such a screen (0.6.84).
+     */
+    static boolean isChatOrInboxScreen(List<String> labels) {
+        if (labels == null || labels.isEmpty()) return false;
+        for (String raw : labels) {
+            if (raw == null) continue;
+            String norm = OfferControls.normalize(raw);
+            if (norm.isEmpty() || norm.length() > 72) continue;
+            if (norm.startsWith("type a message") || norm.startsWith("write a message")
+                    || norm.startsWith("send a message") || norm.startsWith("message...")
+                    || norm.startsWith("message…") || norm.startsWith("chat expires")
+                    || norm.contains("chat will expire") || norm.contains("chat expires")
+                    || norm.equals("quick replies") || norm.equals("send a photo")
+                    || norm.equals("in-app chat") || norm.equals("in app chat")
+                    || norm.equals("no messages") || norm.equals("all messages") || norm.equals("message center")
+                    || norm.equals("customer messages") || norm.equals("customer chats")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Ranks a node by its Android resource ID when its chat or bridge icon has no text or contentDescription. */
@@ -573,8 +758,12 @@ final class CustomerMessageSender {
             if (!first.isEmpty() && (norm.equals("call " + first) || norm.startsWith("call " + first + " "))) {
                 return true;
             }
+            // Known recipient: a Call control naming anyone else is never the anchor (0.6.84: a stacked screen's
+            // other customer's row would otherwise lead to that customer's chat).
+            return false;
         }
-        // Fallback when customer first name wasn't read yet: "Call Sam" or "Call Sam P".
+        // Fallback when customer first name wasn't read yet: "Call Sam" or "Call Sam P" (the screen must then name
+        // no one else for its chat icon to be used).
         if (norm.startsWith("call ")) {
             String rest = norm.substring("call ".length()).trim();
             String[] parts = rest.split(" ");
@@ -660,28 +849,12 @@ final class CustomerMessageSender {
         if (containsAnyWord(head, FORBIDDEN_CONTROL_WORDS) || containsAnyWord(head, NON_CUSTOMER_THREAD_WORDS)) {
             return false;
         }
-        if (customerFirstName != null && customerFirstName.trim().length() >= 2) {
-            String first = OfferControls.normalize(customerFirstName);
-            if (!first.isEmpty() && containsWholeWord(head, first)) return true;
-        }
-        if (head.equals("customer") || head.startsWith("customer ") || head.endsWith(" customer")) {
-            return true;
-        }
-        // Fallback inside Tasks / Messages inbox when customerFirstName wasn't captured yet: "Deliver to Sam P".
-        for (String prefix : new String[]{"deliver to ", "delivery for ", "drop-off for ", "dropoff for ", "order for "}) {
-            if (head.startsWith(prefix)) {
-                String rest = head.substring(prefix.length()).trim();
-                if (isSafeRecipientSuffix(rest)) return true;
-            }
-        }
-        // Clean "First L." / "First L" person row (e.g. "Sam P" in Messages inbox).
-        String[] words = head.split(" ");
-        if (words.length == 2 && words[0].length() >= 2 && words[0].length() <= 20
-                && isLettersWord(words[0]) && !NOT_CALL_NAME_WORDS.contains(words[0])) {
-            String second = words[1].replace(".", "");
-            if (second.length() == 1 && Character.isLetter(second.charAt(0))) return true;
-        }
-        return false;
+        // Only a row naming the recipient is theirs (0.6.84: "it just sent the message to the wrong person"). A row
+        // for "Customer", or any "First L" row, may be an earlier customer's thread still in the inbox, so with no
+        // recipient known no thread or task row is ever tapped.
+        if (customerFirstName == null || customerFirstName.trim().length() < 2) return false;
+        String first = OfferControls.normalize(customerFirstName);
+        return !first.isEmpty() && containsWholeWord(head, first);
     }
 
     /** Whether a visible non-map Dasher bottom sheet exposes Android's native ACTION_EXPAND. */
