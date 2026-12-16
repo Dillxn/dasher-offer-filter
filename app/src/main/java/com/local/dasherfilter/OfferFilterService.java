@@ -4815,6 +4815,11 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend(session.navFirstSeenAt >= 0 ? "nav_open" : "nav_deadline");
             return;
         }
+        // Opening directions after the picked-up message is the switch's; turned off meanwhile, it stops here.
+        if (session.wantsDirections && !session.exitedNavigation && !DashAutomationStore.enabled(this)) {
+            completeMessageSend("nav_turned_off");
+            return;
+        }
         if (PersonalText.hardAccountScreen(scan.text) || OfferEvidence.isIdle(scan.text)
                 || OfferEvidence.isDashOver(scan.text) || OfferEvidence.isPreDashHome(scan.text)
                 || DasherScene.showsEndDashQuestion(scan.text)) {
@@ -4861,6 +4866,13 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (session.directionsTaps >= CustomerMessageSender.MAX_DIRECTIONS_TAPS && settled && onDelivery) {
             completeMessageSend("nav_gave_up (dropped back " + session.navDropBacks + "×)");
+            return;
+        }
+        // A delivery screen with no Directions to tap (another layout, or scrolled away): not read for the whole
+        // phase, and nothing is scrolled or searched for it.
+        if (onDelivery && directions == null && session.directionsTaps == 0 && session.navFirstSeenAt < 0
+                && now - session.navStartedAt >= CustomerMessageSender.NAV_NO_DIRECTIONS_MS) {
+            completeMessageSend("nav_no_directions");
             return;
         }
         scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);

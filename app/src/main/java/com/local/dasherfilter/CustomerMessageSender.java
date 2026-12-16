@@ -69,6 +69,8 @@ final class CustomerMessageSender {
     static final long DIRECTIONS_SETTLE_MS = 2_500L;
     /** Dash flow automation: taps on Directions at most, the first included (Dasher dropping back gets two more). */
     static final int MAX_DIRECTIONS_TAPS = 3;
+    /** Dash flow automation: a delivery screen showing no Directions this long, directions never up, ends the step. */
+    static final long NAV_NO_DIRECTIONS_MS = 8_000L;
 
     /** Direct chat-opening button or collapsed composer trigger labels (rank 3 — highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
