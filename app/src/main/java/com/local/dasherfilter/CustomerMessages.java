@@ -455,6 +455,41 @@ final class CustomerMessages {
         return initial.matches() ? cleanFirstName(initial.group(1)) : "";
     }
 
+    /** The last initial of a label that is wholly a person's short name ("Sam P." → "p"), lower case, else "". */
+    static String personRowInitial(String label) {
+        if (personRowName(label).isEmpty()) return "";
+        String raw = cleanLabel(label).replaceAll("\\.+$", "").trim();
+        if (raw.isEmpty()) return "";
+        char last = raw.charAt(raw.length() - 1);
+        return Character.isLetter(last) ? String.valueOf(Character.toLowerCase(last)) : "";
+    }
+
+    /** A first name and a last initial ("Sam P", "Deliver to Sam P."), anywhere in a label. */
+    private static final Pattern NAME_WITH_INITIAL = Pattern.compile(
+            "(?<![\\p{L}'’-])(\\p{Lu}[\\p{L}'’-]{1,20})\\s+(\\p{Lu})\\.?(?![\\p{L}'’-])");
+
+    /**
+     * The last initial a delivery screen shows beside {@code firstName} ("Sam P.", "Deliver to Sam P." → "p"), lower
+     * case, else "": none shown, or two different ones (0.6.85). In memory only, never kept or logged.
+     */
+    static String initialFor(List<String> labels, String firstName) {
+        if (labels == null || firstName == null || firstName.trim().isEmpty()) return "";
+        String want = firstName.trim().toLowerCase(Locale.US);
+        String found = "";
+        for (String rawLabel : labels) {
+            String raw = cleanLabel(rawLabel);
+            if (raw.isEmpty()) continue;
+            Matcher matcher = NAME_WITH_INITIAL.matcher(raw);
+            while (matcher.find()) {
+                if (!matcher.group(1).toLowerCase(Locale.US).equals(want)) continue;
+                String initial = matcher.group(2).toLowerCase(Locale.US);
+                if (!found.isEmpty() && !found.equals(initial)) return "";
+                found = initial;
+            }
+        }
+        return found;
+    }
+
     private static String cleanFirstName(String raw) {
         if (raw == null) return "";
         String trimmed = raw.replaceAll("[.!?…,:]+$", "").trim();

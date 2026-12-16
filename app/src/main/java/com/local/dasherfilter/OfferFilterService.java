@@ -3727,19 +3727,26 @@ public final class OfferFilterService extends AccessibilityService {
                 syncOverlay();
                 return;
             }
-            // A stacked delivery with no customer name read: no chat can be told to be this customer's, so nothing is
-            // opened or pasted (each check would refuse it in the chat anyway).
-            if (recipient.isEmpty() && messageTracker.isStacked()) {
+            boolean routeShown = shown != null && DasherScene.showsRoute(shown)
+                    && !CustomerMessageSender.isChatOrInboxScreen(shown);
+            // A card written with no customer name (Dasher showed none yet): the delivery screen in front names its one
+            // customer, on a delivery that is not stacked; never a chat, an inbox or a list of tasks.
+            if (recipient.isEmpty() && routeShown && !messageTracker.isStacked()) {
+                recipient = CustomerMessages.soleCustomerFirstName(shown, config.dasherName);
+            }
+            // With no customer name, no chat can be told to be this customer's (0.6.85): nothing is opened or pasted.
+            if (recipient.isEmpty()) {
                 DiagnosticLog.log(this, "messages", "customer message not sent: stage=" + prompt.stage.name()
-                        + " (stacked delivery, no customer name shown)");
-                onMain(() -> Toast.makeText(this, "Not sent: Dasher shows no customer name for this stacked "
-                        + "delivery yet.", Toast.LENGTH_SHORT).show());
+                        + " (no customer name shown to check the chat against)");
+                onMain(() -> Toast.makeText(this, "Not sent: Dasher shows no customer name to check the chat "
+                        + "against.", Toast.LENGTH_SHORT).show());
                 messageCardReady();
                 syncOverlay();
                 return;
             }
             messageSend = new CustomerMessageSender.Session(
                     prompt.stage, prompt.message, recipient, config.dasherName, now);
+            messageSend.recipientInitial = routeShown ? CustomerMessages.initialFor(shown, recipient) : "";
             messageSend.stacked = messageTracker.isStacked();
             messageSend.wantsDirections = prompt.stage == CustomerMessages.Stage.ON_THE_WAY
                     && DashAutomationStore.enabled(this);
@@ -3749,7 +3756,7 @@ public final class OfferFilterService extends AccessibilityService {
             scanner.removeCallbacks(messageCadenceTick);
             main.post(syncWatch);
             DiagnosticLog.log(this, "messages", "customer message approved: stage=" + prompt.stage.name()
-                    + (recipient.isEmpty() ? " (no customer name shown)" : "")
+                    + (messageSend.recipientInitial.isEmpty() ? "" : " (last initial shown)")
                     + (messageSend.stacked ? " (stacked)" : "")
                     + (messageSend.wantsDirections ? " (then GPS directions)" : ""));
             syncOverlay();
@@ -4122,9 +4129,9 @@ public final class OfferFilterService extends AccessibilityService {
 
     /**
      * Whether a chat-opening control naming {@code person} ("" for none), on a screen naming {@code screenNames},
-     * may be tapped for this send, and whether it is tied to the recipient: -1 never (it names someone else, or the
-     * screen names another customer it could belong to), 0 may be tapped but the chat must then name the recipient
-     * (a stacked delivery's screen naming no one), 1 tied.
+     * may be tapped for this send: -1 never (it names someone else, or the screen names another customer it could
+     * belong to), 0 or 1 it may. Whatever chat it opens is then checked by its own title (0.6.85) before anything is
+     * pasted: a tap is never what makes a chat the recipient's.
      */
     private static int chatOpenTie(CustomerMessageSender.Session session, String person, Set<String> screenNames) {
         String r = session.recipientKey();
@@ -4142,28 +4149,65 @@ public final class OfferFilterService extends AccessibilityService {
         return session.stacked ? 0 : 1;
     }
 
+    /** What one read of a chat says of whose it is (0.6.85): fixed words and counts for the log, never a name. */
+    private static final class ChatTitle {
+        static final int OK = 0;
+        /** Nothing settles it yet: no name in its title, no message box of its own. Wait, then give up at the deadline. */
+        static final int WAIT = 1;
+        static final int SOMEONE_ELSE = 2;
+        static final int NO_RECIPIENT = 3;
+        final int verdict;
+        final String why;
+        final String counts;
+        /** Whether the message box was found in a part of the window of its own (the chat's). */
+        final boolean partFound;
+
+        ChatTitle(int verdict, String why, String counts) {
+            this.verdict = verdict;
+            this.why = why;
+            this.counts = counts;
+            this.partFound = !counts.isEmpty() && !counts.startsWith("part=none");
+        }
+    }
+
     /**
-     * Why the chat on screen may not be the recipient's (fixed words for the log), or null when it is: its header
-     * names the recipient; or it names no one and was opened from a control tied to them. With no customer name known,
-     * a chat naming several people, a stacked delivery, or a chat not opened from this delivery is never used.
+     * Whose chat this is, from the chat's own part of the screen alone (0.6.85; the owner, of 0.6.84: "the message just
+     * tried to send to the wrong person"): never the delivery card behind it, which names the recipient whatever chat
+     * is open. Its title, the topmost name above the message box and near the top of the chat's part, must name the
+     * recipient (with the delivery screen's last initial when both show one), and nothing in the chat's part may name
+     * anyone else. With no customer name to check against, no chat is ever the recipient's.
      */
-    private static String chatPartnerProblem(CustomerMessageSender.Session session, Scan scan) {
-        Set<String> names = CustomerMessageSender.chatPartnerNames(scan.text, session.self);
+    private static ChatTitle chatTitle(CustomerMessageSender.Session session, Scan scan) {
         String r = session.recipientKey();
-        if (!r.isEmpty()) {
-            if (names.contains(r)) return null;
-            if (!names.isEmpty()) return "names someone else";
-            if (CustomerMessageSender.namesWeakly(scan.text, r)) return null;
-            if (session.openedChatNav && session.openTied) return null;
-            return "names no one and was not opened for this customer";
+        if (r.isEmpty()) return new ChatTitle(ChatTitle.NO_RECIPIENT, "has no customer name to check it against", "");
+        Scan.Frame part = scan.chatPart();
+        if (part == null || scan.chatInputBounds == null) {
+            return new ChatTitle(ChatTitle.WAIT, "shows no message box of its own", "part=none");
         }
-        if (names.size() > 1) return "names several people";
-        if (session.stacked) return "is on a stacked delivery with no customer name";
-        if (!session.openedChatNav || !session.openTied) return "was not opened from this delivery";
-        if (!names.isEmpty() && !session.openFrameNames.isEmpty() && !session.openFrameNames.containsAll(names)) {
-            return "names someone else";
+        List<CustomerMessageSender.ChatName> names = scan.chatNamesIn(part);
+        String counts = "names=" + names.size() + ",part=" + scan.chatPartKind(part);
+        if (scan.chatNamesOverflow) {
+            return new ChatTitle(ChatTitle.WAIT, "names too many people to check", counts + ",overflow");
         }
-        return null;
+        String self = session.self.equals(r) ? "" : session.self;
+        String initial = session.recipientInitial;
+        int inputTop = scan.chatInputBounds.top;
+        CustomerMessageSender.ChatName title = null;
+        for (CustomerMessageSender.ChatName name : names) {
+            if (!self.isEmpty() && name.name.equals(self)) continue;
+            if (!name.name.equals(r)) return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else", counts);
+            if (!name.initial.isEmpty() && !initial.isEmpty() && !name.initial.equals(initial)) {
+                return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else with the same first name", counts);
+            }
+            if (name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
+        }
+        if (title == null) return new ChatTitle(ChatTitle.WAIT, "shows no customer name in its title yet", counts);
+        // A title heads the chat: a name only far down among its messages is no title.
+        int span = Math.max(1, inputTop - part.top);
+        if (title.top - part.top > span / 3) {
+            return new ChatTitle(ChatTitle.WAIT, "shows the customer's name only among its messages", counts);
+        }
+        return new ChatTitle(ChatTitle.OK, "names the customer in its title", counts);
     }
 
     private void stepMessageSend(Scan primaryScan, Look look, long now) {
@@ -4184,6 +4228,10 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         if (session.expired(now)) {
+            if (!session.titleWaitWhy.isEmpty() && !session.filledText) {
+                cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
+                return;
+            }
             cancelMessageSend("deadline (chatBtn=" + (primaryScan.chatButton != null)
                     + ",offBtn=" + (primaryScan.chatButtonOffScreen != null)
                     + ",exp=" + (primaryScan.chatExpandable != null)
@@ -4212,15 +4260,6 @@ public final class OfferFilterService extends AccessibilityService {
             if (elsewhere != null) scan = elsewhere;
         }
 
-        // With no customer name on the card (Dasher showed none yet), the recipient is learned only from a delivery
-        // screen naming one customer on a delivery that is not stacked: never from a chat, an inbox or a task list,
-        // which may name an earlier customer (0.6.84).
-        if (session.recipient.isEmpty() && !session.stacked && scan.chatInput == null
-                && DasherScene.showsRoute(scan.text) && !CustomerMessageSender.isChatOrInboxScreen(scan.text)) {
-            String sole = CustomerMessages.soleCustomerFirstName(scan.text, session.self);
-            if (!sole.isEmpty()) session.recipient = sole;
-        }
-
         // Only populate an input box when the screen positively confirms a chat composer (Send button present,
         // chat-like composer node/placeholder, positive chat screen cues, or explicit chat-button navigation).
         boolean chatComposerReady = scan.chatInput != null
@@ -4229,17 +4268,98 @@ public final class OfferFilterService extends AccessibilityService {
                         || session.openedChatNav
                         || CustomerMessageSender.screenLooksLikeChat(scan.text, session.recipient));
 
-        // Whose chat this is, before anything is pasted or sent (0.6.84): the recipient's by its header, or opened
-        // from a control tied to them. Someone else's, or one that cannot be told, is backed out of (twice at most)
-        // and the search goes on; text already pasted into a chat that no longer checks out is never sent.
+        // Whose chat this is, before anything is pasted or sent (0.6.85; the owner, of 0.6.84: "the message just
+        // tried to send to the wrong person"). Only the chat's own part of the screen counts, never the delivery card
+        // behind it: its title must name the recipient on two reads TITLE_SETTLE_MS apart, the first at least
+        // CHAT_OPEN_SETTLE_MS after the last tap (a chat still loading may show the last chat's name for a moment),
+        // and it must name no one else. A chat whose title stays someone else's is backed out of (twice at most); one
+        // showing no name waits, and is given up at the deadline; text already pasted into a chat that no longer
+        // checks out is never sent.
         if (chatComposerReady && !session.tappedSend) {
-            String problem = chatPartnerProblem(session, scan);
-            if (problem != null) {
+            ChatTitle title = chatTitle(session, scan);
+            long settledAt = session.lastNavTapAt < 0 ? 0 : session.lastNavTapAt + CustomerMessageSender.CHAT_OPEN_SETTLE_MS;
+            // A tap since the title was read (another chat, or the same one moved on), or a message box in another
+            // window, means the chat is read afresh.
+            if (session.titleOkSince >= 0 && session.titleOkSince < settledAt) session.titleOkSince = -1;
+            if (session.titleBadSince >= 0 && session.titleBadSince < settledAt) session.titleBadSince = -1;
+            if (session.titleVerified && (session.titleVerifiedAt < settledAt
+                    || scan.chatInput.getWindowId() != session.titleWindowId)) {
+                session.titleVerified = false;
+                session.titleVerifiedAt = -1;
+                session.titleOkSince = -1;
+            }
+            // Once checked, a read that shows no name (the keyboard may push the title out of view) changes nothing.
+            boolean stillChecked = session.titleVerified && title.verdict == ChatTitle.WAIT && title.partFound;
+            if (title.verdict == ChatTitle.OK || stillChecked) {
+                session.titleBadSince = -1;
+                if (title.verdict == ChatTitle.OK) session.titleWaitWhy = "";
+                if (!session.titleVerified) {
+                    if (session.filledText) {
+                        // Pasted into a chat not checked twice: never sent (only a checked chat is pasted into).
+                        cancelMessageSend("wrong_chat_after_paste (pasted before its title was checked)", true);
+                        return;
+                    }
+                    if (now < settledAt) {
+                        scheduleMessageSendTick(settledAt - now);
+                        return;
+                    }
+                    if (session.titleOkSince < 0) {
+                        session.titleOkSince = now;
+                        scheduleMessageSendTick(CustomerMessageSender.TITLE_SETTLE_MS);
+                        return;
+                    }
+                    if (now - session.titleOkSince < CustomerMessageSender.TITLE_SETTLE_MS) {
+                        scheduleMessageSendTick(session.titleOkSince + CustomerMessageSender.TITLE_SETTLE_MS - now);
+                        return;
+                    }
+                    session.titleVerified = true;
+                    session.titleVerifiedAt = now;
+                    session.titleWindowId = scan.chatInput.getWindowId();
+                    DiagnosticLog.log(this, "messages", "customer message: chat checked: its title names the customer ("
+                            + title.counts + ")");
+                }
+            } else {
+                session.titleOkSince = -1;
+                if (title.verdict != ChatTitle.WAIT) {
+                    session.titleVerified = false;
+                    session.titleVerifiedAt = -1;
+                }
                 if (session.filledText) {
-                    cancelMessageSend("wrong_chat_after_paste (" + problem + ")", true);
+                    cancelMessageSend("wrong_chat_after_paste (" + title.why + ")", true);
                     return;
                 }
-                // Never Back out of the delivery screen itself (an inline message box there): only out of a chat.
+                if (title.verdict == ChatTitle.NO_RECIPIENT) {
+                    cancelMessageSend("no_recipient (" + title.why + ")", true);
+                    return;
+                }
+                if (title.verdict == ChatTitle.WAIT) {
+                    session.titleVerified = false;
+                    session.titleVerifiedAt = -1;
+                    session.titleBadSince = -1;
+                    session.titleWaitWhy = title.why + "; " + title.counts;
+                    if (!session.titleWaitLogged) {
+                        session.titleWaitLogged = true;
+                        DiagnosticLog.log(this, "messages", "customer message: waiting for the chat's title ("
+                                + session.titleWaitWhy + ")");
+                    }
+                    scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                    return;
+                }
+                // Someone else's: only once it has read so on two reads apart, after the chat settled.
+                if (now < settledAt) {
+                    scheduleMessageSendTick(settledAt - now);
+                    return;
+                }
+                if (session.titleBadSince < 0) {
+                    session.titleBadSince = now;
+                    scheduleMessageSendTick(CustomerMessageSender.TITLE_SETTLE_MS);
+                    return;
+                }
+                if (now - session.titleBadSince < CustomerMessageSender.TITLE_SETTLE_MS) {
+                    scheduleMessageSendTick(session.titleBadSince + CustomerMessageSender.TITLE_SETTLE_MS - now);
+                    return;
+                }
+                // Never Back out of the delivery screen itself: only out of a chat.
                 boolean deliveryScreen = DasherScene.showsRoute(scan.text)
                         && !CustomerMessageSender.isChatOrInboxScreen(scan.text);
                 if (!deliveryScreen && session.verifyBackouts < CustomerMessageSender.MAX_VERIFY_BACKOUTS
@@ -4247,8 +4367,7 @@ public final class OfferFilterService extends AccessibilityService {
                     session.verifyBackouts++;
                     session.navDepth = Math.max(0, session.navDepth - 1);
                     session.openedChatNav = false;
-                    session.openTied = false;
-                    session.openFrameNames.clear();
+                    session.forgetChatTitle();
                     session.focusedInput = false;
                     session.fillRetries = 0;
                     session.lastNavWasBridge = false;
@@ -4256,18 +4375,19 @@ public final class OfferFilterService extends AccessibilityService {
                     session.lastTapScreenKey = "";
                     session.lastTapIncrementedDepth = false;
                     session.resetScreenExploration();
-                    DiagnosticLog.log(this, "messages", "customer message: left a chat that " + problem);
+                    DiagnosticLog.log(this, "messages", "customer message: left a chat whose title " + title.why
+                            + " (" + title.counts + ")");
                     scheduleMessageSendTick(CustomerMessageSender.BACK_SETTLE_MS);
                     return;
                 }
-                cancelMessageSend("wrong_chat (" + problem + ")", true);
+                cancelMessageSend("wrong_chat (" + title.why + "; " + title.counts + ")", true);
                 return;
             }
         }
 
         // Step 1: Chat input visible -> focus if needed, then enter exact user-approved text via ACTION_PASTE
         // (transient clipboard is cleared immediately on Send or cancel, never left behind as a fallback).
-        if (chatComposerReady && !session.filledText) {
+        if (chatComposerReady && !session.filledText && session.titleVerified) {
             if (CustomerMessageSender.hasExpectedText(scan.chatInput, session.text)) {
                 session.filledText = true;
                 scheduleMessageSendTick(220L);
@@ -4328,10 +4448,18 @@ public final class OfferFilterService extends AccessibilityService {
             }
             if (sendTarget != null && sendTarget.isVisibleToUser() && sendTarget.isEnabled()
                     && hasClickAction(sendTarget)) {
-                // Checked again right before Send, whatever the message box shows (0.6.84).
-                String problem = chatPartnerProblem(session, scan);
-                if (problem != null) {
-                    cancelMessageSend("wrong_chat_after_paste (" + problem + ")", true);
+                // Checked again right before Send, from this very read (0.6.85): the chat checked twice before the
+                // paste, its message box in the same window, and nothing in the chat's part naming anyone else.
+                ChatTitle title = chatTitle(session, scan);
+                if (scan.chatInput == null || !title.partFound) {
+                    scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                    return;
+                }
+                boolean sameChat = session.titleVerified
+                        && scan.chatInput.getWindowId() == session.titleWindowId;
+                if (!sameChat || (title.verdict != ChatTitle.OK && title.verdict != ChatTitle.WAIT)) {
+                    cancelMessageSend("wrong_chat_after_paste (" + (!sameChat
+                            ? "not the chat checked before the paste" : title.why) + ")", true);
                     return;
                 }
                 session.sentOnDeliveryScreen = DasherScene.showsRoute(scan.text)
@@ -4380,7 +4508,6 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled) {
             AccessibilityNodeInfo directTarget = null;
             String directKey = "";
-            String directPerson = "";
             boolean threadTap = false;
             Scan.NavCandidate bestDirect = pickNavCandidate(
                     scan.chatButtons, screenKey, session.tappedScreenNavKeys, false,
@@ -4388,7 +4515,6 @@ public final class OfferFilterService extends AccessibilityService {
             if (bestDirect != null) {
                 directTarget = bestDirect.node;
                 directKey = bestDirect.key;
-                directPerson = bestDirect.person;
             } else if (scan.chatAdjacentToCall != null
                     && !session.tappedScreenNavKeys.contains(screenKey + "|adj:call")
                     && scan.chatAdjacentToCall.isVisibleToUser() && scan.chatAdjacentToCall.isEnabled()
@@ -4396,7 +4522,6 @@ public final class OfferFilterService extends AccessibilityService {
                     && chatOpenTie(session, scan.callAnchorPerson, screenNames) >= 0) {
                 directTarget = scan.chatAdjacentToCall;
                 directKey = "adj:call";
-                directPerson = scan.callAnchorPerson;
             } else if (inChatOverlay) {
                 Scan.NavCandidate inboxThread = pickNavCandidate(
                         scan.chatThreads, screenKey, session.tappedScreenNavKeys, false,
@@ -4404,19 +4529,12 @@ public final class OfferFilterService extends AccessibilityService {
                 if (inboxThread != null) {
                     directTarget = inboxThread.node;
                     directKey = inboxThread.key;
-                    directPerson = inboxThread.person;
                     threadTap = true;
                 }
             }
             if (directTarget != null) {
-                int tie = chatOpenTie(session, directPerson, screenNames);
-                // A Contact sheet opened from a tied control, naming no one itself, keeps that tie for its Message.
-                boolean tied = tie > 0 || (session.openedChatNav && session.openTied && screenNames.isEmpty());
                 if (tapChatControl(directTarget, now)) {
-                    session.openTied = tied;
-                    session.openFrameNames.clear();
-                    session.openFrameNames.addAll(screenNames);
-                    if (!directPerson.isEmpty()) session.openFrameNames.add(directPerson);
+                    session.forgetChatTitle();
                     session.navTaps++;
                     session.navDepth++;
                     session.openedChatNav = true;
@@ -4541,16 +4659,11 @@ public final class OfferFilterService extends AccessibilityService {
                 chosenIsLowBridge = bestBridge.priority <= 2;
             }
             if (chosen != null) {
-                // A thread row names the recipient (only such rows are kept): the chat it opens is theirs.
-                int threadTie = chosen == bestThread ? chatOpenTie(session, chosen.person, screenNames) : -1;
+                // A thread row names the recipient (only such rows are kept); the chat it opens is still checked by its
+                // own title before anything is pasted.
                 if (tapChatControl(chosen.node, now)) {
-                    if (threadTie > 0) {
-                        session.openedChatNav = true;
-                        session.openTied = true;
-                        session.openFrameNames.clear();
-                        session.openFrameNames.addAll(screenNames);
-                        session.openFrameNames.add(chosen.person);
-                    }
+                    if (chosen == bestThread) session.openedChatNav = true;
+                    session.forgetChatTitle();
                     session.navTaps++;
                     session.navDepth++;
                     session.lastNavWasBridge = true;
@@ -4991,6 +5104,8 @@ public final class OfferFilterService extends AccessibilityService {
                     ? "Couldn't open Dasher's chat."
                     : reason.startsWith("account_screen")
                     ? "Stopped on an account screen."
+                    : reason.startsWith("no_recipient")
+                    ? "Not sent: Dasher shows no customer name to check the chat against."
                     : reason.startsWith("wrong_chat_after_paste")
                     ? "Not sent: couldn't confirm " + whose(session) + " chat. Check the message box."
                     : reason.startsWith("wrong_chat")
@@ -12456,6 +12571,19 @@ public final class OfferFilterService extends AccessibilityService {
         private boolean collectDirections;
         private int chatDisplayHeight;
         private List<AccessibilityNodeInfo> chatClickables;
+        /**
+         * Whose chat this is (0.6.85), collected only during a send: every label naming a person, or the recipient by
+         * first name alone, with where it is on screen; how many labels only Dasher's delivery, pickup and offer
+         * screens show; and the path of nodes down to the message box, so the chat's own part of the window can be
+         * told from the delivery card behind it. In memory only; never kept or logged.
+         */
+        final List<CustomerMessageSender.ChatName> chatNames = new ArrayList<>();
+        boolean chatNamesOverflow;
+        private int nonChatLabels;
+        private final ArrayList<Frame> openFrames = new ArrayList<>();
+        private List<Frame> inputPath = Collections.emptyList();
+        /** Where the message box is on screen (null without one). */
+        Rect chatInputBounds;
         private AccessibilityNodeInfo callAnchor;
         /** The person the Call control used as an anchor names ("Call Sam" → "sam"), else "". */
         String callAnchorPerson = "";
@@ -12617,6 +12745,21 @@ public final class OfferFilterService extends AccessibilityService {
                 truncated = true;
                 return "";
             }
+            if (!collectChatControls) return visitNode(node, depth);
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            Frame frame = new Frame(chatNames.size(), nonChatLabels, bounds.top);
+            openFrames.add(frame);
+            try {
+                return visitNode(node, depth);
+            } finally {
+                frame.namesEnd = chatNames.size();
+                frame.nonChatEnd = nonChatLabels;
+                openFrames.remove(openFrames.size() - 1);
+            }
+        }
+
+        private String visitNode(AccessibilityNodeInfo node, int depth) {
             String own = "";
             if (node.isVisibleToUser()) {
                 if (node.isEnabled() && hasClickAction(node)) {
@@ -12632,6 +12775,9 @@ public final class OfferFilterService extends AccessibilityService {
                         chatInput = node;
                         chatInputScore = inputScore;
                         chatInputLooksLikeComposer = CustomerMessageSender.looksLikeChatComposer(node);
+                        inputPath = new ArrayList<>(openFrames);
+                        chatInputBounds = new Rect();
+                        node.getBoundsInScreen(chatInputBounds);
                     }
                     int idRank = CustomerMessageSender.chatOpenNodeRank(node);
                     if (idRank >= 2) {
@@ -12744,6 +12890,77 @@ public final class OfferFilterService extends AccessibilityService {
             return own.isEmpty() && children == 1 && childLabels.size() == 1 ? childLabels.get(0) : own;
         }
 
+        /**
+         * A node on the path being read, during a send: how many chat names and delivery-screen labels came before it,
+         * and once it is read, how many are inside it; and its top on screen.
+         */
+        static final class Frame {
+            final int namesAt;
+            final int nonChatAt;
+            final int top;
+            int namesEnd = -1;
+            int nonChatEnd = -1;
+
+            Frame(int namesAt, int nonChatAt, int top) {
+                this.namesAt = namesAt;
+                this.nonChatAt = nonChatAt;
+                this.top = top;
+            }
+
+            boolean closed() {
+                return namesEnd >= 0 && nonChatEnd >= 0;
+            }
+        }
+
+        /**
+         * The chat's own part of the window (0.6.85): the largest node around the message box with none of the labels
+         * only Dasher's delivery, pickup and offer screens show in it; null without a message box. A chat filling its
+         * window is the whole window; one drawn over the delivery screen is its own sheet, never the card behind it.
+         */
+        Frame chatPart() {
+            if (chatInput == null || inputPath.isEmpty()) return null;
+            Frame part = null;
+            for (int i = inputPath.size() - 1; i >= 0; i--) {
+                Frame frame = inputPath.get(i);
+                if (!frame.closed() || frame.nonChatEnd > frame.nonChatAt) break;
+                part = frame;
+            }
+            return part;
+        }
+
+        /** The names inside {@code part}, in reading order. */
+        List<CustomerMessageSender.ChatName> chatNamesIn(Frame part) {
+            if (part == null || !part.closed()) return Collections.emptyList();
+            int from = Math.max(0, Math.min(part.namesAt, chatNames.size()));
+            int to = Math.max(from, Math.min(part.namesEnd, chatNames.size()));
+            return chatNames.subList(from, to);
+        }
+
+        /** For the log, in fixed words: the chat's part is the whole window, a part of it, or the message box alone. */
+        String chatPartKind(Frame part) {
+            if (part == null) return "none";
+            if (!inputPath.isEmpty() && part == inputPath.get(0)) return "window";
+            if (!inputPath.isEmpty() && part == inputPath.get(inputPath.size() - 1)) return "box";
+            return "part";
+        }
+
+        /** Notes a label's names and whether it is one only Dasher's delivery, pickup and offer screens show. */
+        private void noteChatName(AccessibilityNodeInfo node, String label) {
+            if (CustomerMessageSender.isNonChatContextLabel(label)) nonChatLabels++;
+            List<CustomerMessageSender.ChatName> found = CustomerMessageSender.namesInLabel(label, chatCustomerName,
+                    node.isClickable() || hasClickAction(node));
+            if (found.isEmpty()) return;
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            for (CustomerMessageSender.ChatName name : found) {
+                if (chatNames.size() >= CustomerMessageSender.MAX_CHAT_NAMES) {
+                    chatNamesOverflow = true;
+                    return;
+                }
+                chatNames.add(name.at(bounds.top, bounds.bottom));
+            }
+        }
+
         private void recordChatButtonCandidate(AccessibilityNodeInfo node, String label, int rank) {
             // A control naming someone other than the recipient ("Message Alex" for Sam's message) is never kept.
             String person = CustomerMessageSender.namedPerson(label);
@@ -12836,6 +13053,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (value == null) return;
             String label = OfferEvidence.normalize(value.toString());
             if (label.isEmpty()) return;
+            if (collectChatControls) noteChatName(node, label);
             boolean labelOverCap = label.length() > OfferEvidence.MAX_LABEL_LENGTH
                     || text.size() >= OfferEvidence.MAX_LABELS;
             if (labelOverCap) {

@@ -5,10 +5,10 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Rect;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -27,6 +27,15 @@ final class CustomerMessageSender {
     static final long DEADLINE_MS = 18_000L;
     /** Poll interval while waiting for Dasher's chat screen, text box, Send button, or return transition. */
     static final long RECHECK_MS = 320L;
+    /**
+     * A chat's title must read as the recipient's on two reads this far apart before anything is pasted (0.6.85), so a
+     * chat still loading, which may show the last chat's name for a moment, is never taken for the recipient's.
+     */
+    static final long TITLE_SETTLE_MS = 600L;
+    /** A chat's title read sooner than this after the last tap (the one that opened it) does not count. */
+    static final long CHAT_OPEN_SETTLE_MS = 800L;
+    /** Names a chat's part of the screen may show; one with more is never taken for the recipient's. */
+    static final int MAX_CHAT_NAMES = 64;
     /** Wait time with zero navigation or scroll progress before stopping cleanly. */
     static final long NO_CHAT_TIMEOUT_MS = 6_000L;
     /** Brief touch grace after tapping Send on our own overlay card so slow finger-up cannot self-cancel. */
@@ -237,13 +246,27 @@ final class CustomerMessageSender {
         final long beganAt;
         final long deadlineAt;
         /**
-         * Whether the last tap that opened a chat was tied to {@link #recipient}: the control named them, or the screen
-         * it was on named only them (or, on a delivery that is not stacked, no one). An unnamed chat is used only so.
+         * The recipient's last initial as the delivery screen showed it ("p" for "Sam P."), lower case, else "": a chat
+         * titled with the same first name and another initial is someone else's (0.6.85). In memory only.
          */
-        boolean openTied;
-        /** The customer names on the screen of the last chat-opening tap (lower case). */
-        final Set<String> openFrameNames = new HashSet<>();
-        /** Chats backed out of because they were someone else's, or could not be told. */
+        String recipientInitial = "";
+        /** When this chat's title first read as the recipient's (-1: not on the last read). */
+        long titleOkSince = -1;
+        /** When this chat's title first read as naming someone else (-1: not on the last read). */
+        long titleBadSince = -1;
+        /**
+         * Whether this chat's title read as the recipient's on two reads {@link #TITLE_SETTLE_MS} apart, the first at
+         * least {@link #CHAT_OPEN_SETTLE_MS} after the last tap (0.6.85): only then is anything pasted, and Send is
+         * tapped only while it still reads so.
+         */
+        boolean titleVerified;
+        long titleVerifiedAt = -1;
+        /** The window the checked chat's message box was in: a box in another window is another chat. */
+        int titleWindowId = -1;
+        /** Whether "waiting for the chat's title" was logged for this chat, and why it waits (fixed words, counts). */
+        boolean titleWaitLogged;
+        String titleWaitWhy = "";
+        /** Chats backed out of because their title named someone else. */
         int verifyBackouts;
         /** Whether the delivery was stacked when the send began (several customers possible). */
         boolean stacked;
@@ -312,6 +335,16 @@ final class CustomerMessageSender {
         /** The recipient in lower case, for matching; "" when unknown. */
         String recipientKey() {
             return recipient.toLowerCase(Locale.US);
+        }
+
+        /** Forgets what was read of a chat's title: another chat, or the same one after a tap, is read afresh. */
+        void forgetChatTitle() {
+            titleOkSince = -1;
+            titleBadSince = -1;
+            titleVerified = false;
+            titleVerifiedAt = -1;
+            titleWindowId = -1;
+            titleWaitLogged = false;
         }
 
         /** Dash flow automation: open GPS directions now (nothing to send, or the send's return is done). */
@@ -481,6 +514,7 @@ final class CustomerMessageSender {
 
     /** Prefixes of chat, call and contact controls that name the person they reach ("Message Sam", "Call Sam P."). */
     private static final String[] PERSON_CONTROL_PREFIXES = {
+            "you're chatting with ", "you are chatting with ", "chatting with ",
             "send a message to ", "send message to ", "open chat with ", "conversation with ", "chat with ",
             "call or message ", "call or text ", "message or call ", "text or call ", "call/message ", "call/text ",
             "message/call ", "text/call ", "call & message ", "message & call ", "messaging ", "message ",
@@ -515,44 +549,108 @@ final class CustomerMessageSender {
     private static final Pattern LABEL_SEGMENTS = Pattern.compile("\\s*[·•|,()—–]\\s*|\\s+-\\s+");
 
     /**
-     * Who a chat screen shows as the other party, lower-case first names: a label that is wholly a person's short
-     * name ("Sam P.", as Dasher heads a chat or a row), or one segment of a header ("Sam P. · Customer"), a control
-     * naming them ("Call Sam", "Chat with Sam") or a short customer heading ("Customer: Sam"). Long labels (message
-     * bubbles) are not read, and {@code self} (the Dasher's sign-off name) is never a partner. In memory only.
+     * One person a label names, lower-case first name, with the last initial when the label shows one ("Sam P." →
+     * sam, p), and whether it was only the recipient's bare first name ("Sam", "Sam · Customer"). {@link #top} and
+     * {@link #bottom} say where the label is on screen. In memory only; never kept or logged.
      */
-    static Set<String> chatPartnerNames(List<String> labels, String self) {
-        Set<String> out = new LinkedHashSet<>();
-        if (labels == null) return out;
-        String own = self == null ? "" : self.trim().toLowerCase(Locale.US);
-        for (String raw : labels) {
-            if (raw == null) continue;
-            String label = raw.trim();
-            if (label.isEmpty() || label.length() > 48) continue;
-            for (String segment : LABEL_SEGMENTS.split(label)) {
-                String name = CustomerMessages.personRowName(segment);
-                if (!name.isEmpty()) out.add(name.toLowerCase(Locale.US));
-            }
-            String controlled = namedPerson(label);
-            if (!controlled.isEmpty()) out.add(controlled);
-            if (label.length() <= 32) out.addAll(CustomerMessages.customerNamesOn(Collections.singletonList(label)));
+    static final class ChatName {
+        final String name;
+        final String initial;
+        final boolean bare;
+        final int top;
+        final int bottom;
+
+        ChatName(String name, String initial, boolean bare, int top, int bottom) {
+            this.name = name;
+            this.initial = initial;
+            this.bare = bare;
+            this.top = top;
+            this.bottom = bottom;
         }
-        if (!own.isEmpty()) out.remove(own);
-        return out;
+
+        ChatName at(int top, int bottom) {
+            return new ChatName(name, initial, bare, top, bottom);
+        }
     }
 
     /**
-     * Whether a chat screen names {@code recipient} by first name alone, as a whole short label or a segment of one
-     * ("Sam", "Sam · Customer"). Only ever a positive sign for the recipient: a bare word is never taken as someone else.
+     * The people one label names, as a chat heads itself or a row ("Sam P.", "Sam P. · Customer") or a short customer
+     * heading ("Customer: Sam", "Sam's order"); a control's words naming someone ("Call Alex", "Message Alex") only
+     * on a control ({@code control}: it can be tapped) and only with the name capitalized as written, since a banner's
+     * words can read like one ("Chat expires in 8 hours"); and the recipient's first name alone as a whole short label
+     * or a segment of one ("Sam", "Sam · Customer"), or after a chat's own words ("Chat with Sam"): those are only ever
+     * a sign of the recipient, never taken for someone else. Labels over 72 characters (message bubbles) are not read.
+     * In memory only (0.6.85).
      */
-    static boolean namesWeakly(List<String> labels, String recipient) {
-        if (labels == null || recipient == null || recipient.trim().length() < 2) return false;
-        String r = recipient.trim().toLowerCase(Locale.US);
-        for (String raw : labels) {
-            if (raw == null) continue;
-            String label = raw.trim();
-            if (label.isEmpty() || label.length() > 32) continue;
-            for (String segment : LABEL_SEGMENTS.split(label)) {
-                if (segment.trim().replaceAll("[.,!?…:]+$", "").toLowerCase(Locale.US).equals(r)) return true;
+    static List<ChatName> namesInLabel(String raw, String recipient, boolean control) {
+        List<ChatName> out = new ArrayList<>(1);
+        if (raw == null) return out;
+        String label = raw.trim();
+        // A header merged into one label can run long ("Sam P., Customer, Order from …"); a message bubble is longer.
+        if (label.isEmpty() || label.length() > 72) return out;
+        String r = recipient == null ? "" : recipient.trim().toLowerCase(Locale.US);
+        for (String segment : LABEL_SEGMENTS.split(label)) {
+            String name = CustomerMessages.personRowName(segment);
+            if (!name.isEmpty()) {
+                out.add(new ChatName(name.toLowerCase(Locale.US), CustomerMessages.personRowInitial(segment),
+                        false, 0, 0));
+            } else if (r.length() >= 2 && label.length() <= 32
+                    && segment.trim().replaceAll("[.,!?…:]+$", "").toLowerCase(Locale.US).equals(r)) {
+                out.add(new ChatName(r, "", true, 0, 0));
+            }
+        }
+        String controlled = namedPerson(label);
+        if (!controlled.isEmpty()) {
+            if (controlled.equals(r)) {
+                out.add(new ChatName(r, "", true, 0, 0));
+            } else if (control && writtenCapitalized(label, controlled)) {
+                out.add(new ChatName(controlled, "", false, 0, 0));
+            }
+        }
+        if (label.length() <= 32) {
+            for (String name : CustomerMessages.customerNamesOn(Collections.singletonList(label))) {
+                out.add(new ChatName(name, "", false, 0, 0));
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code word} (lower case) is written in {@code label} as a whole word starting with a capital. */
+    private static boolean writtenCapitalized(String label, String word) {
+        if (label == null || word == null || word.isEmpty()) return false;
+        String lower = label.toLowerCase(Locale.US);
+        int from = 0;
+        while (true) {
+            int at = lower.indexOf(word, from);
+            if (at < 0) return false;
+            int end = at + word.length();
+            boolean starts = at == 0 || !Character.isLetter(label.charAt(at - 1));
+            boolean ends = end >= label.length() || !Character.isLetter(label.charAt(end));
+            if (starts && ends && Character.isUpperCase(label.charAt(at))) return true;
+            from = at + 1;
+        }
+    }
+
+    /** Headings of Dasher's route and pickup screens: a chat never heads itself so. */
+    private static final String[] ROUTE_HEADINGS = {
+            "deliver to", "delivering to", "delivery for", "drop off for", "drop-off for", "dropoff for",
+            "pick up from", "pickup from", "picking up from", "pick up by", "arriving at", "verify items for"
+    };
+
+    /**
+     * Whether a label is one only Dasher's delivery, pickup and offer screens show, never a chat (0.6.85): a step's
+     * button or Directions, a route's heading ("Deliver to Sam P.", "Pick up from"), or an offer's Accept or Decline.
+     * A part of the window holding one is not the chat's own, so the delivery card behind a chat never speaks for it.
+     */
+    static boolean isNonChatContextLabel(String raw) {
+        if (raw == null) return false;
+        String norm = OfferControls.normalize(raw);
+        if (norm.isEmpty() || norm.length() > 120) return false;
+        if (containsExact(norm, DELIVERY_ACTION_LABELS)) return true;
+        if (OfferControls.isButton(norm, "accept") || OfferControls.isButton(norm, "decline")) return true;
+        for (String heading : ROUTE_HEADINGS) {
+            if (norm.equals(heading) || norm.startsWith(heading + " ") || norm.startsWith(heading + ":")) {
+                return true;
             }
         }
         return false;
