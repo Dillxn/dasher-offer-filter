@@ -30,22 +30,14 @@ import java.util.regex.Pattern;
  *       stages progress monotonically forward per customer.</li>
  *   <li><b>No reused emojis:</b> emojis already sent in a customer's conversation are tracked in memory and never
  *       repeated in later messages to that customer.</li>
- *   <li><b>Respectful cadence:</b> automatic prompts observe per-transition cooldowns so rapid pickups never double-text
- *       customers back-to-back (manual opens from the tab always remain available on demand).</li>
+ *   <li><b>Immediate stage prompts:</b> each enabled lifecycle stage prompts as soon as Dasher reaches it (no
+ *       inter-message cooldown blocking quick pickups or short drop-offs), and manual opens remain available anytime.</li>
  *   <li><b>Privacy:</b> no customer name, item, or message text is ever written to storage, logs, history, or reports.</li>
  * </ul>
  */
 final class CustomerMessages {
     /** How long actually at the store (post-arrival) before prompting a proactive store-wait status update. */
     static final long WAIT_PROMPT_MS = 5 * 60_000L;
-    /** Minimum spacing between Greeting and a store-wait update. */
-    static final long COOLDOWN_GREETING_TO_WAIT_MS = 3 * 60_000L;
-    /** Minimum spacing between Greeting and On the way so fast pickups don't double-text. */
-    static final long COOLDOWN_GREETING_TO_ON_WAY_MS = 2 * 60_000L;
-    /** Minimum spacing between a Wait update and On the way. */
-    static final long COOLDOWN_WAIT_TO_ON_WAY_MS = 90_000L;
-    /** Minimum spacing between any earlier message and Drop-off. */
-    static final long COOLDOWN_TO_DROP_OFF_MS = 60_000L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -248,7 +240,7 @@ final class CustomerMessages {
 
     /** Pre-arrival pickup labels shown while still heading to the store (e.g. the "Arrived at store" button). */
     private static final List<String> HEADING_TO_PICKUP_PREFIXES = Arrays.asList(
-            "pick up by ", "pickup by ", "pick up from ", "pickup from ");
+            "pick up by ", "pickup by ", "pick up from ", "pickup from ", "pick up at ", "pickup at ");
     private static final List<String> HEADING_TO_PICKUP_LABELS = Arrays.asList(
             "arrived at store", "arrived at pickup");
 
@@ -277,12 +269,12 @@ final class CustomerMessages {
     private static final List<String> DROP_OFF_COMPLETE_STRONG = Arrays.asList(
             "take photo of drop-off location", "take photo of drop off location",
             "take a photo of drop-off", "take a photo of the drop-off",
-            "take photo of where you left", "drop-off photo",
-            "confirm to complete delivery", "handed order to customer",
+            "take photo of where you left", "take a photo of where you left", "photo of where you left",
+            "drop-off photo", "confirm to complete delivery", "handed order to customer",
             "confirm you handed order directly to customer");
     /** Exact-match-only completion labels (never substring-matching "complete delivery steps"). */
     private static final Set<String> DROP_OFF_COMPLETE_EXACT = new HashSet<>(Arrays.asList(
-            "complete delivery", "confirm drop-off", "confirm dropoff"));
+            "complete delivery", "confirm drop-off", "confirm dropoff", "complete drop-off", "complete dropoff"));
 
     /** Drop-off leg (en route to customer) markers — checked only when no pickup markers are on screen. */
     private static final List<String> DROP_OFF_ROUTE_PREFIXES = Arrays.asList(
@@ -965,9 +957,9 @@ final class CustomerMessages {
 
     /**
      * Tracks one active delivery's messaging state strictly in memory. Enforces factual grounding (post-arrival store
-     * timing, fresh live ETA, clean stacked customer isolation), monotonic stage progression per customer,
-     * conversation-wide emoji uniqueness, and respectful inter-message cadence. Never persists customer names, food
-     * items, or messages.
+     * timing, fresh live ETA, clean per-customer isolation), monotonic stage progression per customer, and
+     * conversation-wide emoji uniqueness, with no inter-message cooldown blocking quick transitions. Never persists
+     * customer names, food items, or messages.
      */
     static final class Tracker {
         private boolean active;
@@ -989,14 +981,12 @@ final class CustomerMessages {
         private Stage detectedStage;
         private Stage manualStage;
         private int variantOffset;
-        private long lastSentAt = -1;
-        private Stage lastSentStage;
         private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
         private final EnumSet<Stage> dismissed = EnumSet.noneOf(Stage.class);
         private final Set<String> usedEmojis = new LinkedHashSet<>();
 
         void onOfferAccepted(String offerStore, Integer stops, boolean isShopping, long uptimeMs) {
-            if (!active) startNew(uptimeMs);
+            if (!active || detectedStage == Stage.DROP_OFF) startNew(uptimeMs);
             if (stops != null && stops >= 3) stacked = true;
             // On stacked offers (multiple possible restaurants), wait for each pickup screen to confirm its own store.
             if (!stacked && offerStore != null && !offerStore.trim().isEmpty()) {
@@ -1010,14 +1000,22 @@ final class CustomerMessages {
             if (config == null || !config.enabled || labels == null || labels.isEmpty()) return null;
             if (!active) startNew(uptimeMs);
 
+            boolean atStore = isAtStoreScreen(labels);
+            boolean pickup = atStore || isPickupScreen(labels);
+            // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
+            // skipped the "Finding offers" screen in between.
+            if (pickup && detectedStage == Stage.DROP_OFF) {
+                startNew(uptimeMs);
+            }
+
             if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
             if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
 
             String readCustomer = extractCustomerFirstName(labels);
             if (!readCustomer.isEmpty()) {
-                // Switching to another customer on a stacked route clears all per-customer facts so Customer A's
-                // store name, food items, drop-off style, ETA, stages, cadence, and emojis never leak to Customer B.
-                if (!customerFirstName.isEmpty() && !customerFirstName.equalsIgnoreCase(readCustomer) && stacked) {
+                // Switching to a different customer (stacked or back-to-back) clears all per-customer facts so the
+                // prior customer's store name, food items, drop-off style, ETA, stages, and emojis never leak over.
+                if (!customerFirstName.isEmpty() && !customerFirstName.equalsIgnoreCase(readCustomer)) {
                     sent.clear();
                     dismissed.clear();
                     foodItems.clear();
@@ -1027,7 +1025,7 @@ final class CustomerMessages {
                     etaSeenAt = -1;
                     storeSaysNotReady = false;
                     storeSaysBusy = false;
-                    if (isPickupScreen(labels)) {
+                    if (pickup) {
                         leftPickup = false;
                         arrivedAtStore = false;
                         activelyShopping = false;
@@ -1035,15 +1033,11 @@ final class CustomerMessages {
                     }
                     detectedStage = null;
                     usedEmojis.clear();
-                    lastSentAt = -1;
-                    lastSentStage = null;
                     manualStage = null;
                 }
                 customerFirstName = readCustomer;
             }
 
-            boolean atStore = isAtStoreScreen(labels);
-            boolean pickup = atStore || isPickupScreen(labels);
             if (atStore) {
                 arrivedAtStore = true;
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
@@ -1101,45 +1095,16 @@ final class CustomerMessages {
             return currentPrompt(uptimeMs, hourOfDay, config);
         }
 
-        /** Minimum milliseconds to wait after the last sent message before auto-prompting {@code target}. */
-        long requiredCooldownMs(Stage target) {
-            if (lastSentAt < 0 || lastSentStage == null || target == null) return 0;
-            if (target == Stage.DROP_OFF) return COOLDOWN_TO_DROP_OFF_MS;
-            if (target == Stage.WAITING_UPDATE) return COOLDOWN_GREETING_TO_WAIT_MS;
-            if (target == Stage.ON_THE_WAY) {
-                return lastSentStage == Stage.WAITING_UPDATE
-                        ? COOLDOWN_WAIT_TO_ON_WAY_MS
-                        : COOLDOWN_GREETING_TO_ON_WAY_MS;
-            }
-            return COOLDOWN_GREETING_TO_ON_WAY_MS;
-        }
-
-        /** Milliseconds remaining until an automatic prompt's cadence cooldown clears, or 0 if ready now. */
-        long cadenceRemainingMs(Stage target, long uptimeMs) {
-            long needed = requiredCooldownMs(target);
-            if (needed <= 0 || lastSentAt < 0) return 0;
-            long elapsed = uptimeMs >= lastSentAt ? uptimeMs - lastSentAt : 0;
-            return Math.max(0, needed - elapsed);
-        }
-
         /**
-         * Milliseconds until an automatic prompt should be re-checked (either for a cadence cooldown or a 5-minute
-         * actual at-store wait prompt), or -1 if no automatic prompt is waiting on a timer.
+         * Milliseconds until a 5-minute actual at-store wait prompt should be re-checked, or -1 if none is pending.
          */
         long nextTimerDelayMs(long uptimeMs, CustomerMessageStore.Config config) {
             if (!active || config == null || !config.enabled || manualStage != null) return -1;
-            if (detectedStage != null && config.stageEnabled(detectedStage)
-                    && !sent.contains(detectedStage) && !dismissed.contains(detectedStage)) {
-                long rem = cadenceRemainingMs(detectedStage, uptimeMs);
-                if (rem > 0) return rem;
-            }
             if (!leftPickup && atStoreSinceMs >= 0 && config.stageEnabled(Stage.WAITING_UPDATE)
                     && !sent.contains(Stage.WAITING_UPDATE) && !dismissed.contains(Stage.WAITING_UPDATE)) {
                 long waited = uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
                 long waitRem = Math.max(0, WAIT_PROMPT_MS - waited);
-                long cadRem = cadenceRemainingMs(Stage.WAITING_UPDATE, uptimeMs);
-                long delay = Math.max(waitRem, cadRem);
-                if (delay > 0) return delay;
+                if (waitRem > 0) return waitRem;
             }
             return -1;
         }
@@ -1149,7 +1114,7 @@ final class CustomerMessages {
             Stage target = manualStage != null ? manualStage : detectedStage;
             if (target == null) return null;
             if (manualStage == null) {
-                // Promote pickup -> WAITING_UPDATE only once actual post-arrival store wait time reaches 5 min.
+                // Promote pickup -> WAITING_UPDATE once actual post-arrival store wait time reaches 5 min.
                 if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
                         && uptimeMs >= atStoreSinceMs && uptimeMs - atStoreSinceMs >= WAIT_PROMPT_MS
                         && (sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING))) {
@@ -1157,9 +1122,6 @@ final class CustomerMessages {
                     detectedStage = Stage.WAITING_UPDATE;
                 }
                 if (!config.stageEnabled(target) || sent.contains(target) || dismissed.contains(target)) {
-                    return null;
-                }
-                if (cadenceRemainingMs(target, uptimeMs) > 0) {
                     return null;
                 }
             }
@@ -1197,8 +1159,6 @@ final class CustomerMessages {
             if (stage != null) {
                 sent.add(stage);
                 dismissed.remove(stage);
-                lastSentStage = stage;
-                lastSentAt = uptimeMs;
             }
             if (sentText != null && !sentText.isEmpty()) {
                 usedEmojis.addAll(FoodEmoji.extractEmojis(sentText));
@@ -1235,8 +1195,6 @@ final class CustomerMessages {
             detectedStage = null;
             manualStage = null;
             variantOffset = 0;
-            lastSentAt = -1;
-            lastSentStage = null;
             sent.clear();
             dismissed.clear();
             usedEmojis.clear();

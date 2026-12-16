@@ -29,10 +29,10 @@ final class CustomerMessageDialogs {
             + "Dasher's screen (customer first name, store, order items, live ETA, leave at door vs hand-off, "
             + "batched routes and actual store wait time) plus local time of day. Everything runs on this phone with "
             + "fixed templates and no AI or LLM.\n\n"
-            + "Nothing is sent automatically. When you tap Copy & chat on a prompt, " + AppName.NAME + " copies that "
-            + "exact message to your clipboard and opens Dasher's customer chat so you can paste and send with one tap. "
-            + "Your touch always stops it. Customer names and message text stay in memory only for the active delivery "
-            + "and are never saved or sent to any server.";
+            + "Nothing is sent automatically. Only after you tap Send on a prompt will " + AppName.NAME + " open "
+            + "Dasher's customer chat, enter that exact message and tap Send. Your touch always stops it. Customer "
+            + "names and message text stay in memory only for the active delivery and are never saved or sent to any "
+            + "server.";
 
     private CustomerMessageDialogs() {}
 

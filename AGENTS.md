@@ -16,6 +16,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.77 (15 December 2026): direct Send on Send (no clipboard fallback) & remove inter-message cooldown
+
+- The owner: "the chat feature shouldn't copy to clipboard as a fallback but just send on send" and "it's missing some opportunities for messages I think. could be a timeout cool down. let's remove that limit."
+- **Direct Send-on-Send with zero clipboard fallback (`OfferFilterService`, `CustomerMessageSender`, `MessagePromptCard`, `CustomerMessageDialogs`):** restored full in-app send (open chat → `ACTION_SET_TEXT` with two-tick Compose focus retry & standard `InputType` checks → tap Dasher's Send control), marking the stage sent only in `finishMessageSend`. `onMessageSendApproved` and `cancelMessageSend` never copy to clipboard and never mark sent on failure (keeping the prompt available if still on a route screen); `copyToClipboard` is called strictly by the explicit `Copy` button (`onMessageCopyRequested`). Retained `0.6.74` always-touchable `MessagePromptCard`, `LEFT_DASHER_GRACE_MS`, `NAV_SETTLE_MS`, `chatClickTarget`, `chatAdjacentToCall`, clean `InputType` checks, and `0.6.76` `SetupFlow` reconnect fix (without `setComponentEnabledSetting(DISABLED)`).
+- **Removed inter-message cooldowns & fixed missed opportunities (`CustomerMessages`, `OfferFilterService`):** removed `COOLDOWN_GREETING_TO_WAIT_MS`, `COOLDOWN_GREETING_TO_ON_WAY_MS`, `COOLDOWN_WAIT_TO_ON_WAY_MS`, and `COOLDOWN_TO_DROP_OFF_MS` so each stage prompts immediately on arrival (only `WAIT_PROMPT_MS` remains for unprompted 5-min at-store wait). Reset per-customer state on any customer-name change (not just `stacked`) and on fresh pickup/offer after `DROP_OFF`; fed `scene == ROUTE` sub-screens (excluding waiting/dash-over/end-dash) into `messageTracker.onRouteScreen`; added `pick up at`, `photo of where you left`, `complete drop-off` markers.
+- No new data/permissions/actions: Notice 53 and Terms/Privacy 0.6.71 unchanged; no kept suites changed, none added.
+
 # 0.6.76 (15 December 2026): remove ACTION_SET_TEXT / input inspection; 1-tap Copy & chat
 
 - The owner reported Google Play Protect still flagged 0.6.75 as harmful.

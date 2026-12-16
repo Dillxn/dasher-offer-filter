@@ -590,6 +590,11 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.77",
+                "Customer delivery messages now send directly in Dasher's chat when you tap Send, without falling back "
+                        + "to copying to your clipboard.",
+                "Removed the wait cooldown between message stages and fixed back-to-back order transitions so prompts "
+                        + "show as soon as each delivery stage arrives.");
         release("0.6.76",
                 "Customer delivery messages now use 1-tap Copy & chat: copies your tailored message and opens "
                         + "Dasher's customer chat so you can paste and send with one tap.");

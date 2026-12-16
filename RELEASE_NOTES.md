@@ -1,3 +1,12 @@
+## 0.6.77 — Direct Send on Send (no clipboard fallback) & no inter-message cooldown
+
+Version 0.6.77 (code 169) restores direct in-app sending on **Send** with zero clipboard fallback, and removes the inter-message cooldown limit so message opportunities are never suppressed:
+
+- **Direct Send-on-Send with zero clipboard fallback (`OfferFilterService`, `CustomerMessageSender`, `MessagePromptCard`, `CustomerMessageDialogs`).** Tapping **Send** directly opens Dasher's customer chat, enters the exact approved text via `ACTION_SET_TEXT` (with two-tick Compose focus retry and standard `InputType` filtering), and taps Dasher's Send control—marking the stage sent only after Send succeeds. If sending cannot complete, **Send** never copies to clipboard or marks the stage sent; it shows an honest failure toast and leaves the prompt available. Only the explicit **Copy** button copies to clipboard.
+- **Removed inter-message cooldown limits (`CustomerMessages.Tracker`).** Removed `COOLDOWN_GREETING_TO_WAIT_MS` (3 min), `COOLDOWN_GREETING_TO_ON_WAY_MS` (2 min), `COOLDOWN_WAIT_TO_ON_WAY_MS` (90 s), and `COOLDOWN_TO_DROP_OFF_MS` (60 s) so quick pickups, immediate store-delay cues, and short drop-offs trigger their next stage prompt right away.
+- **Fixed missed opportunities on back-to-back orders & route sub-screens (`CustomerMessages`, `OfferFilterService`).** Reset per-customer messaging state whenever a different customer name appears (not only on stacked orders) or when a new pickup/offer begins after `DROP_OFF` without returning to Finding offers; expanded route screen delivery updates when `scene == ROUTE` (excluding waiting/dash-over/end-dash screens) and added unambiguous pickup/drop-off phrasing markers (`pick up at`, `photo of where you left`, `complete drop-off`).
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.76 — Remove Accessibility text injection & switch to 1-tap Copy & chat
 
 Version 0.6.76 (code 168) removes all Accessibility text-injection and input-field inspection APIs added since `0.6.70` so the APK restores `0.6.70`'s exact Android API footprint (addressing Google Play Protect false positives) while making customer messaging reliable across both Dasher in-app chat and external SMS:

@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Rect;
+import android.text.InputType;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -11,23 +12,28 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Bounded, user-approved helper for customer delivery messages: copies the exact approved message to the clipboard
- * and optionally opens Dasher's customer chat screen using a standard accessibility click. Never injects text into
- * other apps, never inspects input fields, and aborts immediately on any user touch, incoming offer, or deadline.
+ * Bounded, single-approval accessibility helper for sending one user-approved customer delivery message directly
+ * inside Dasher (open customer chat -> populate exact approved text -> tap Dasher's Send control). Never starts
+ * without an explicit tap on {@link MessagePromptCard}'s Send button, never copies to clipboard as a fallback on
+ * send failure, and aborts immediately on any user touch, offer, account screen, or deadline.
  */
 final class CustomerMessageSender {
-    /** Total wall-time budget for opening Dasher's chat screen after copying the approved message. */
-    static final long DEADLINE_MS = 4_000L;
-    /** Poll interval while waiting for Dasher's chat button or inbox row to appear. */
+    /** Total wall-time budget for one approved send attempt before stopping cleanly. */
+    static final long DEADLINE_MS = 10_000L;
+    /** Poll interval while waiting for Dasher's chat screen, text box, or Send button to become ready. */
     static final long RECHECK_MS = 350L;
-    /** Brief touch grace after tapping Copy & chat on our own overlay card so slow finger-up cannot self-cancel. */
+    /** Wait time for a chat-open button to appear on Dasher's delivery screen before stopping. */
+    static final long NO_CHAT_TIMEOUT_MS = 3_500L;
+    /** Brief touch grace after tapping Send on our own overlay card so slow finger-up cannot self-cancel. */
     static final long TOUCH_GRACE_MS = 300L;
-    /** Settle delay after an indirect tap (Contact / Messages) before selecting the customer row. */
+    /** Settle delay after a navigation tap before allowing a second navigation tap (prevents double-taps while opening). */
     static final long NAV_SETTLE_MS = 700L;
-    /** Grace before stopping on transient null Dasher bounds during an in-app activity transition. */
-    static final long LEFT_DASHER_GRACE_MS = 1_200L;
-    /** Maximum distinct navigation taps allowed to open chat (1 for direct chat, 2 for Contact/Messages -> customer). */
+    /** Grace before stopping on transient null Dasher bounds during an in-app activity transition (Delivery -> Chat). */
+    static final long LEFT_DASHER_GRACE_MS = 1_500L;
+    /** Maximum distinct navigation taps allowed to reach chat (e.g. Contact -> Message, or Messages -> customer row). */
     static final int MAX_NAV_TAPS = 2;
+    /** Maximum attempts to populate the chat input via ACTION_SET_TEXT. */
+    static final int MAX_FILL_RETRIES = 2;
 
     /** Direct chat-opening button labels (highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
@@ -41,17 +47,25 @@ final class CustomerMessageSender {
             "messages", "open messages", "view messages", "contact", "contact customer",
             "unread message", "unread messages"));
 
+    private static final Set<String> CHAT_SEND_EXACT = new HashSet<>(Arrays.asList(
+            "send", "send message", "send text", "send chat", "send button",
+            "send icon", "send reply", "post"));
+
     private static final String[] FORBIDDEN_CONTROL_WORDS = {
             "decline", "accept", "call", "dial", "unassign", "end dash", "end_dash",
             "cancel", "help", "support", "delete", "remove", "report", "safety",
             "directions", "navigate", "agent"
     };
 
-    private static final String[] NON_CHAT_ICON_WORDS = {
+    private static final String[] NON_SEND_ICON_WORDS = {
             "camera", "photo", "picture", "image", "gallery", "attach", "attachment", "clip",
             "mic", "microphone", "voice", "audio", "record", "emoji", "sticker", "gif",
             "more", "menu", "back", "close", "clear", "dismiss", "add", "plus",
             "location", "map"
+    };
+
+    private static final String[] NON_CHAT_INPUT_HINTS = {
+            "search", "address", "promo", "coupon", "tip", "amount", "subtotal", "price", "quantity"
     };
 
     private static final String[] CHAT_OPEN_ID_TOKENS = {
@@ -74,20 +88,25 @@ final class CustomerMessageSender {
 
     private CustomerMessageSender() {}
 
-    /** One in-flight, user-approved open-chat session (message is already copied to clipboard). */
+    /** One in-flight, explicitly user-approved send attempt (scanner thread only). */
     static final class Session {
         final CustomerMessages.Stage stage;
+        final String text;
         final String customerFirstName;
         final long beganAt;
         final long deadlineAt;
         int navTaps;
-        int lastNavRank;
         long lastNavTapAt = -1;
         String lastNavKey = "";
         long dasherAbsentSince = -1;
+        boolean focusedInput;
+        boolean filledText;
+        int fillRetries;
+        boolean tappedSend;
 
-        Session(CustomerMessages.Stage stage, String customerFirstName, long beganAt) {
+        Session(CustomerMessages.Stage stage, String text, String customerFirstName, long beganAt) {
             this.stage = stage;
+            this.text = text;
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName.trim();
             this.beganAt = beganAt;
             this.deadlineAt = beganAt + DEADLINE_MS;
@@ -147,12 +166,12 @@ final class CustomerMessageSender {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled()) return 0;
         String id = resourceEntryName(node);
         if (id.isEmpty()) return 0;
-        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_CHAT_ICON_WORDS)
+        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)
                 || containsAny(id, NON_BUTTON_ID_TOKENS)) {
             return 0;
         }
         String label = combinedLowerText(node);
-        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_CHAT_ICON_WORDS)) return 0;
+        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return 0;
         for (String token : CHAT_OPEN_ID_TOKENS) {
             if (id.contains(token)) return 2;
         }
@@ -189,14 +208,14 @@ final class CustomerMessageSender {
      */
     static boolean isAdjacentToCallChatCandidate(AccessibilityNodeInfo node, Rect callBounds) {
         if (node == null || callBounds == null || callBounds.isEmpty()) return false;
-        if (!node.isVisibleToUser() || !node.isEnabled()) return false;
+        if (!node.isVisibleToUser() || !node.isEnabled() || node.isEditable()) return false;
         boolean clickable = node.isClickable()
                 || node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
         if (!clickable) return false;
         String label = combinedLowerText(node);
         String id = resourceEntryName(node);
-        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_CHAT_ICON_WORDS)) return false;
-        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_CHAT_ICON_WORDS)) return false;
+        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return false;
+        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)) return false;
         if (!label.isEmpty() && !isChatOpenLabel(label)) return false;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
@@ -226,6 +245,117 @@ final class CustomerMessageSender {
         return norm.equals("customer") || norm.startsWith("customer ") || norm.endsWith(" customer");
     }
 
+    static boolean isChatSendLabel(String raw) {
+        if (raw == null) return false;
+        String norm = OfferControls.normalize(raw);
+        if (norm.isEmpty() || norm.length() > 36 || containsAny(norm, FORBIDDEN_CONTROL_WORDS)
+                || containsAny(norm, NON_SEND_ICON_WORDS)) {
+            return false;
+        }
+        if (CHAT_SEND_EXACT.contains(norm)) return true;
+        return norm.startsWith("send message") || norm.startsWith("send chat") || norm.startsWith("send reply");
+    }
+
+    /** Matches a chat Send icon button by resource ID when it has no accessibility label. */
+    static boolean isChatSendNode(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled()) return false;
+        String id = resourceEntryName(node);
+        if (id.isEmpty()) return false;
+        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)) return false;
+        if (id.contains("resend") || id.contains("sending") || id.contains("sent")) return false;
+        String label = combinedLowerText(node);
+        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return false;
+        return id.equals("send") || id.contains("send_button") || id.contains("btn_send")
+                || id.contains("send_btn") || id.contains("sendbutton") || id.contains("iv_send")
+                || id.contains("send_icon") || id.contains("chat_send") || id.contains("message_send")
+                || id.contains("composer_send");
+    }
+
+    /**
+     * Last-resort safe matcher for an unlabeled (or "send..."-labeled) Compose Send arrow icon sitting immediately to
+     * the right of a confirmed, populated chat input box on the exact same row.
+     */
+    static boolean isAdjacentSendCandidate(AccessibilityNodeInfo node, Rect inputBounds) {
+        if (node == null || inputBounds == null || inputBounds.isEmpty()) return false;
+        if (!node.isVisibleToUser() || !node.isEnabled() || node.isEditable()) return false;
+        boolean clickable = node.isClickable()
+                || node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+        if (!clickable) return false;
+        String label = combinedLowerText(node);
+        String id = resourceEntryName(node);
+        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return false;
+        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)) return false;
+        if (!label.isEmpty() && !isChatSendLabel(label) && !label.startsWith("send")) return false;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (bounds.isEmpty()) return false;
+        int w = bounds.width();
+        int h = bounds.height();
+        if (w <= 0 || h <= 0 || w > 240 || h > 240) return false;
+        boolean verticallyAligned = bounds.bottom > inputBounds.top && bounds.top < inputBounds.bottom;
+        boolean toRight = bounds.left >= inputBounds.right - 24 && bounds.centerX() > inputBounds.centerX();
+        return verticallyAligned && toRight;
+    }
+
+    static boolean isChatInput(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || node.isPassword()) {
+            return false;
+        }
+        int inputType = node.getInputType();
+        if (isNonChatInputType(inputType)) {
+            return false;
+        }
+        boolean canSetText = hasSetTextAction(node);
+        if (!node.isEditable() && !canSetText) {
+            return false;
+        }
+        if (!canSetText) {
+            CharSequence cls = node.getClassName();
+            if (cls == null || !cls.toString().toLowerCase(Locale.US).contains("edittext")) return false;
+        }
+        String hint = lowerText(node.getHintText());
+        String desc = lowerText(node.getContentDescription());
+        String viewId = resourceEntryName(node);
+        if (containsAny(hint, NON_CHAT_INPUT_HINTS) || containsAny(desc, NON_CHAT_INPUT_HINTS)
+                || containsAny(viewId, NON_CHAT_INPUT_HINTS)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Uses Android's standard InputType flags to exclude numeric, dial, date, credential, URI, and email fields. */
+    private static boolean isNonChatInputType(int inputType) {
+        if (inputType == InputType.TYPE_NULL) return false;
+        int cls = inputType & InputType.TYPE_MASK_CLASS;
+        if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
+                || cls == InputType.TYPE_CLASS_DATETIME) {
+            return true;
+        }
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            int var = inputType & InputType.TYPE_MASK_VARIATION;
+            return var == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+                    || var == InputType.TYPE_TEXT_VARIATION_URI;
+        }
+        return false;
+    }
+
+    /** Whether the chat input currently shows our populated message text (vs empty or hint-only). */
+    static boolean hasExpectedText(AccessibilityNodeInfo input, String expected) {
+        if (input == null || expected == null || expected.isEmpty()) return false;
+        CharSequence raw = input.getText();
+        if (raw == null) return false;
+        String actual = OfferEvidence.normalize(raw.toString());
+        if (actual.isEmpty()) return false;
+        String wanted = OfferEvidence.normalize(expected);
+        if (wanted.isEmpty()) return false;
+        String prefix = wanted.length() > 16 ? wanted.substring(0, 16) : wanted;
+        return actual.contains(prefix);
+    }
+
     /** Stable non-PII key for deduplicating navigation taps across a 2-step chat open. */
     static String navKey(AccessibilityNodeInfo node, String label) {
         String norm = label == null ? "" : OfferControls.normalize(label);
@@ -234,6 +364,7 @@ final class CustomerMessageSender {
         return id.isEmpty() ? "node" : "id:" + id;
     }
 
+    /** Used only when the user explicitly taps the Copy button (never as a fallback on Send). */
     static boolean copyToClipboard(Context context, String text) {
         if (context == null || text == null || text.isEmpty()) return false;
         try {
@@ -244,6 +375,13 @@ final class CustomerMessageSender {
         } catch (RuntimeException unavailable) {
             return false;
         }
+    }
+
+    private static boolean hasSetTextAction(AccessibilityNodeInfo node) {
+        for (AccessibilityNodeInfo.AccessibilityAction action : node.getActionList()) {
+            if (action.getId() == AccessibilityNodeInfo.ACTION_SET_TEXT) return true;
+        }
+        return false;
     }
 
     private static boolean isSafeRecipientSuffix(String rest) {
