@@ -21,7 +21,7 @@ import java.util.Set;
  */
 final class CustomerMessageSender {
     /** Total wall-time budget for locating chat, entering text, and tapping Send. */
-    static final long DEADLINE_MS = 15_000L;
+    static final long DEADLINE_MS = 18_000L;
     /** Poll interval while waiting for Dasher's chat screen, text box, Send button, or return transition. */
     static final long RECHECK_MS = 320L;
     /** Wait time with zero navigation or scroll progress before stopping cleanly. */
@@ -36,20 +36,20 @@ final class CustomerMessageSender {
     static final long POST_SEND_SETTLE_MS = 650L;
     /** Settle delay between back steps while un-navigating out of chat back to the delivery screen. */
     static final long BACK_SETTLE_MS = 550L;
-    /** Maximum wall-time budget for post-send un-navigation back to the delivery screen. */
-    static final long RETURN_DEADLINE_MS = 5_000L;
+    /** Maximum wall-time budget for post-send un-navigation (and optional in-app nav resume). */
+    static final long RETURN_DEADLINE_MS = 7_000L;
     /** Grace before stopping on transient null Dasher bounds during Delivery -> Chat or IME window transitions. */
     static final long LEFT_DASHER_GRACE_MS = 1_800L;
-    /** Maximum distinct forward navigation taps allowed to reach chat (e.g. Tasks/Details -> Contact -> Message). */
-    static final int MAX_NAV_TAPS = 4;
+    /** Maximum distinct forward navigation taps allowed to reach chat (e.g. Exit nav -> Details -> Contact -> Message). */
+    static final int MAX_NAV_TAPS = 6;
     /** Maximum scroll attempts per direction on a single screen (downward, then upward). */
     static final int MAX_SCROLLS_PER_DIR = 3;
     /** Maximum total expand/scroll attempts across the entire send session. */
     static final int MAX_TOTAL_SCROLLS = 8;
     /** Maximum attempts to populate the chat input via ACTION_PASTE. */
     static final int MAX_FILL_RETRIES = 4;
-    /** Maximum dead-end rank-1 bridge backtracks allowed while searching for chat. */
-    static final int MAX_BACKTRACKS = 1;
+    /** Maximum dead-end bridge backtracks allowed while searching for chat. */
+    static final int MAX_BACKTRACKS = 2;
 
     /** Direct chat-opening button or collapsed composer trigger labels (rank 3 — highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
@@ -68,26 +68,48 @@ final class CustomerMessageSender {
     private static final Set<String> CHAT_OPEN_INDIRECT_EXACT = new HashSet<>(Arrays.asList(
             "messages", "customer messages", "open messages", "view messages", "all messages",
             "chats", "customer chats", "inbox", "open inbox", "view inbox", "message center",
-            "contact", "contact customer", "contact options", "customer contact",
+            "contact", "contact customer", "contact options", "customer contact", "message options",
             "unread message", "unread messages",
             "call or message", "call or text", "call/message", "call/text",
             "message or call", "text or call", "message/call", "text/call",
+            "call & message", "message & call", "call & chat", "chat & call",
             "communicate", "reach customer"));
 
-    /** Safe multi-screen nav / sheet-expand controls that lead to customer contact options (rank 1). */
-    private static final Set<String> CHAT_NAV_BRIDGE_EXACT = new HashSet<>(Arrays.asList(
+    /** High-priority delivery/order/task bridges (sub-priority 4) — always preferred over generic menus. */
+    private static final Set<String> CHAT_BRIDGE_HIGH_EXACT = new HashSet<>(Arrays.asList(
+            "customer details", "view customer details", "customer info", "view customer info", "customer",
             "order details", "view order", "view order details", "open order details", "see order details",
-            "delivery details", "view delivery details", "see delivery details",
-            "pickup details", "pick-up details", "stop details",
-            "drop-off details", "dropoff details", "customer details", "view customer details",
-            "customer info", "view customer info", "delivery info", "task details",
-            "see details", "view details", "more details", "open details", "details",
-            "order summary", "show details", "show more", "expand",
-            "expand sheet", "expand bottom sheet", "expand details", "drag handle", "sheet handle",
-            "current dash", "current tasks", "tasks", "task list", "delivery tasks",
-            "jump to task", "view tasks", "view task", "itinerary",
-            "current order", "active order", "customer",
-            "menu", "open menu", "navigation menu", "dash menu", "task menu"));
+            "order summary", "order info",
+            "delivery details", "view delivery details", "see delivery details", "delivery info", "delivery summary",
+            "pickup details", "pick-up details", "stop details", "drop-off details", "dropoff details",
+            "task details", "jump to this task", "jump to task", "go to this task", "go to task",
+            "view task", "view tasks", "delivery tasks", "current tasks", "task list", "tasks",
+            "current order", "active order", "current delivery", "active delivery", "itinerary",
+            "see details", "view details", "more details", "open details", "show details", "details"));
+
+    /** Mid-priority sheet expanders & dash-task bridges (sub-priority 3). */
+    private static final Set<String> CHAT_BRIDGE_MID_EXACT = new HashSet<>(Arrays.asList(
+            "expand", "expand sheet", "expand bottom sheet", "expand details", "show more",
+            "drag handle", "sheet handle", "current dash", "dash tasks", "trip details",
+            "delivery instructions", "drop-off instructions", "dropoff instructions"));
+
+    /** Overflow / task menu controls (sub-priority 2). */
+    private static final Set<String> CHAT_BRIDGE_LOW_EXACT = new HashSet<>(Arrays.asList(
+            "task menu", "dash menu", "more options", "more", "options"));
+
+    /** Generic top-bar hamburger menu controls (sub-priority 1 — absolute last resort). */
+    private static final Set<String> CHAT_BRIDGE_MENU_EXACT = new HashSet<>(Arrays.asList(
+            "menu", "open menu", "navigation menu", "open navigation drawer", "navigation drawer"));
+
+    /** Navigation-exit controls used strictly while Dasher is showing in-app turn-by-turn navigation. */
+    private static final Set<String> NAV_EXIT_EXACT = new HashSet<>(Arrays.asList(
+            "exit", "exit navigation", "exit nav", "end navigation", "stop navigation",
+            "close navigation", "leave navigation", "back to delivery", "back to order", "back to dash",
+            "close", "navigate up", "back", "go back"));
+
+    /** Exact labels for resuming in-app navigation after sending a message from a navigation screen. */
+    private static final Set<String> DIRECTIONS_EXACT = new HashSet<>(Arrays.asList(
+            "directions", "navigate", "resume navigation", "resume", "start navigation"));
 
     private static final Set<String> CHAT_SEND_EXACT = new HashSet<>(Arrays.asList(
             "send", "send message", "send text", "send chat", "send button",
@@ -184,14 +206,20 @@ final class CustomerMessageSender {
     static final class Session {
         final CustomerMessages.Stage stage;
         final String text;
-        final String customerFirstName;
+        String customerFirstName;
         final long beganAt;
         final long deadlineAt;
-        final Set<String> tappedNavKeys = new HashSet<>();
+        /** Screen-scoped nav keys ("<screenSig>|<navKey>") so same-label controls on a new screen are never skipped. */
+        final Set<String> tappedScreenNavKeys = new HashSet<>();
         int navTaps;
         int navDepth;
         boolean openedChatNav;
         boolean lastNavWasBridge;
+        boolean exitedNavigation;
+        int navExitAttempts;
+        boolean resumedNavigation;
+        String lastTapScreenKey = "";
+        boolean lastTapIncrementedDepth;
         int backtracks;
         long lastNavTapAt = -1;
         boolean expandedOnScreen;
@@ -202,6 +230,8 @@ final class CustomerMessageSender {
         boolean scrollUpExhausted;
         int totalScrolls;
         long lastScrollAt = -1;
+        String lastScrollScreenKey = "";
+        boolean lastScrollForward = true;
         long dasherAbsentSince = -1;
         boolean focusedInput;
         boolean touchedClipboard;
@@ -232,14 +262,15 @@ final class CustomerMessageSender {
             scrollsUpOnScreen = 0;
             scrollDownExhausted = false;
             scrollUpExhausted = false;
+            lastScrollScreenKey = "";
         }
 
         void startReturn(long now) {
             tappedSend = true;
             sentAt = now;
-            returning = navDepth > 0;
+            returning = navDepth > 0 || exitedNavigation;
             returnDeadlineAt = now + RETURN_DEADLINE_MS;
-            maxBackSteps = Math.min(Math.max(1, navDepth) + 2, 6);
+            maxBackSteps = Math.min(Math.max(1, navDepth) + 2, 7);
             lastBackAt = -1;
             backSteps = 0;
             screenExits = 0;
@@ -260,13 +291,7 @@ final class CustomerMessageSender {
         if (raw == null) return 0;
         String norm = OfferControls.normalize(raw);
         if (norm.isEmpty() || norm.length() > 72) return 0;
-        String primary = norm;
-        int sep = primary.indexOf(',');
-        if (sep > 0) primary = primary.substring(0, sep).trim();
-        int bullet = primary.indexOf('•');
-        if (bullet > 0) primary = primary.substring(0, bullet).trim();
-        int midDot = primary.indexOf('·');
-        if (midDot > 0) primary = primary.substring(0, midDot).trim();
+        String primary = primarySegment(norm);
         String compactSlash = primary.replaceAll("\\s*/\\s*", "/");
 
         // Combined Contact sheet labels ("Call or message [Sam]" / "Call / text") are valid rank-2 triggers.
@@ -325,12 +350,46 @@ final class CustomerMessageSender {
                 || norm.contains("in app message")) {
             return 3;
         }
-        if ((CHAT_NAV_BRIDGE_EXACT.contains(norm) || CHAT_NAV_BRIDGE_EXACT.contains(primary)
-                || isSafeBridgePrefix(primary))
-                && !containsAnyWord(norm, NON_BRIDGE_CONTEXT_WORDS)) {
+        return chatBridgePriority(raw) > 0 ? 1 : 0;
+    }
+
+    /**
+     * Sub-priority (4 = highest, 1 = lowest, 0 = none) for multi-screen bridge labels so Order/Delivery/Customer
+     * details and Tasks always outrank generic top-bar hamburger menus.
+     */
+    static int chatBridgePriority(String raw) {
+        if (raw == null) return 0;
+        String norm = OfferControls.normalize(raw);
+        if (norm.isEmpty() || norm.length() > 72) return 0;
+        if (containsAnyWord(norm, FORBIDDEN_CONTROL_WORDS) || containsAnyWord(norm, NON_BRIDGE_CONTEXT_WORDS)) {
+            return 0;
+        }
+        String primary = primarySegment(norm);
+        if (CHAT_BRIDGE_HIGH_EXACT.contains(norm) || CHAT_BRIDGE_HIGH_EXACT.contains(primary)
+                || isSafeBridgePrefix(primary)) {
+            return 4;
+        }
+        if (CHAT_BRIDGE_MID_EXACT.contains(norm) || CHAT_BRIDGE_MID_EXACT.contains(primary)) {
+            return 3;
+        }
+        if (CHAT_BRIDGE_LOW_EXACT.contains(norm) || CHAT_BRIDGE_LOW_EXACT.contains(primary)) {
+            return 2;
+        }
+        if (CHAT_BRIDGE_MENU_EXACT.contains(norm) || CHAT_BRIDGE_MENU_EXACT.contains(primary)) {
             return 1;
         }
         return 0;
+    }
+
+    private static String primarySegment(String norm) {
+        String primary = norm;
+        int sep = primary.indexOf(',');
+        if (sep > 0) primary = primary.substring(0, sep).trim();
+        int bullet = primary.indexOf('•');
+        if (bullet > 0) primary = primary.substring(0, bullet).trim();
+        int midDot = primary.indexOf('·');
+        if (midDot > 0) primary = primary.substring(0, midDot).trim();
+        return primary;
     }
 
     static boolean isChatOpenLabel(String raw) {
@@ -360,15 +419,136 @@ final class CustomerMessageSender {
         if (id.contains("contact") || id.contains("inbox")) {
             if (!idHasAnyToken(id, NON_CUSTOMER_CONTACT_WORDS)) return 2;
         }
-        if (!idHasAnyToken(id, NON_BRIDGE_CONTEXT_WORDS) && (id.contains("order_detail")
-                || id.contains("delivery_detail") || id.contains("customer_detail")
-                || id.contains("task_list") || id.contains("current_dash")
-                || id.contains("jump_to_task") || id.contains("expand_sheet")
+        return chatBridgeNodePriority(node) > 0 ? 1 : 0;
+    }
+
+    /** Sub-priority (4 = highest, 1 = lowest, 0 = none) for resource-ID-only bridge controls. */
+    static int chatBridgeNodePriority(AccessibilityNodeInfo node) {
+        if (node == null || !node.isEnabled() || isTextInputNode(node)) return 0;
+        String id = resourceEntryName(node);
+        if (id.isEmpty() || isPureSendActionId(id)) return 0;
+        if (idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS) || idHasAnyToken(id, NON_CHAT_OPEN_ID_WORDS)
+                || idHasAnyToken(id, NON_BRIDGE_CONTEXT_WORDS)) {
+            return 0;
+        }
+        if (idHasAnyToken(id, NON_BUTTON_CONTENT_ID_TOKENS) && !idHasAnyToken(id, BUTTON_ID_TOKENS)) {
+            return 0;
+        }
+        String label = combinedLowerText(node);
+        if (containsAnyWord(label, FORBIDDEN_CONTROL_WORDS) || containsAnyWord(label, NON_BRIDGE_CONTEXT_WORDS)) {
+            return 0;
+        }
+        if (id.contains("order_detail") || id.contains("delivery_detail") || id.contains("customer_detail")
+                || id.contains("task_list") || id.contains("jump_to_task")) {
+            return 4;
+        }
+        if (id.contains("current_dash") || id.contains("expand_sheet")
                 || id.contains("bottom_sheet_handle") || id.contains("drag_handle")
-                || id.contains("sheet_handle"))) {
-            return 1;
+                || id.contains("sheet_handle")) {
+            return 3;
+        }
+        if (id.contains("task_menu") || id.contains("dash_menu") || id.contains("more_options")) {
+            return 2;
         }
         return 0;
+    }
+
+    /**
+     * Recognizes Dasher's in-app turn-by-turn navigation screen (including stopped-in-traffic / straight-road views
+     * where {@link DasherScene#showsNavigation} has no "mph" or "turn left/right" cue yet).
+     */
+    static boolean isInAppNavScreen(List<String> labels) {
+        if (labels == null || labels.isEmpty()) return false;
+        boolean hasDirections = false;
+        boolean explicitNavOnly = false;
+        boolean navCue = false;
+        boolean distanceOrEta = false;
+        for (String raw : labels) {
+            if (raw == null) continue;
+            String norm = OfferControls.normalize(raw);
+            if (norm.isEmpty()) continue;
+            if (norm.equals("directions")) {
+                hasDirections = true;
+            }
+            if (norm.length() <= 32 && (norm.startsWith("exit navigation") || norm.startsWith("end navigation")
+                    || norm.startsWith("stop navigation") || norm.startsWith("close navigation"))
+                    || norm.equals("re-center") || norm.equals("recenter")
+                    || norm.equals("route overview") || norm.equals("mute voice") || norm.equals("unmute voice")
+                    || norm.equals("mute navigation") || norm.equals("unmute navigation")
+                    || norm.equals("mph") || norm.endsWith(" mph")) {
+                explicitNavOnly = true;
+                navCue = true;
+            }
+            if (norm.startsWith("continue on ") || norm.startsWith("continue onto ")
+                    || norm.startsWith("head north") || norm.startsWith("head south")
+                    || norm.startsWith("head east") || norm.startsWith("head west")
+                    || norm.startsWith("keep left") || norm.startsWith("keep right")
+                    || norm.startsWith("slight left") || norm.startsWith("slight right")
+                    || norm.startsWith("merge onto ") || norm.startsWith("take exit ")
+                    || norm.startsWith("make a u-turn") || norm.startsWith("destination on the ")) {
+                navCue = true;
+            }
+            if (norm.equals("exit") || norm.endsWith(" mi") || norm.endsWith(" ft")
+                    || norm.endsWith(" min") || norm.endsWith(" mins") || norm.startsWith("arriving ")) {
+                distanceOrEta = true;
+            }
+        }
+        if (hasDirections && !explicitNavOnly) return false;
+        if (DasherScene.showsNavigation(labels)) return true;
+        return navCue && distanceOrEta;
+    }
+
+    /**
+     * Matches Dasher's navigation Exit / Close button (including bottom-left Exit buttons inside Google Nav / Mapbox
+     * navigation overlays). Used strictly while {@link #isInAppNavScreen} is true and no chat control is visible.
+     */
+    static boolean isNavExitButton(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
+        String label = combinedLowerText(node);
+        String id = resourceEntryName(node);
+        if (containsAnyWord(label, FORBIDDEN_CONTROL_WORDS) || idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS)) {
+            return false;
+        }
+        if (containsAnyWord(label, NON_BRIDGE_CONTEXT_WORDS) || idHasAnyToken(id, NON_BRIDGE_CONTEXT_WORDS)) {
+            return false;
+        }
+        String primary = primarySegment(label);
+        boolean labelMatch = !label.isEmpty() && (NAV_EXIT_EXACT.contains(label) || NAV_EXIT_EXACT.contains(primary));
+        boolean idMatch = !id.isEmpty() && (id.contains("exit_nav") || id.contains("nav_exit")
+                || id.contains("navigation_exit") || id.contains("close_nav") || id.contains("nav_close")
+                || id.contains("end_nav") || id.contains("stop_nav") || id.contains("btn_exit")
+                || id.contains("exit_btn") || id.contains("exit_button") || id.equals("exit")
+                || id.contains("nav_back") || id.contains("navigation_back")
+                || id.contains("btn_close") || id.contains("close_button")
+                || id.contains("ic_close") || id.contains("iv_close"));
+        if (!labelMatch && !idMatch) return false;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        return !bounds.isEmpty() && bounds.width() > 0 && bounds.height() > 0
+                && bounds.width() <= 480 && bounds.height() <= 260;
+    }
+
+    /**
+     * Matches Dasher's "Directions" / "Navigate" button on the delivery screen, used strictly during post-send return
+     * to resume in-app navigation when the user started Send from an in-app navigation screen.
+     */
+    static boolean isDirectionsButton(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
+        String label = combinedLowerText(node);
+        String id = resourceEntryName(node);
+        if (containsAnyWord(label, NON_BRIDGE_CONTEXT_WORDS) || idHasAnyToken(id, NON_BRIDGE_CONTEXT_WORDS)) {
+            return false;
+        }
+        if (containsAnyWord(label, new String[]{"decline", "accept", "call", "dial", "unassign", "end dash",
+                "cancel", "help", "support", "delete", "remove", "report", "safety", "settings", "account",
+                "earnings", "list", "steps"})) {
+            return false;
+        }
+        String primary = primarySegment(label);
+        if (DIRECTIONS_EXACT.contains(label) || DIRECTIONS_EXACT.contains(primary)) return true;
+        return !id.isEmpty() && label.isEmpty()
+                && (id.contains("directions") || id.contains("btn_navigate") || id.contains("navigate_btn")
+                        || id.contains("navigate_button") || id.contains("start_nav"));
     }
 
     /**
@@ -484,7 +664,24 @@ final class CustomerMessageSender {
             String first = OfferControls.normalize(customerFirstName);
             if (!first.isEmpty() && containsWholeWord(head, first)) return true;
         }
-        return head.equals("customer") || head.startsWith("customer ") || head.endsWith(" customer");
+        if (head.equals("customer") || head.startsWith("customer ") || head.endsWith(" customer")) {
+            return true;
+        }
+        // Fallback inside Tasks / Messages inbox when customerFirstName wasn't captured yet: "Deliver to Sam P".
+        for (String prefix : new String[]{"deliver to ", "delivery for ", "drop-off for ", "dropoff for ", "order for "}) {
+            if (head.startsWith(prefix)) {
+                String rest = head.substring(prefix.length()).trim();
+                if (isSafeRecipientSuffix(rest)) return true;
+            }
+        }
+        // Clean "First L." / "First L" person row (e.g. "Sam P" in Messages inbox).
+        String[] words = head.split(" ");
+        if (words.length == 2 && words[0].length() >= 2 && words[0].length() <= 20
+                && isLettersWord(words[0]) && !NOT_CALL_NAME_WORDS.contains(words[0])) {
+            String second = words[1].replace(".", "");
+            if (second.length() == 1 && Character.isLetter(second.charAt(0))) return true;
+        }
+        return false;
     }
 
     /** Whether a visible non-map Dasher bottom sheet exposes Android's native ACTION_EXPAND. */
@@ -503,7 +700,7 @@ final class CustomerMessageSender {
 
     /**
      * Scores scrollable containers so vertical delivery sheets ({@code ACTION_SCROLL_DOWN} / {@code ACTION_SCROLL_UP})
-     * beat horizontal carousels or pagers of larger area.
+     * beat horizontal carousels or pagers of larger area, including collapsed bottom sheets (>= 140px tall).
      */
     static long scrollCandidateScore(AccessibilityNodeInfo node) {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return 0L;
@@ -512,7 +709,7 @@ final class CustomerMessageSender {
         if (!down && !up) return 0L;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
-        if (bounds.isEmpty() || bounds.height() < 250 || bounds.width() < 250) return 0L;
+        if (bounds.isEmpty() || bounds.height() < 140 || bounds.width() < 250) return 0L;
         long area = (long) bounds.width() * bounds.height();
         boolean verticalExplicit = node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
                 || node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP);

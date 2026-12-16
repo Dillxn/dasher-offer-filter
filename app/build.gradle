@@ -29,8 +29,8 @@ android {
         applicationId 'com.local.dasherfilter'
         minSdk 35
         targetSdk 35
-        versionCode 174
-        versionName '0.6.82'
+        versionCode 175
+        versionName '0.6.83'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

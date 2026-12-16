@@ -300,10 +300,17 @@ final class CustomerMessages {
             "required", "will need", "you'll need", "instructions", "before delivering",
             "when you arrive", "upon arrival");
 
-    /** Active drop-off controls proving Dasher has actually transitioned to the customer delivery leg. */
+    /** Active drop-off controls proving Dasher has actually transitioned past pickup to the customer delivery leg. */
     private static final List<String> DROP_OFF_ACTIVE_ROUTE_LABELS = Arrays.asList(
-            "complete delivery steps", "arrived at customer", "arrived at drop-off", "arrived at dropoff",
-            "proceed to drop-off", "proceed to dropoff");
+            "complete delivery steps", "drop-off steps", "dropoff steps",
+            "arrived at customer", "arrived at drop-off", "arrived at dropoff",
+            "proceed to drop-off", "proceed to dropoff",
+            "continue to drop-off", "continue to dropoff",
+            "head to customer", "navigate to customer", "drive to customer");
+    /** Exact-match-only active drop-off action buttons (never substring-matching future requirement text). */
+    private static final Set<String> DROP_OFF_ACTIVE_ROUTE_EXACT = new HashSet<>(Arrays.asList(
+            "complete delivery", "complete drop-off", "complete dropoff",
+            "confirm drop-off", "confirm dropoff"));
     /**
      * Navigation / pre-arrival controls on Dasher's main en-route delivery sheet. When these are present alongside
      * a bare "Complete delivery" button and GPS does not confirm arrival at the destination, the driver is still en
@@ -311,12 +318,16 @@ final class CustomerMessages {
      */
     private static final List<String> EN_ROUTE_DROPOFF_CONTROLS = Arrays.asList(
             "directions", "navigate", "arrived at customer", "arrived at drop-off", "arrived at dropoff");
-    /** Drop-off leg (en route to customer) markers — checked only when no pickup markers are on screen. */
+    /**
+     * Customer-facing delivery preview/route markers (excludes "arriving at " because Dasher also shows
+     * "Arriving at <time>" on turn-by-turn navigation while heading to the pickup store).
+     */
     private static final List<String> DROP_OFF_ROUTE_PREFIXES = Arrays.asList(
-            "deliver by ", "delivery for ", "deliver to ", "drop-off for ", "dropoff for ", "arriving at ");
+            "deliver by ", "delivery for ", "deliver to ", "drop-off for ", "dropoff for ");
     private static final List<String> DROP_OFF_ROUTE_LABELS = Arrays.asList(
             "arrived at customer", "arrived at drop-off", "arrived at dropoff",
             "complete delivery steps", "proceed to drop-off", "proceed to dropoff",
+            "continue to drop-off", "continue to dropoff",
             "leave it at the door", "hand it to me");
     /** Remaining navigation distance on Dasher's turn-by-turn screen ("2.4 mi") as an offline backup guard. */
     private static final Pattern NAV_MILES = Pattern.compile("(?i)(?<![\\d.,])(\\d{1,3}(?:\\.\\d{1,2})?)\\s*mi\\b");
@@ -595,11 +606,34 @@ final class CustomerMessages {
         return isAtStoreScreen(labels) || showsAny(labels, HEADING_TO_PICKUP_LABELS, HEADING_TO_PICKUP_PREFIXES);
     }
 
+    /** Whether Dasher's screen shows an active post-pickup drop-off leg control (ignoring future preview lines). */
+    static boolean isActiveDropoffLeg(List<String> labels) {
+        if (labels == null || labels.isEmpty() || isPickupScreen(labels)) return false;
+        for (String rawLabel : labels) {
+            String lower = cleanLower(rawLabel);
+            if (lower.isEmpty() || hasPreviewGuard(lower)) continue;
+            for (String active : DROP_OFF_ACTIVE_ROUTE_LABELS) {
+                if (lower.equals(active) || lower.contains(active)) return true;
+            }
+            String trimmed = lower.replaceAll("[.!?…:]+$", "").trim();
+            if (DROP_OFF_ACTIVE_ROUTE_EXACT.contains(trimmed)) return true;
+        }
+        return false;
+    }
+
     /** Whether Dasher's screen positively carries drop-off/customer context (never a pickup screen). */
     static boolean isDropoffScreenContext(List<String> labels) {
         return labels != null && !isPickupScreen(labels)
-                && (showsAny(labels, DROP_OFF_ROUTE_LABELS, DROP_OFF_ROUTE_PREFIXES)
+                && (isActiveDropoffLeg(labels)
+                        || showsAny(labels, DROP_OFF_ROUTE_LABELS, DROP_OFF_ROUTE_PREFIXES)
                         || showsDropOffComplete(labels, true));
+    }
+
+    private static boolean hasPreviewGuard(String lower) {
+        for (String guard : DROP_OFF_PREVIEW_GUARDS) {
+            if (lower.contains(guard)) return true;
+        }
+        return false;
     }
 
     /** Extracts remaining navigation miles when Dasher is showing turn-by-turn guidance (offline backup guard). */
@@ -634,15 +668,7 @@ final class CustomerMessages {
         if (labels == null || labels.isEmpty()) return false;
         for (String rawLabel : labels) {
             String lower = cleanLower(rawLabel);
-            if (lower.isEmpty()) continue;
-            boolean previewLine = false;
-            for (String guard : DROP_OFF_PREVIEW_GUARDS) {
-                if (lower.contains(guard)) {
-                    previewLine = true;
-                    break;
-                }
-            }
-            if (previewLine) continue;
+            if (lower.isEmpty() || hasPreviewGuard(lower)) continue;
             for (String strong : DROP_OFF_COMPLETE_STRONG) {
                 if (lower.equals(strong) || lower.contains(strong)) return true;
             }
@@ -664,8 +690,10 @@ final class CustomerMessages {
      * Classifies which lifecycle stage Dasher's current delivery screen corresponds to, factoring in actual GPS
      * location relative to the pickup store and customer drop-off destination.
      *
-     * <p>Drop-off is hard-blocked whenever GPS puts the driver still at the pickup store or far (> ~0.22 mi) from
-     * the customer's drop-off destination (or Dasher's turn-by-turn navigation shows >= 0.25 mi remaining).
+     * <p>Never suggests {@link Stage#ON_THE_WAY} ("picked up") before Dasher has actually moved past pickup
+     * (requiring prior {@code leftPickup}, active post-pickup drop-off controls, GPS departure after visiting the
+     * store, or GPS arrival at the destination), and hard-blocks {@link Stage#DROP_OFF} while GPS puts the driver at
+     * the pickup store or far (> ~0.22 mi) from the customer's drop-off destination.
      */
     static Stage detectStage(List<String> labels, boolean atStoreSeen, boolean leftPickup,
                              long atStoreWaitMs, boolean storeDelayCue,
@@ -683,23 +711,22 @@ final class CustomerMessages {
             return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
         }
         boolean dropoffRoute = showsAny(labels, DROP_OFF_ROUTE_LABELS, DROP_OFF_ROUTE_PREFIXES);
-        boolean activeDropoffLeg = showsAny(labels, DROP_OFF_ACTIVE_ROUTE_LABELS, null);
+        boolean activeDropoffLeg = isActiveDropoffLeg(labels);
         boolean enRouteControls = showsAny(labels, EN_ROUTE_DROPOFF_CONTROLS, null);
-        // Never declare DROP_OFF while GPS proves we are still at the store or far from the customer's address.
-        if (!dropOffBlocked) {
-            boolean leftStoreEvidence = leftPickup || leftPickupGps || nearDestGps || activeDropoffLeg || !atStoreSeen;
+        // Never claim "I've picked up" or "dropped off" before Dasher has gone through pickup.
+        boolean pickupCompleted = leftPickup || activeDropoffLeg || (atStoreSeen && leftPickupGps) || nearDestGps;
+        if (!dropOffBlocked && pickupCompleted) {
             boolean allowExact = (leftPickup || dropoffRoute || nearDestGps) && (!enRouteControls || nearDestGps);
-            if (leftStoreEvidence && showsDropOffComplete(labels, allowExact)) {
+            if (showsDropOffComplete(labels, allowExact)) {
                 return Stage.DROP_OFF;
             }
         }
-        if (dropoffRoute) {
-            // Scrolled pickup / customer-preview screen while still standing inside the store: stay in pickup until
-            // Dasher shows active drop-off controls ("Complete delivery steps" / "Arrived at customer") or GPS leaves.
-            if (atStoreSeen && !leftPickup && atPickupGps && !activeDropoffLeg) {
-                return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
-            }
+        if (activeDropoffLeg || (dropoffRoute && pickupCompleted)) {
             return Stage.ON_THE_WAY;
+        }
+        if (dropoffRoute) {
+            // Customer preview lines ("Deliver to Sam", "Leave at door", "Deliver by") shown before pickup completes.
+            return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
         }
         if (atStoreSeen && !leftPickup && waitDue) {
             return Stage.WAITING_UPDATE;
@@ -710,7 +737,7 @@ final class CustomerMessages {
         return null;
     }
 
-    // ---- Deterministic, factually grounded message composer (zero LLM) ----
+    // ---- Deterministic, factually grounded, concise message composer (zero LLM) ----
 
     static String compose(Stage stage, DeliveryContext ctx, CustomerMessageStore.Config config,
                           int hourOfDay, int variantOffset) {
@@ -786,141 +813,100 @@ final class CustomerMessages {
         String action;
         if (c.shopping) {
             if (c.activelyShopping) {
-                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                    action = "I have started shopping for " + orderPhrase + emojiTail
-                            + " and will reach out if anything needs a substitution.";
-                } else if (variant == 1) {
-                    action = "Started shopping " + orderPhrase + emojiTail
-                            + " — I'll reach out if anything is out of stock!";
-                } else {
-                    action = "I'm shopping " + orderPhrase + " now" + emojiTail
-                            + " and will let you know if anything needs a substitution!";
-                }
+                action = tone == CustomerMessageStore.Tone.PROFESSIONAL
+                        ? "Shopping " + orderPhrase + " now" + emojiTail + "; I'll message if anything needs a sub."
+                        : "Shopping " + orderPhrase + " now" + emojiTail + " — I'll text if anything's out!";
             } else if (atStoreNow) {
-                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                    action = "I am at " + atPlace + " getting started on your order" + emojiTail
-                            + " and will reach out if anything needs a substitution.";
-                } else {
-                    action = "I'm at " + atPlace + " getting started on your order" + emojiTail
-                            + " — I'll message you if anything needs a substitution!";
-                }
+                action = tone == CustomerMessageStore.Tone.PROFESSIONAL
+                        ? "At " + atPlace + " starting your order" + emojiTail + "; I'll message if anything needs a sub."
+                        : "At " + atPlace + " starting your shop" + emojiTail + " — I'll text if anything's out!";
             } else {
-                if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                    action = "I am heading to " + atPlace + " to shop your order" + emojiTail
-                            + " and will reach out if anything needs a substitution.";
-                } else {
-                    action = "I'm heading to " + atPlace + " to shop your order" + emojiTail
-                            + " — I'll message you if anything needs a substitution!";
-                }
+                action = tone == CustomerMessageStore.Tone.PROFESSIONAL
+                        ? "Heading to " + atPlace + " to shop your order" + emojiTail + "."
+                        : "Heading to " + atPlace + " to shop your order" + emojiTail + "!";
             }
         } else if (atStoreNow) {
             // Already at the pickup store: never claim we are still "heading over".
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
                 action = variant == 0
-                        ? "I am at " + atPlace + " to pick up your order" + emojiTail + "."
-                        : "I have arrived to pick up " + orderPhrase + emojiTail
-                                + (onWayEnabled ? " and will update you once I am on the way." : ".");
+                        ? "At " + atPlace + " to pick up your order" + emojiTail + "."
+                        : "Arrived at " + atPlace + " for your order" + emojiTail + ".";
             } else if (tone == CustomerMessageStore.Tone.CASUAL) {
                 action = variant == 0
-                        ? "I'm at " + atPlace + " grabbing your order now" + emojiTail + "!"
+                        ? "At " + atPlace + " grabbing your order" + emojiTail + "!"
                         : variant == 1
-                        ? "Here at " + atPlace + " picking up your order" + emojiTail
-                                + (onWayEnabled ? " — I'll keep you posted!" : "!")
+                        ? "Here at " + atPlace + " for your order" + emojiTail + "!"
                         : "Just got to " + atPlace + " for your order" + emojiTail + "!";
             } else {
                 action = variant == 0
-                        ? "I'm at " + atPlace + " picking up your order now" + emojiTail
-                                + (onWayEnabled ? " and will keep you posted!" : "!")
+                        ? "At " + atPlace + " picking up your order" + emojiTail + "!"
                         : variant == 1
                         ? "Here at " + atPlace + " for your order" + emojiTail + "!"
-                                + (onWayEnabled ? " I'll update you once I'm on the way." : "")
-                        : "I'm at " + atPlace + " to pick up your order" + emojiTail + "!";
+                        : "At " + atPlace + " to pick up your order" + emojiTail + "!";
             }
         } else if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             action = variant == 0
-                    ? "I am on my way to pick up " + orderPhrase + emojiTail + "."
-                    : variant == 1
-                    ? "I have been assigned to " + orderPhrase + emojiTail + " and am heading to pickup now."
-                    : "I am heading to pick up " + orderPhrase + emojiTail
-                            + (onWayEnabled ? " and will update you once I am on the way." : ".");
+                    ? "Heading to pick up " + orderPhrase + emojiTail + "."
+                    : "On my way to " + atPlace + " for your order" + emojiTail + ".";
         } else if (tone == CustomerMessageStore.Tone.CASUAL) {
             action = variant == 0
-                    ? "Heading over to pick up " + orderPhrase + " now" + emojiTail + "!"
+                    ? "Heading to " + atPlace + " for your order" + emojiTail + "!"
                     : variant == 1
-                    ? "On my way to pick up " + orderPhrase + emojiTail
-                            + (onWayEnabled ? " — I'll keep you posted!" : "!")
-                    : "Just accepted " + orderPhrase + emojiTail + " and heading to pick it up now!";
+                    ? "On my way to pick up " + orderPhrase + emojiTail + "!"
+                    : "Going to grab " + orderPhrase + emojiTail + "!";
         } else {
             action = variant == 0
-                    ? "I'm heading to pick up " + orderPhrase + " now" + emojiTail
-                            + (onWayEnabled ? " and will keep you posted!" : "!")
+                    ? "Heading to pick up " + orderPhrase + emojiTail + "!"
                     : variant == 1
-                    ? "I'm on my way to pick up " + orderPhrase + emojiTail + "!"
-                            + (onWayEnabled ? " I'll update you once I'm headed your way." : "")
-                    : "Just accepted " + orderPhrase + emojiTail + " — heading to pick it up now!";
+                    ? "On my way to " + atPlace + " for your order" + emojiTail + "!"
+                    : "Heading over for " + orderPhrase + emojiTail + "!";
         }
 
         if (c.stacked) {
-            action = action + (tone == CustomerMessageStore.Tone.PROFESSIONAL || !onWayEnabled
-                    ? " DoorDash batched this route with another stop."
-                    : " DoorDash batched this route with another stop, so I'll keep you updated!");
+            action = action + " (Batched route)";
         }
         return salutation + " " + action;
     }
 
     private static String composeWaitUpdate(DeliveryContext c, CustomerMessageStore.Tone tone,
                                             boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        String addr = name.isEmpty() ? "" : ", " + name;
         String place = store.isEmpty() ? "the store" : store;
+        String placeCap = store.isEmpty() ? "The store" : store;
         // Neutral wait icons only (never assume a kitchen chef 👨‍🍳 on retail/grocery/pharmacy pickups).
         String waitEmoji = takeStageEmoji(emojiOn, used, "⏳", "⏱️");
         // Only use a food emoji if Greeting was never sent (and it hasn't been used yet).
         String foodEmoji = !c.hasPriorMessage ? takeOrderEmoji(c, emojiOn, used, false) : "";
         String emojiTail = joinEmoji(foodEmoji, waitEmoji);
-        String waited = c.waitMinutes >= 5 ? " (about " + c.waitMinutes + " min so far)" : "";
-        String firstHi = !c.hasPriorMessage && !name.isEmpty() ? "Hi " + name + " — " : "";
-        String headOut = c.stacked ? "head out" : "head your way";
+        String waited = c.waitMinutes >= 5 ? " (" + c.waitMinutes + " min)" : "";
+        String firstHi = !c.hasPriorMessage && !name.isEmpty()
+                ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "Hello " + name + ". " : "Hi " + name + "! ")
+                : "";
+        String headOut = c.stacked ? "heading out" : "on my way";
 
         // Stick strictly to facts observed on screen: never claim "busy" or "slow line" unless Dasher literally showed it.
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             if (c.storeSaysBusy) {
-                return "Quick update" + addr + ": " + place + " is busy and I am still waiting on your order"
-                        + waited + emojiTail + ". I will " + headOut + " as soon as it is ready.";
+                return firstHi + "Update: " + place + " is busy; waiting on your order" + waited + emojiTail + ".";
             }
             if (c.storeSaysNotReady) {
-                return "Quick update" + addr + ": " + place + " is still preparing your order" + waited + emojiTail
-                        + ". I am waiting here and will " + headOut + " as soon as it is ready.";
+                return firstHi + "Update: " + place + " is still getting your order ready" + waited + emojiTail + ".";
             }
-            return "Quick update" + addr + ": I am still at " + place + " waiting on your order" + waited + emojiTail
-                    + " and will " + headOut + " as soon as it is ready.";
+            return firstHi + "Update: still waiting at " + place + waited + emojiTail + ".";
         }
         if (c.storeSaysBusy) {
-            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — " + place
-                    + " is busy and I'm still waiting on your order" + waited + emojiTail
-                    + " Thanks for your patience, I'll " + headOut + " as soon as it's ready!";
+            return firstHi + placeCap + " is busy" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (c.storeSaysNotReady) {
-            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — " + place
-                    + " is still preparing your order" + waited + emojiTail
-                    + " I'm waiting here and will " + headOut + " as soon as it's ready!";
-        }
-        if (variant == 0) {
-            return firstHi + "Quick update" + (firstHi.isEmpty() ? addr : "") + " — I'm still at " + place
-                    + " waiting on your order" + waited + emojiTail
-                    + " I'll " + headOut + " as soon as it's ready!";
+            return firstHi + placeCap + " is still getting your order ready" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (variant == 1) {
-            return firstHi + "Just keeping you in the loop" + (firstHi.isEmpty() ? addr : "")
-                    + "! Still waiting on your order at " + place + waited + emojiTail
-                    + " I'll " + headOut + " the moment it's ready.";
+            return firstHi + "Still at " + place + waited + emojiTail + " — " + headOut + " once ready!";
         }
-        return firstHi + "Still at " + place + " waiting on your order" + (firstHi.isEmpty() ? addr : "")
-                + waited + emojiTail + " Heading " + (c.stacked ? "out" : "your way") + " as soon as it's ready!";
+        return firstHi + "Still waiting at " + place + waited + emojiTail + " — " + headOut + " once ready!";
     }
 
     private static String composeOnTheWay(DeliveryContext c, CustomerMessageStore.Tone tone,
                                           boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        String addr = name.isEmpty() ? "" : ", " + name;
         String orderPhrase = store.isEmpty() ? "your order"
                 : (c.hasPriorMessage ? "your order" : "your " + store + " order");
         // Only pair an unused emoji genuinely matched from THIS customer's order items/store, plus a fresh travel icon.
@@ -930,63 +916,50 @@ final class CustomerMessages {
 
         String etaClause = "";
         if (!c.etaText.isEmpty()) {
-            boolean isClock = c.etaText.contains(":");
-            etaClause = isClock
-                    ? (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                            ? " Current estimated arrival is around " + c.etaText + "."
-                            : " Current ETA is around " + c.etaText + "!")
-                    : (tone == CustomerMessageStore.Tone.PROFESSIONAL
-                            ? " Current estimated arrival is about " + c.etaText + " away."
-                            : " Current ETA is about " + c.etaText + " away!");
+            etaClause = " ETA ~" + c.etaText + ".";
         }
         // Only note stacked batching if not already mentioned in Greeting; never guess whether another stop is ahead.
-        String extra = "";
-        if (c.stacked && !c.hasPriorMessage) {
-            extra = " DoorDash batched this route with another stop.";
-        }
+        String extra = c.stacked && !c.hasPriorMessage ? " (Batched route)" : "";
 
         // Acknowledge a prior store-wait update truthfully without assuming counter handoff vs shelf/checkout.
         if (c.sentWaitUpdate) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return "Good news" + addr + " — I have your order and am on the way now" + emojiTail
-                        + "." + etaClause + extra + " Thank you for waiting.";
+                return "Picked up your order and on the way" + emojiTail + "." + etaClause + extra + " Thanks for waiting.";
             }
-            return "Good news" + addr + " — I have your order and I'm on my way now!"
-                    + emojiTail + etaClause + extra + " Thanks for waiting!";
+            return "Got your order, on my way!" + emojiTail + etaClause + extra + " Thanks for waiting!";
         }
 
-        // If no Greeting was sent yet, open warmly like a first message.
+        // Open with name only if no Greeting was sent yet.
         String opener = !c.hasPriorMessage
-                ? (name.isEmpty() ? "Hi! " : "Hi " + name + "! ")
+                ? (tone == CustomerMessageStore.Tone.PROFESSIONAL
+                        ? (name.isEmpty() ? "Hello. " : "Hello " + name + ". ")
+                        : (name.isEmpty() ? "Hi! " : "Hi " + name + "! "))
                 : "";
-        String inlineAddr = opener.isEmpty() ? addr : "";
 
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             String base = variant == 0
-                    ? opener + "I have picked up " + orderPhrase + " and am on my way" + inlineAddr + emojiTail + "."
-                    : opener + "Just left " + (store.isEmpty() ? "pickup" : store) + " with your order"
-                            + inlineAddr + emojiTail + ".";
+                    ? opener + "Picked up " + orderPhrase + " and on the way" + emojiTail + "."
+                    : opener + "Left " + (store.isEmpty() ? "pickup" : store) + " with your order" + emojiTail + ".";
             return base + etaClause + extra;
         }
         if (tone == CustomerMessageStore.Tone.CASUAL) {
             String base = variant == 0
-                    ? opener + "Picked up " + orderPhrase + inlineAddr + " and I'm on my way!" + emojiTail
+                    ? opener + "On my way with " + orderPhrase + "!" + emojiTail
                     : variant == 1
-                    ? opener + "Picked up " + orderPhrase + inlineAddr + " — heading over now!" + emojiTail
-                    : opener + "On the road with " + orderPhrase + inlineAddr + "!" + emojiTail;
+                    ? opener + "Picked up " + orderPhrase + ", heading over!" + emojiTail
+                    : opener + "Headed your way with " + orderPhrase + "!" + emojiTail;
             return base + etaClause + extra;
         }
         String base = variant == 0
-                ? opener + "On my way with " + orderPhrase + inlineAddr + "!" + emojiTail
+                ? opener + "On my way with " + orderPhrase + "!" + emojiTail
                 : variant == 1
-                ? opener + "Just picked up " + orderPhrase + inlineAddr + " — heading your way now!" + emojiTail
-                : opener + "I have " + orderPhrase + " and I'm headed over" + inlineAddr + "!" + emojiTail;
+                ? opener + "Picked up " + orderPhrase + " — heading over!" + emojiTail
+                : opener + "Got " + orderPhrase + ", headed your way!" + emojiTail;
         return base + etaClause + extra;
     }
 
     private static String composeDropOff(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
                                          boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        String addr = name.isEmpty() ? "" : ", " + name;
         String orderPhrase = store.isEmpty() ? "Your order"
                 : (c.hasPriorMessage ? "Your order" : "Your " + store + " order");
         String orderLower = store.isEmpty() ? "your order"
@@ -1001,36 +974,33 @@ final class CustomerMessages {
                         : takeStageEmoji(emojiOn, used, "🙌", "✨"));
         String emojiTail = leadEmoji.isEmpty() ? "" : " " + leadEmoji;
         String farewell = farewellPhrase(tone, part, emojiOn, used, variant);
-        String opener = !c.hasPriorMessage && !name.isEmpty() ? "Hi " + name + "! " : "";
-        String inlineAddr = opener.isEmpty() ? addr : "";
+        String opener = !c.hasPriorMessage && !name.isEmpty()
+                ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "Hello " + name + ". " : "Hi " + name + "! ")
+                : "";
 
         if (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return opener + orderPhrase + " has been left at your door" + inlineAddr + emojiTail + ". " + farewell;
+                return opener + "Left " + orderLower + " at your door" + emojiTail + ". " + farewell;
             }
             String lead = variant == 0
-                    ? opener + orderPhrase + " is right at your door" + inlineAddr + "!" + emojiTail
+                    ? opener + "Left " + orderLower + " at your door!" + emojiTail
                     : variant == 1
-                    ? opener + "Just left " + orderLower + " at your door" + inlineAddr + "!" + emojiTail
-                    : opener + "All set" + inlineAddr + " — " + orderLower + " is at your door!" + emojiTail;
+                    ? opener + orderPhrase + " is at your door!" + emojiTail
+                    : opener + "All set — at your door!" + emojiTail;
             return lead + " " + farewell;
         }
         if (c.dropoffStyle == DropoffStyle.HAND_TO_ME) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return "Thank you for ordering" + addr + " — it was a pleasure delivering "
-                        + orderLower + emojiTail + ". " + farewell;
+                return "Thanks for ordering" + emojiTail + ". " + farewell;
             }
-            String lead = variant == 0
-                    ? "Great delivering " + orderLower + addr + "!" + emojiTail
-                    : "Thanks so much" + addr + " — enjoy " + orderLower + "!" + emojiTail;
-            return lead + " " + farewell;
+            return (variant == 0 ? "Thanks for ordering!" : "Great delivering to you!") + emojiTail + " " + farewell;
         }
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-            return opener + orderPhrase + " has been delivered" + inlineAddr + emojiTail + ". " + farewell;
+            return opener + orderPhrase + " is delivered" + emojiTail + ". " + farewell;
         }
         String lead = variant == 0
-                ? opener + orderPhrase + " has arrived" + inlineAddr + "!" + emojiTail
-                : opener + "Just dropped off " + orderLower + inlineAddr + "!" + emojiTail;
+                ? opener + orderPhrase + " is delivered!" + emojiTail
+                : opener + "Dropped off " + orderLower + "!" + emojiTail;
         return lead + " " + farewell;
     }
 
@@ -1045,39 +1015,39 @@ final class CustomerMessages {
 
     private static String greetingOpener(CustomerMessageStore.Tone tone, DayPart part, String openerEmoji,
                                          String name, int variant) {
-        String who = name.isEmpty() ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "" : " there") : " " + name;
+        String who = name.isEmpty() ? "" : " " + name;
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             if (part == DayPart.MORNING) return "Good morning" + who + ".";
             if (part == DayPart.AFTERNOON) return "Good afternoon" + who + ".";
             return "Hello" + who + ".";
         }
         String wave = openerEmoji.isEmpty() ? "" : " " + openerEmoji;
-        if (part == DayPart.MORNING && variant != 2) return "Good morning" + who + "!" + wave;
+        if (part == DayPart.MORNING && variant != 2) return "Morning" + who + "!" + wave;
         if (tone == CustomerMessageStore.Tone.CASUAL) {
             return (variant == 1 ? "Hey" : "Hi") + who + "!" + wave;
         }
-        return (variant == 0 ? "Hi" : variant == 1 ? "Hello" : "Hey") + who + "!" + wave;
+        return (variant == 0 ? "Hi" : variant == 1 ? "Hey" : "Hi") + who + "!" + wave;
     }
 
     private static String farewellPhrase(CustomerMessageStore.Tone tone, DayPart part, boolean emojiOn,
                                          Set<String> used, int variant) {
         String nightEmoji = part == DayPart.LATE_NIGHT ? takeStageEmoji(emojiOn, used, "🌙", "✨") : "";
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-            if (part == DayPart.MORNING) return "Enjoy, and have a great morning.";
-            if (part == DayPart.AFTERNOON) return "Enjoy, and have a great afternoon.";
-            if (part == DayPart.EVENING) return "Enjoy, and have a pleasant evening.";
-            return "Enjoy, and have a restful night.";
+            if (part == DayPart.MORNING) return "Have a great morning.";
+            if (part == DayPart.AFTERNOON) return "Have a great afternoon.";
+            if (part == DayPart.EVENING) return "Have a pleasant evening.";
+            return "Have a good night.";
         }
         if (part == DayPart.MORNING) {
-            return "Enjoy, and have a great morning!";
+            return "Have a great morning!";
         }
         if (part == DayPart.AFTERNOON) {
-            return variant == 1 ? "Enjoy, and have a great afternoon!" : "Enjoy, and have a great day!";
+            return variant == 1 ? "Have a great afternoon!" : "Have a great day!";
         }
         if (part == DayPart.EVENING) {
-            return variant == 1 ? "Enjoy, and have a relaxing evening!" : "Enjoy your evening!";
+            return variant == 1 ? "Have a great evening!" : "Enjoy your evening!";
         }
-        return "Enjoy, and have a great night!" + (nightEmoji.isEmpty() ? "" : " " + nightEmoji);
+        return "Have a good night!" + (nightEmoji.isEmpty() ? "" : " " + nightEmoji);
     }
 
     static String contextHint(Stage stage, DeliveryContext c, boolean emojiOn, int hourOfDay) {
@@ -1267,7 +1237,8 @@ final class CustomerMessages {
             DropoffStyle readStyle = extractDropoffStyle(labels);
             if (readStyle != DropoffStyle.UNKNOWN) dropoffStyle = readStyle;
 
-            if (!pickup) {
+            boolean activeDropoff = !pickup && isActiveDropoffLeg(labels);
+            if (!pickup && (leftPickup || activeDropoff)) {
                 String readEta = extractEta(labels);
                 if (!readEta.isEmpty()) {
                     etaText = readEta;
@@ -1276,7 +1247,7 @@ final class CustomerMessages {
                     etaText = "";
                     etaSeenAt = -1;
                 }
-            } else {
+            } else if (pickup || !leftPickup) {
                 etaText = "";
                 etaSeenAt = -1;
             }
@@ -1386,6 +1357,10 @@ final class CustomerMessages {
 
         String customerFirstName() {
             return customerFirstName;
+        }
+
+        boolean hasLeftPickup() {
+            return leftPickup;
         }
 
         boolean isActive() {

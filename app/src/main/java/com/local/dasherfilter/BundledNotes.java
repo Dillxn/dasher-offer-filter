@@ -598,6 +598,14 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.83",
+                "Fixed automatic message sending getting stuck on navigation screens: Offer Filter now cleanly exits "
+                        + "Dasher's in-app navigation to reach customer chat, prioritizes delivery/order details over "
+                        + "generic menus, and resumes Directions after sending.",
+                "Customer messages no longer suggest \"On the way\" (picked up) before Dasher actually goes through "
+                        + "pickup, and heading-to-store ETAs no longer leak into drop-off messages.",
+                "Shortened all customer delivery messages so every stage reads crisply and efficiently while staying "
+                        + "strictly factual.");
         release("0.6.82",
                 "Switched customer message entry from direct text injection to standard paste (clearing the "
                         + "clipboard right after) to test resolving Play Protect's install warning while keeping "
