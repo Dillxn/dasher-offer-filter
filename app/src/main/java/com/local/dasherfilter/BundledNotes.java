@@ -312,6 +312,14 @@ final class BundledNotes {
         // 0.6.40 (the owner, 23 October 2026: "the app should be declarative and therefore naturally self healing").
         notice(37, BAR_FOLLOWS);
         notice(38, HISTORY_REPAIRS);
+        // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
+        notice(54,
+                "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
+                        + "where you are relative to the pickup store and customer drop-off, stopping premature "
+                        + "drop-off prompts before you leave the store.",
+                "While that switch is on during a delivery, prompts show your live distance or GPS status, and "
+                        + "delivery addresses may be looked up through Android's geocoder to measure distance "
+                        + "(nothing is saved or logged).");
         // 0.6.71: optional, zero-LLM customer delivery lifecycle messages (off by default, per-send approval).
         notice(53, "Settings now has an optional Customer delivery messages switch (off by default). Turned on, it "
                 + "suggests customized greeting, store-wait, on-the-way and drop-off messages using the customer's "
@@ -590,6 +598,11 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.81",
+                "Customer delivery messages are now aware of your live GPS position relative to the pickup store and "
+                        + "customer drop-off, stopping premature drop-off prompts before you leave the store.",
+                "Prompts show your relative GPS status (such as At pickup (GPS), distance to drop-off, or At "
+                        + "destination (GPS)); allow precise GPS all the time in Settings → Message style & stages.");
         release("0.6.80",
                 "After sending a customer message in Dasher's chat, Offer Filter now steps back to your delivery "
                         + "screen automatically (stopping immediately if you touch the screen or an offer arrives).",

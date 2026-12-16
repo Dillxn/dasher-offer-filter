@@ -1,3 +1,19 @@
+## 0.6.81 — GPS-aware delivery proximity & fix premature drop-off prompts
+
+Version 0.6.81 (code 173) makes optional Customer delivery messages aware of your live GPS location relative to the pickup store and customer drop-off destination, eliminates premature drop-off prompts before leaving the store, and surfaces live relative GPS status in the app:
+
+- **In-memory GPS location awareness (`DeliveryLocation`, `OfferFilterService`).**
+  - Anchors the pickup store from live GPS when confirmed at the store (with in-memory forward geocoding of Dasher's pickup street address while approaching) and resolves the customer's drop-off street address strictly in memory via Android's `Geocoder` (biased to a ~50 km box around your current fix, rejecting matches > 80 km away, never saved to storage, logs, history, or reports).
+  - Computes accuracy-aware proximity guards (`isAtPickup`, `hasLeftPickup`, `isNearDestination`, `isFarFromDestination`, `blocksDropOff`) that stay resilient to GPS drift and next-door/strip-mall deliveries, and refreshes the relative distance badge every 15 s while a prompt shows over Dasher.
+- **Eliminated premature `DROP_OFF` prompts before leaving the store (`CustomerMessages`, `OfferFilterService`).**
+  - Removed bare `"drop-off photo"` from `DROP_OFF_COMPLETE_STRONG` (which falsely matched `"Drop-off photo required"` on pickup/preview screens), added preview-requirement guards (`required`, `will need`, `instructions`, `when you arrive`), expanded pickup/at-store markers, and added an offline turn-by-turn navigation distance backup guard (`>= 0.25 mi` remaining blocks `DROP_OFF`).
+  - Hard-blocks `DROP_OFF` whenever live GPS places you at the pickup store or > 350 m from the customer's destination, keeps scrolled pickup previews anchored to pickup while GPS confirms you are still at the store, and self-heals any premature unsent `DROP_OFF` stage if GPS or a return to pickup proves you have not left.
+  - Uses GPS arrival (`isAtPickup()`) in `composeGreeting` so greetings never claim you are still "heading over" when already at the store.
+- **App-wide GPS awareness disclosure & controls (`MessagePromptCard`, `CustomerMessageDialogs`, `CustomerMessageStore`, `MainActivity`, `AndroidManifest.xml`).**
+  - Live prompt cards now display relative GPS status right on the card context line (`"At pickup (GPS)"`, `"1.4 mi to drop-off"`, `"Near drop-off (GPS)"`, `"At destination (GPS)"`, `"Allow GPS all the time"`, `"Approx GPS"`, or `"GPS off"`).
+  - Updated the Customer delivery messages opt-in dialog, Settings summary row, and `Message style & stages` screen with a dedicated **GPS awareness relative to destination** status box, added a Settings readiness row and `ACCESS_FINE_LOCATION` + all-the-time location request flow when Customer delivery messages is turned on.
+- **Updated Notice 54, Terms & Privacy (0.6.81).** Updated `TERMS.md`, `PRIVACY.md`, regenerated `LegalTexts.java`, bumped `Consent.VERSION` from 53 to 54, added Notice 54 and 0.6.81 release entries in `BundledNotes.java`, and updated only the corresponding pinned version assertions in kept tests (`ConsentGateTest` `53 → 54`, `LegalTextsTest` `0.6.71 → 0.6.81`). No new tests added.
+
 ## 0.6.80 — Un-navigate back after send & fix chat box reachability
 
 Version 0.6.80 (code 172) automatically returns to Dasher's delivery screen after sending a customer message and fixes the remaining root causes that prevented reaching or sending in Dasher's chat box:

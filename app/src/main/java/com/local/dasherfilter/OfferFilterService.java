@@ -1044,6 +1044,8 @@ public final class OfferFilterService extends AccessibilityService {
     private long overlayGivenAt;
     /** In-memory customer delivery lifecycle message tracker (scanner thread only; never persisted or logged). */
     private final CustomerMessages.Tracker messageTracker = new CustomerMessages.Tracker();
+    /** In-memory pickup/destination GPS proximity tracker for customer messages only (never persisted or logged). */
+    private final DeliveryLocation.Tracker deliveryLocation = new DeliveryLocation.Tracker();
     private CustomerMessages.Prompt messagePrompt;
     private CustomerMessageSender.Session messageSend;
     private boolean messageSendTickScheduled;
@@ -1360,13 +1362,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (!isRouteForMessages()) return;
         long now = SystemClock.uptimeMillis();
         CustomerMessages.Prompt next = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
-                CustomerMessageStore.load(this));
-        if (next != null) {
+                CustomerMessageStore.load(this), deliveryLocation.current(this));
+        if (!java.util.Objects.equals(messagePrompt, next)) {
             messagePrompt = next;
             syncOverlay();
-        } else {
-            scheduleMessageCadence(now);
         }
+        scheduleMessageCadence(now);
     };
     /**
      * On the main thread: puts the touch watch up or down as the scanner last asked, whatever order these runs come
@@ -2966,6 +2967,7 @@ public final class OfferFilterService extends AccessibilityService {
         messageSend = null;
         messagePrompt = null;
         messageTracker.clear();
+        deliveryLocation.clear();
         if (cameraWatch != null) {
             try {
                 getSystemService(CameraManager.class).unregisterAvailabilityCallback(cameraWatch);
@@ -3593,11 +3595,18 @@ public final class OfferFilterService extends AccessibilityService {
 
     private void scheduleMessageCadence(long now) {
         scanner.removeCallbacks(messageCadenceTick);
-        if (stopped || messageSend != null || messagePrompt != null || !messageTracker.isActive()
+        if (stopped || messageSend != null || !messageTracker.isActive()
                 || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)) {
             return;
         }
-        long delay = messageTracker.nextTimerDelayMs(now, CustomerMessageStore.load(this));
+        long delay = messagePrompt == null
+                ? messageTracker.nextTimerDelayMs(now, CustomerMessageStore.load(this))
+                : -1L;
+        // While a prompt is visible over Dasher and GPS is allowed, refresh relative distance every 15 s.
+        if (messagePrompt != null && screen.area != null && isRouteForMessages()
+                && DeliveryLocation.hasAnyPermission(this)) {
+            delay = delay < 0 ? 15_000L : Math.min(delay, 15_000L);
+        }
         if (delay >= 0) {
             scanner.postDelayed(messageCadenceTick, Math.max(250L, delay));
         }
@@ -3613,10 +3622,12 @@ public final class OfferFilterService extends AccessibilityService {
                 service.cancelMessageSend("disabled", false);
                 service.scanner.removeCallbacks(service.messageCadenceTick);
                 service.messageTracker.clear();
+                service.deliveryLocation.clear();
                 service.messagePrompt = null;
             } else if (service.messageTracker.isActive()) {
                 service.messagePrompt = service.messageTracker.currentPrompt(now,
-                        CustomerMessages.currentLocalHour(), CustomerMessageStore.load(service));
+                        CustomerMessages.currentLocalHour(), CustomerMessageStore.load(service),
+                        service.deliveryLocation.current(service));
                 service.scheduleMessageCadence(now);
             }
             service.syncOverlay();
@@ -3631,9 +3642,42 @@ public final class OfferFilterService extends AccessibilityService {
             service.cancelMessageSend("cleared", false);
             service.scanner.removeCallbacks(service.messageCadenceTick);
             service.messageTracker.clear();
+            service.deliveryLocation.clear();
             service.messagePrompt = null;
             service.syncOverlay();
         });
+    }
+
+    /** Updates in-memory pickup/destination GPS anchors and derives the factually grounded customer message prompt. */
+    private void updateMessagePromptFromRoute(List<String> labels, long now) {
+        String prevCustomer = messageTracker.customerFirstName();
+        String nextCustomer = CustomerMessages.extractCustomerFirstName(labels);
+        boolean atStore = CustomerMessages.isAtStoreScreen(labels);
+        boolean pickup = atStore || CustomerMessages.isPickupScreen(labels);
+        boolean dropoffCtx = CustomerMessages.isDropoffScreenContext(labels);
+        if (pickup && messageTracker.completedDropOff()) {
+            deliveryLocation.clear();
+        } else if (!prevCustomer.isEmpty() && !nextCustomer.isEmpty() && !prevCustomer.equalsIgnoreCase(nextCustomer)) {
+            deliveryLocation.clearDestination(pickup);
+        }
+        DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
+                () -> scanner.post(this::refreshMessagePromptForGps));
+        messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
+                CustomerMessageStore.load(this), prox);
+        scheduleMessageCadence(now);
+    }
+
+    /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
+    private void refreshMessagePromptForGps() {
+        if (stopped || messageSend != null || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)
+                || !messageTracker.isActive() || !isRouteForMessages()) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
+                CustomerMessageStore.load(this), deliveryLocation.current(this));
+        scheduleMessageCadence(now);
+        syncOverlay();
     }
 
     private void onMessageSendApproved(CustomerMessages.Prompt prompt) {
@@ -4358,7 +4402,7 @@ public final class OfferFilterService extends AccessibilityService {
         // Never copy to clipboard or mark sent on Send failure; keep the prompt available when still on a route screen.
         if (isRouteForMessages() && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
             messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
-                    CustomerMessageStore.load(this));
+                    CustomerMessageStore.load(this), deliveryLocation.current(this));
         }
         scheduleMessageCadence(now);
         if (notify) {
@@ -9388,6 +9432,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (messageSend == null || (!messageSend.returning && OfferEvidence.isDashOver(scan.text))) {
                 scanner.removeCallbacks(messageCadenceTick);
                 messageTracker.clear();
+                deliveryLocation.clear();
                 messagePrompt = null;
                 cancelMessageSend("route_ended", false);
             }
@@ -9408,9 +9453,7 @@ public final class OfferFilterService extends AccessibilityService {
             applyNotes();
             if (messageSend == null && DasherScene.showsRoute(scan.text) && CustomerMessageStore.enabled(this)
                     && Consent.accepted(this) && !PersonalText.hardAccountScreen(scan.text)) {
-                messagePrompt = messageTracker.onRouteScreen(scan.text, now, CustomerMessages.currentLocalHour(),
-                        CustomerMessageStore.load(this));
-                scheduleMessageCadence(now);
+                updateMessagePromptFromRoute(scan.text, now);
             }
             return false;
         }
@@ -9502,9 +9545,7 @@ public final class OfferFilterService extends AccessibilityService {
                                 && !OfferEvidence.isDashOver(scan.text) && !OfferEvidence.isPreDashHome(scan.text)
                                 && !DasherScene.showsEndDashQuestion(scan.text)))
                 && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
-            messagePrompt = messageTracker.onRouteScreen(scan.text, now, CustomerMessages.currentLocalHour(),
-                    CustomerMessageStore.load(this));
-            scheduleMessageCadence(now);
+            updateMessagePromptFromRoute(scan.text, now);
         }
         if (scan.accept == null && scan.decline == null) {
             // With capture on, Dasher's other screens (a shopping list, an item, a delivery) are kept too, so their
@@ -9899,6 +9940,7 @@ public final class OfferFilterService extends AccessibilityService {
         learningObservedOffer = null;
         ActiveRouteStore.save(this, accepted.routeAfter);
         if (CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
+            if (!accepted.addOn) deliveryLocation.clear();
             OfferSnapshot route = accepted.routeAfter != null ? accepted.routeAfter : accepted.acceptedOffer;
             messageTracker.onOfferAccepted(lastOfferStore, route == null ? null : route.stops,
                     route != null && route.itemCountApplicable, SystemClock.uptimeMillis());

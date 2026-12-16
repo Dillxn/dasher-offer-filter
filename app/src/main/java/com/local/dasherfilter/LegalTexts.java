@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 15 December 2026 · for {app} 0.6.71
+            Beta terms, effective 15 December 2026 · for {app} 0.6.81
 
             ## What {app} is
 
@@ -74,11 +74,15 @@ final class LegalTexts {
             - Customer delivery messages (from 0.6.71) are optional and start off in Settings. If you turn them on, \
             during an active delivery the app uses fixed on-device templates (no AI or language model) to suggest a \
             customized greeting, store-wait update, on-the-way update or drop-off message using the customer's \
-            first name, food-matched emojis and delivery cues (such as leave at door, stacked stops, ETA or late \
-            night). Nothing is sent automatically: you approve every message by tapping Send on the prompt, after \
-            which the app can open Dasher's customer chat, fill that exact text and tap Send (or copy it to your \
-            clipboard if chat is outside Dasher or unrecognized). Your touch, an incoming offer or leaving Dasher \
-            stops an in-flight send at once.
+            first name, food-matched emojis, delivery cues (such as leave at door, stacked stops, live ETA or late \
+            night), and—from 0.6.81, when precise location is allowed—your phone's GPS position relative to the \
+            pickup store and customer drop-off destination. Each prompt shows your relative GPS status (such as at \
+            pickup, distance to drop-off or GPS off) and uses that position to avoid premature drop-off messages \
+            before you leave the store or reach the customer. Nothing is sent automatically: you approve every \
+            message by tapping Send on the prompt, after which the app opens Dasher's customer chat, fills that \
+            exact text, taps Send and steps back to your delivery screen (never copying to your clipboard as a \
+            fallback; Copy is separate). Your touch, an incoming offer or leaving Dasher stops an in-flight send at \
+            once.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -300,22 +304,25 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 15 December 2026 · for {app} 0.6.71
+            Beta privacy policy, effective 15 December 2026 · for {app} 0.6.81
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
             optional anonymous diagnostics, the anonymous daily count (on unless you turn it off), place-name \
-            lookups and links you choose to open can send information to the services described under What leaves \
-            the phone. The developer's public project identity is Dillxn. {app} is beta software, and this text \
-            changes with it (see Changes).
+            lookups, optional delivery-address lookups and links you choose to open can send information to the \
+            services described under What leaves the phone. The developer's public project identity is Dillxn. \
+            {app} is beta software, and this text changes with it (see Changes).
 
             ## What it reads on the phone
 
             - Customer delivery messages (from 0.6.71; off by default in Settings): while turned on during an \
-            active delivery, the app reads the customer's first name, store name, food items, drop-off style and \
-            delivery cues from Dasher's screen strictly in memory on this phone to suggest fixed-template messages \
-            (no AI or language model and no network request). Nothing is sent unless you tap Send on the prompt. \
-            Customer names, items and message text are cleared when the delivery ends, you turn the switch off, you \
+            active delivery, the app reads the customer's first name, store name, food items, drop-off style, \
+            delivery cues and (from 0.6.81) pickup/delivery street addresses from Dasher's screen, together with \
+            your phone's existing GPS fix if location is allowed, strictly in memory on this phone to suggest \
+            fixed-template messages (no AI or language model), show your GPS status relative to the store and \
+            destination, and avoid premature drop-off prompts before you leave the store or reach the customer. \
+            Nothing is sent unless you tap Send on the prompt. Customer names, items, addresses, coordinates and \
+            message text are cleared when the delivery ends, the customer switches, you turn the switch off, you \
             clear history or screen reading stops, and are never written to storage, logs, history or reports; only \
             your own preferences (on/off, tone, enabled stages, emoji toggle and optional sign-off first name) are \
             saved on the phone, and logs note only fixed-word stage events.
@@ -399,7 +406,11 @@ final class LegalTexts {
             at no other app's windows or words for it.
             - Approximate location, only if you allow it, for the offer map. Auto theme can use the same existing, \
             fresh approximate location while the offer map is enabled, to calculate sunrise and sunset on the \
-            phone. Theme selection never requests a new location fix or precise location.
+            phone. Theme selection never requests a new location fix or precise location. If you separately turn on \
+            Customer delivery messages and allow precise location (from 0.6.81), it also reads the phone's existing \
+            precise GPS fix strictly in memory during an active delivery to compare your position against the \
+            pickup store and drop-off destination; offer areas, place-name caching and theme selection still use \
+            approximate location only.
             - Android's own record of how the app last stopped (Android 11 and later), to notice a crash or a stop \
             for not responding.
             - Android's own settings for {app} itself, to show setup's page, the homepage's update line and \
@@ -888,6 +899,12 @@ final class LegalTexts {
             place lookup (Google's servers on most phones) about positions rounded to about half a kilometre, the \
             phone's own approximate position among them, once while a position remains cached. An evicted or \
             cleared position may be looked up again. Nothing about your offers goes with them.
+            - Delivery destination lookups (from 0.6.81), only while optional Customer delivery messages is turned \
+            on during an active delivery: when Dasher shows a pickup or customer street address, the app may ask \
+            Android's own geocoder (Google's servers on most phones), biased to a roughly 50 km box around your \
+            current position, for that address's coordinates strictly in memory so it can show your distance to the \
+            destination and avoid premature drop-off prompts. No customer name, order items or message text is \
+            sent, and the address and coordinates are never saved on the phone.
             - Navigation, only when you tap it. Opening an offer area hands that historical area's center \
             coordinates to your chosen Maps or Waze app, or to Google Maps in a browser. Gas and gas-price choices \
             hand a search phrase to the map provider. A Back to map tap opens your navigation app the way its own \
@@ -908,10 +925,11 @@ final class LegalTexts {
 
             ## What it never collects
 
-            The app does not request your DoorDash password, contacts, photos, messages, precise location or \
-            payment details. Accessibility can expose unrelated text when Dasher displays it; recognized payment, \
-            account and earnings screens are discarded, and the masking described above is applied before \
-            diagnostic text is saved.
+            The app does not request your DoorDash password, contacts, photos, messages or payment details; it does \
+            not request precise location unless you turn on optional Customer delivery messages and allow precise \
+            location. Accessibility can expose unrelated text when Dasher displays it; recognized payment, account \
+            and earnings screens are discarded, and the masking described above is applied before diagnostic text \
+            is saved.
 
             ## Your choices
 

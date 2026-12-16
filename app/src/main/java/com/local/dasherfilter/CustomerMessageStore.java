@@ -143,6 +143,15 @@ final class CustomerMessageStore {
         out.append(" · ").append(cfg.enabledStageCount()).append("/4 prompts");
         if (!cfg.includeEmoji) out.append(" · no emoji");
         if (!cfg.dasherName.isEmpty()) out.append(" · signed ").append(cfg.dasherName);
+        if (DeliveryLocation.hasReadyLocation(context)) {
+            out.append(" · GPS active");
+        } else if (DeliveryLocation.hasPrecisePermission(context)) {
+            out.append(" · GPS needs all the time");
+        } else if (DeliveryLocation.hasAnyPermission(context)) {
+            out.append(" · approx GPS");
+        } else {
+            out.append(" · GPS off");
+        }
         return out.toString();
     }
 

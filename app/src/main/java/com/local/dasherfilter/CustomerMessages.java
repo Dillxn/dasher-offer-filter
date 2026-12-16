@@ -99,6 +99,7 @@ final class CustomerMessages {
         final boolean hasPriorMessage;
         final boolean sentWaitUpdate;
         final Set<String> usedEmojis;
+        final DeliveryLocation.Proximity proximity;
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
@@ -106,7 +107,7 @@ final class CustomerMessages {
                         boolean storeSaysBusy, int waitMinutes, long seed) {
             this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
                     arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
-                    false, false, Collections.emptySet());
+                    false, false, Collections.emptySet(), null);
         }
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
@@ -114,6 +115,17 @@ final class CustomerMessages {
                         boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
                         boolean storeSaysBusy, int waitMinutes, long seed,
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis) {
+            this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, null);
+        }
+
+        DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
+                        DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed,
+                        boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
+                        DeliveryLocation.Proximity proximity) {
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
             this.storeName = storeName == null ? "" : storeName;
             this.foodItems = foodItems == null ? Collections.emptyList()
@@ -132,12 +144,13 @@ final class CustomerMessages {
             this.sentWaitUpdate = sentWaitUpdate;
             this.usedEmojis = usedEmojis == null ? Collections.emptySet()
                     : Collections.unmodifiableSet(new LinkedHashSet<>(usedEmojis));
+            this.proximity = proximity;
         }
 
         DeliveryContext withPrior(boolean priorMessage, boolean waitUpdate, Set<String> used) {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMinutes, seed, priorMessage, waitUpdate, used);
+                    waitMinutes, seed, priorMessage, waitUpdate, used, proximity);
         }
 
         static DeliveryContext sample() {
@@ -242,19 +255,25 @@ final class CustomerMessages {
     private static final List<String> HEADING_TO_PICKUP_PREFIXES = Arrays.asList(
             "pick up by ", "pickup by ", "pick up from ", "pickup from ", "pick up at ", "pickup at ");
     private static final List<String> HEADING_TO_PICKUP_LABELS = Arrays.asList(
-            "arrived at store", "arrived at pickup");
+            "arrived at store", "arrived at pickup", "head to store", "navigate to store",
+            "heading to store", "drive to store");
 
     /** Post-arrival pickup/shopping labels proving the dasher is actually at the store. */
     private static final List<String> AT_STORE_PREFIXES = Arrays.asList(
             "verify items for ", "take photo of receipt", "photo of receipt");
     private static final List<String> AT_STORE_LABELS = Arrays.asList(
             "complete pickup steps", "confirm pickup", "confirm pick up", "complete pickup",
-            "slide to confirm pickup", "verify correct order", "verify items",
+            "slide to confirm pickup", "verify correct order", "verify items", "verify order",
             "check you have the correct order from pick-up", "start shopping",
             "proceed to checkout", "pay with red card", "items to shop", "scanning barcode",
             "take a photo of the receipt", "take photo of the receipt", "take photo of receipt",
-            "receipt photo", "verify pickup", "confirm order", "picked up order",
-            "waiting for your order", "order still being prepared", "still being prepared",
+            "take receipt photo", "receipt photo", "verify pickup", "confirm order", "confirm items",
+            "picked up order", "mark as picked up", "got order", "pick up order", "pickup order",
+            "pick up the order", "grab order", "pickup steps", "pick-up steps", "confirm pickup steps",
+            "pickup instructions", "pick-up instructions", "merchant instructions", "show order to staff",
+            "check in", "check items", "bag sealed", "order ready",
+            "waiting for your order", "waiting for order", "while you wait",
+            "order still being prepared", "still being prepared",
             "order not ready", "tell us what's happening");
 
     /** Labels proving the dasher is actively shopping in-store (not merely heading to the store). */
@@ -264,24 +283,43 @@ final class CustomerMessages {
     /**
      * Unambiguous drop-off completion markers.
      * Excludes pre-arrival buttons ("Arrived at customer" / "Arrived at drop-off"), bare "take photo",
-     * "arriving soon", and "complete delivery steps".
+     * bare "drop-off photo" (which matches "Drop-off photo required" previews at pickup), "arriving soon",
+     * and "complete delivery steps".
      */
     private static final List<String> DROP_OFF_COMPLETE_STRONG = Arrays.asList(
             "take photo of drop-off location", "take photo of drop off location",
             "take a photo of drop-off", "take a photo of the drop-off",
             "take photo of where you left", "take a photo of where you left", "photo of where you left",
-            "drop-off photo", "confirm to complete delivery", "handed order to customer",
+            "confirm to complete delivery", "handed order to customer",
             "confirm you handed order directly to customer");
     /** Exact-match-only completion labels (never substring-matching "complete delivery steps"). */
     private static final Set<String> DROP_OFF_COMPLETE_EXACT = new HashSet<>(Arrays.asList(
             "complete delivery", "confirm drop-off", "confirm dropoff", "complete drop-off", "complete dropoff"));
+    /** Words indicating a future requirement/instruction preview rather than an active completion screen. */
+    private static final List<String> DROP_OFF_PREVIEW_GUARDS = Arrays.asList(
+            "required", "will need", "you'll need", "instructions", "before delivering",
+            "when you arrive", "upon arrival");
 
+    /** Active drop-off controls proving Dasher has actually transitioned to the customer delivery leg. */
+    private static final List<String> DROP_OFF_ACTIVE_ROUTE_LABELS = Arrays.asList(
+            "complete delivery steps", "arrived at customer", "arrived at drop-off", "arrived at dropoff",
+            "proceed to drop-off", "proceed to dropoff");
+    /**
+     * Navigation / pre-arrival controls on Dasher's main en-route delivery sheet. When these are present alongside
+     * a bare "Complete delivery" button and GPS does not confirm arrival at the destination, the driver is still en
+     * route (not on the drop-off completion modal).
+     */
+    private static final List<String> EN_ROUTE_DROPOFF_CONTROLS = Arrays.asList(
+            "directions", "navigate", "arrived at customer", "arrived at drop-off", "arrived at dropoff");
     /** Drop-off leg (en route to customer) markers — checked only when no pickup markers are on screen. */
     private static final List<String> DROP_OFF_ROUTE_PREFIXES = Arrays.asList(
             "deliver by ", "delivery for ", "deliver to ", "drop-off for ", "dropoff for ", "arriving at ");
     private static final List<String> DROP_OFF_ROUTE_LABELS = Arrays.asList(
             "arrived at customer", "arrived at drop-off", "arrived at dropoff",
-            "complete delivery steps", "leave it at the door", "hand it to me");
+            "complete delivery steps", "proceed to drop-off", "proceed to dropoff",
+            "leave it at the door", "hand it to me");
+    /** Remaining navigation distance on Dasher's turn-by-turn screen ("2.4 mi") as an offline backup guard. */
+    private static final Pattern NAV_MILES = Pattern.compile("(?i)(?<![\\d.,])(\\d{1,3}(?:\\.\\d{1,2})?)\\s*mi\\b");
 
     /** Explicit order-not-ready labels (never standard buttons like "Tell us what's happening" or "Drive-thru"). */
     private static final List<String> STORE_NOT_READY_MARKERS = Arrays.asList(
@@ -557,31 +595,117 @@ final class CustomerMessages {
         return isAtStoreScreen(labels) || showsAny(labels, HEADING_TO_PICKUP_LABELS, HEADING_TO_PICKUP_PREFIXES);
     }
 
-    /**
-     * Classifies which lifecycle stage Dasher's current delivery screen corresponds to, or null if not clearly one.
-     * Pickup/receipt screens unconditionally stay in pickup stages ({@link Stage#GREETING} /
-     * {@link Stage#WAITING_UPDATE}); store wait updates trigger only after actual at-store time or explicit delay cues.
-     */
+    /** Whether Dasher's screen positively carries drop-off/customer context (never a pickup screen). */
+    static boolean isDropoffScreenContext(List<String> labels) {
+        return labels != null && !isPickupScreen(labels)
+                && (showsAny(labels, DROP_OFF_ROUTE_LABELS, DROP_OFF_ROUTE_PREFIXES)
+                        || showsDropOffComplete(labels, true));
+    }
+
+    /** Extracts remaining navigation miles when Dasher is showing turn-by-turn guidance (offline backup guard). */
+    private static final Pattern STANDALONE_NAV_MILES = Pattern.compile(
+            "(?i)^(?:\\d{1,3}\\s*(?:min|mins|hr|hrs)\\s*[•·(|-]?\\s*)?"
+                    + "(\\d{1,3}(?:\\.\\d{1,2})?)\\s*mi(?:les?)?"
+                    + "(?:\\s+away|\\s*[•·|)-]?\\s*\\d{1,3}\\s*(?:min|mins))?\\)?$");
+
+    static Double extractRemainingMiles(List<String> labels) {
+        if (labels == null || labels.isEmpty()) return null;
+        boolean nav = DasherScene.showsNavigation(labels);
+        boolean dropoff = !nav && !isPickupScreen(labels) && isDropoffScreenContext(labels);
+        if (!nav && !dropoff) return null;
+        for (String rawLabel : labels) {
+            String raw = cleanLabel(rawLabel);
+            if (raw.isEmpty() || raw.length() > 40) continue;
+            Matcher m = nav ? NAV_MILES.matcher(raw) : STANDALONE_NAV_MILES.matcher(raw);
+            if (m.find()) {
+                try {
+                    double miles = Double.parseDouble(m.group(1));
+                    if (miles >= 0.0 && miles <= 100.0) return miles;
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed numbers.
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Matches genuine drop-off completion screens while ignoring future requirement/instruction previews. */
+    private static boolean showsDropOffComplete(List<String> labels, boolean allowExact) {
+        if (labels == null || labels.isEmpty()) return false;
+        for (String rawLabel : labels) {
+            String lower = cleanLower(rawLabel);
+            if (lower.isEmpty()) continue;
+            boolean previewLine = false;
+            for (String guard : DROP_OFF_PREVIEW_GUARDS) {
+                if (lower.contains(guard)) {
+                    previewLine = true;
+                    break;
+                }
+            }
+            if (previewLine) continue;
+            for (String strong : DROP_OFF_COMPLETE_STRONG) {
+                if (lower.equals(strong) || lower.contains(strong)) return true;
+            }
+            if (allowExact) {
+                String trimmed = lower.replaceAll("[.!?…:]+$", "").trim();
+                if (DROP_OFF_COMPLETE_EXACT.contains(trimmed)) return true;
+            }
+        }
+        return false;
+    }
+
     static Stage detectStage(List<String> labels, boolean atStoreSeen, boolean leftPickup,
                              long atStoreWaitMs, boolean storeDelayCue) {
+        return detectStage(labels, atStoreSeen, leftPickup, atStoreWaitMs, storeDelayCue,
+                null, extractRemainingMiles(labels));
+    }
+
+    /**
+     * Classifies which lifecycle stage Dasher's current delivery screen corresponds to, factoring in actual GPS
+     * location relative to the pickup store and customer drop-off destination.
+     *
+     * <p>Drop-off is hard-blocked whenever GPS puts the driver still at the pickup store or far (> ~0.22 mi) from
+     * the customer's drop-off destination (or Dasher's turn-by-turn navigation shows >= 0.25 mi remaining).
+     */
+    static Stage detectStage(List<String> labels, boolean atStoreSeen, boolean leftPickup,
+                             long atStoreWaitMs, boolean storeDelayCue,
+                             DeliveryLocation.Proximity proximity, Double remainingMiles) {
         if (labels == null || labels.isEmpty()) return null;
+        boolean atPickupGps = proximity != null && proximity.isAtPickup();
+        boolean leftPickupGps = proximity != null && proximity.hasLeftPickup();
+        boolean nearDestGps = proximity != null && proximity.isNearDestination();
+        boolean dropOffBlocked = (proximity != null && proximity.blocksDropOff())
+                || (remainingMiles != null && remainingMiles >= 0.25);
+        boolean waitDue = storeDelayCue || (atStoreSeen && atStoreWaitMs >= WAIT_PROMPT_MS);
+
         if (isPickupScreen(labels)) {
-            if (leftPickup) return null; // Never regress backward once already on the drop-off leg.
-            boolean waitDue = storeDelayCue || (atStoreSeen && atStoreWaitMs >= WAIT_PROMPT_MS);
+            if (leftPickup && !atPickupGps) return null;
             return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
         }
-        if (showsAny(labels, DROP_OFF_COMPLETE_STRONG, null)) {
-            return Stage.DROP_OFF;
-        }
         boolean dropoffRoute = showsAny(labels, DROP_OFF_ROUTE_LABELS, DROP_OFF_ROUTE_PREFIXES);
-        if (showsExact(labels, DROP_OFF_COMPLETE_EXACT) && (leftPickup || dropoffRoute)) {
-            return Stage.DROP_OFF;
+        boolean activeDropoffLeg = showsAny(labels, DROP_OFF_ACTIVE_ROUTE_LABELS, null);
+        boolean enRouteControls = showsAny(labels, EN_ROUTE_DROPOFF_CONTROLS, null);
+        // Never declare DROP_OFF while GPS proves we are still at the store or far from the customer's address.
+        if (!dropOffBlocked) {
+            boolean leftStoreEvidence = leftPickup || leftPickupGps || nearDestGps || activeDropoffLeg || !atStoreSeen;
+            boolean allowExact = (leftPickup || dropoffRoute || nearDestGps) && (!enRouteControls || nearDestGps);
+            if (leftStoreEvidence && showsDropOffComplete(labels, allowExact)) {
+                return Stage.DROP_OFF;
+            }
         }
         if (dropoffRoute) {
+            // Scrolled pickup / customer-preview screen while still standing inside the store: stay in pickup until
+            // Dasher shows active drop-off controls ("Complete delivery steps" / "Arrived at customer") or GPS leaves.
+            if (atStoreSeen && !leftPickup && atPickupGps && !activeDropoffLeg) {
+                return waitDue ? Stage.WAITING_UPDATE : Stage.GREETING;
+            }
             return Stage.ON_THE_WAY;
         }
-        if (atStoreSeen && !leftPickup && (storeDelayCue || atStoreWaitMs >= WAIT_PROMPT_MS)) {
+        if (atStoreSeen && !leftPickup && waitDue) {
             return Stage.WAITING_UPDATE;
+        }
+        if (atPickupGps && !leftPickup) {
+            return Stage.GREETING;
         }
         return null;
     }
@@ -658,6 +782,7 @@ final class CustomerMessages {
         String atPlace = store.isEmpty() ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
 
+        boolean atStoreNow = c.arrivedAtStore || (c.proximity != null && c.proximity.isAtPickup());
         String action;
         if (c.shopping) {
             if (c.activelyShopping) {
@@ -671,7 +796,7 @@ final class CustomerMessages {
                     action = "I'm shopping " + orderPhrase + " now" + emojiTail
                             + " and will let you know if anything needs a substitution!";
                 }
-            } else if (c.arrivedAtStore) {
+            } else if (atStoreNow) {
                 if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
                     action = "I am at " + atPlace + " getting started on your order" + emojiTail
                             + " and will reach out if anything needs a substitution.";
@@ -688,7 +813,7 @@ final class CustomerMessages {
                             + " — I'll message you if anything needs a substitution!";
                 }
             }
-        } else if (c.arrivedAtStore) {
+        } else if (atStoreNow) {
             // Already at the pickup store: never claim we are still "heading over".
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
                 action = variant == 0
@@ -964,8 +1089,12 @@ final class CustomerMessages {
             String icon = FoodEmoji.forOrder(c.foodItems, c.storeName, c.shopping);
             if (!icon.isEmpty()) parts.add(icon);
         }
+        String gpsBadge = c.proximity == null ? "" : c.proximity.statusBadge(stage);
         if (c.shopping) parts.add(c.activelyShopping ? "Shopping" : "Shop & Deliver");
-        else if (stage == Stage.GREETING && c.arrivedAtStore) parts.add("At store");
+        else if (stage == Stage.GREETING && c.arrivedAtStore && !gpsBadge.startsWith("At pickup")) {
+            parts.add("At store");
+        }
+        if (!gpsBadge.isEmpty()) parts.add(gpsBadge);
         if (c.stacked) parts.add("Stacked");
         if (stage == Stage.WAITING_UPDATE && c.waitMinutes >= 5) parts.add(c.waitMinutes + " min wait");
         else if (stage == Stage.WAITING_UPDATE && c.storeSaysBusy) parts.add("Store busy");
@@ -1009,10 +1138,11 @@ final class CustomerMessages {
     // ---- Stateful in-memory delivery lifecycle tracker (scanner thread) ----
 
     /**
-     * Tracks one active delivery's messaging state strictly in memory. Enforces factual grounding (post-arrival store
-     * timing, fresh live ETA, clean per-customer isolation), monotonic stage progression per customer, and
+     * Tracks one active delivery's messaging state strictly in memory. Enforces factual grounding (GPS proximity
+     * relative to pickup and destination, post-arrival store timing, fresh live ETA, clean per-customer isolation),
+     * monotonic stage progression per customer (with GPS/pickup self-healing against premature drop-off), and
      * conversation-wide emoji uniqueness, with no inter-message cooldown blocking quick transitions. Never persists
-     * customer names, food items, or messages.
+     * customer names, food items, addresses, coordinates, or messages.
      */
     static final class Tracker {
         private boolean active;
@@ -1034,6 +1164,7 @@ final class CustomerMessages {
         private Stage detectedStage;
         private Stage manualStage;
         private int variantOffset;
+        private DeliveryLocation.Proximity lastProximity;
         private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
         private final EnumSet<Stage> dismissed = EnumSet.noneOf(Stage.class);
         private final Set<String> usedEmojis = new LinkedHashSet<>();
@@ -1050,15 +1181,22 @@ final class CustomerMessages {
 
         Prompt onRouteScreen(List<String> labels, long uptimeMs, int hourOfDay,
                              CustomerMessageStore.Config config) {
+            return onRouteScreen(labels, uptimeMs, hourOfDay, config, null);
+        }
+
+        Prompt onRouteScreen(List<String> labels, long uptimeMs, int hourOfDay,
+                             CustomerMessageStore.Config config, DeliveryLocation.Proximity proximity) {
             if (config == null || !config.enabled || labels == null || labels.isEmpty()) return null;
             if (!active) startNew(uptimeMs);
+            lastProximity = proximity;
 
             boolean atStore = isAtStoreScreen(labels);
             boolean pickup = atStore || isPickupScreen(labels);
             // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
             // skipped the "Finding offers" screen in between.
-            if (pickup && detectedStage == Stage.DROP_OFF) {
+            if (pickup && completedDropOff()) {
                 startNew(uptimeMs);
+                lastProximity = proximity;
             }
 
             if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
@@ -1102,6 +1240,20 @@ final class CustomerMessages {
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
             }
 
+            // Self-heal accidental premature leftPickup/DROP_OFF if we return to a pickup screen while still at store.
+            if (pickup && !sent.contains(Stage.ON_THE_WAY) && !sent.contains(Stage.DROP_OFF)
+                    && (proximity == null || !proximity.hasLeftPickup())) {
+                leftPickup = false;
+                if (detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF) {
+                    detectedStage = null;
+                }
+            }
+            // Self-heal premature unsent DROP_OFF if live GPS proves we are still at pickup or far from destination.
+            if (proximity != null && proximity.blocksDropOff()
+                    && detectedStage == Stage.DROP_OFF && !sent.contains(Stage.DROP_OFF)) {
+                detectedStage = (proximity.isAtPickup() && !leftPickup) ? Stage.GREETING : Stage.ON_THE_WAY;
+            }
+
             // Only read store names on pickup screens (or before leaving pickup) so drop-off labels never overwrite it.
             if (pickup || !leftPickup) {
                 String readStore = extractStoreName(labels, storeName, customerFirstName);
@@ -1134,18 +1286,20 @@ final class CustomerMessages {
 
             long atStoreWaitMs = atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
             boolean storeDelayCue = storeSaysNotReady || storeSaysBusy;
+            Double remainingMiles = extractRemainingMiles(labels);
 
-            Stage stage = detectStage(labels, atStoreSinceMs >= 0, leftPickup, atStoreWaitMs, storeDelayCue);
+            Stage stage = detectStage(labels, atStoreSinceMs >= 0, leftPickup, atStoreWaitMs, storeDelayCue,
+                    proximity, remainingMiles);
             if (stage == Stage.ON_THE_WAY || stage == Stage.DROP_OFF) {
                 leftPickup = true;
             }
             if (stage != null) {
-                // Monotonic progression per customer: never regress from DROP_OFF back to ON_THE_WAY.
+                // Monotonic progression per customer (once location guards approve the transition).
                 if (detectedStage == null || stage.ordinal() >= detectedStage.ordinal()) {
                     detectedStage = stage;
                 }
             }
-            return currentPrompt(uptimeMs, hourOfDay, config);
+            return currentPrompt(uptimeMs, hourOfDay, config, proximity);
         }
 
         /**
@@ -1163,7 +1317,17 @@ final class CustomerMessages {
         }
 
         Prompt currentPrompt(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
+            return currentPrompt(uptimeMs, hourOfDay, config, lastProximity);
+        }
+
+        Prompt currentPrompt(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config,
+                             DeliveryLocation.Proximity proximity) {
             if (!active || config == null || !config.enabled) return null;
+            if (proximity != null) lastProximity = proximity;
+            if (lastProximity != null && lastProximity.blocksDropOff()
+                    && detectedStage == Stage.DROP_OFF && !sent.contains(Stage.DROP_OFF)) {
+                detectedStage = (lastProximity.isAtPickup() && !leftPickup) ? Stage.GREETING : Stage.ON_THE_WAY;
+            }
             Stage target = manualStage != null ? manualStage : detectedStage;
             if (target == null) return null;
             if (manualStage == null) {
@@ -1228,6 +1392,11 @@ final class CustomerMessages {
             return active;
         }
 
+        boolean completedDropOff() {
+            return detectedStage == Stage.DROP_OFF
+                    && (sent.contains(Stage.DROP_OFF) || dismissed.contains(Stage.DROP_OFF));
+        }
+
         void clear() {
             active = false;
             seed = 0;
@@ -1248,6 +1417,7 @@ final class CustomerMessages {
             detectedStage = null;
             manualStage = null;
             variantOffset = 0;
+            lastProximity = null;
             sent.clear();
             dismissed.clear();
             usedEmojis.clear();
@@ -1266,7 +1436,8 @@ final class CustomerMessages {
                     ? etaText : "";
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMins, seed, !sent.isEmpty(), sent.contains(Stage.WAITING_UPDATE), usedEmojis);
+                    waitMins, seed, !sent.isEmpty(), sent.contains(Stage.WAITING_UPDATE), usedEmojis,
+                    lastProximity);
         }
     }
 }

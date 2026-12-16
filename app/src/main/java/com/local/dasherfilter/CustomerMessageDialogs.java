@@ -21,18 +21,21 @@ import android.widget.TextView;
 @SuppressLint("SetTextI18n")
 final class CustomerMessageDialogs {
     static final String SWITCH_TITLE = "Customer delivery messages";
-    static final String SWITCH_LINE = "Suggest tailored pickup, wait and drop-off messages; you approve each send";
+    static final String SWITCH_LINE = "Suggest tailored pickup, wait and drop-off messages using your GPS relative to store and destination";
     static final String CUSTOMIZE_ROW = "Message style & stages";
     static final String CONFIRM_TITLE = "Turn on customer delivery messages?";
     static final String CONFIRM_MESSAGE = "During a delivery, " + AppName.NAME + " can prompt you with a tailored "
-            + "greeting, store-wait update, on-the-way update or drop-off message using only facts visible on "
-            + "Dasher's screen (customer first name, store, order items, live ETA, leave at door vs hand-off, "
-            + "batched routes and actual store wait time) plus local time of day. Everything runs on this phone with "
-            + "fixed templates and no AI or LLM.\n\n"
+            + "greeting, store-wait update, on-the-way update or drop-off message using facts visible on Dasher's "
+            + "screen (customer first name, store, order items, live ETA, leave at door vs hand-off, batched routes "
+            + "and actual store wait time), local time of day, and your phone's GPS location relative to the pickup "
+            + "store and customer drop-off destination. When precise GPS is allowed, each prompt shows your live "
+            + "location relative to pickup or drop-off and prevents premature drop-off messages while you are still "
+            + "at the store or far from the customer. Everything runs on this phone with fixed templates and no AI "
+            + "or LLM (delivery addresses may be looked up through Android's geocoder to measure distance).\n\n"
             + "Nothing is sent automatically. Only after you tap Send on a prompt will " + AppName.NAME + " open "
-            + "Dasher's customer chat, enter that exact message and tap Send. Your touch always stops it. Customer "
-            + "names and message text stay in memory only for the active delivery and are never saved or sent to any "
-            + "server.";
+            + "Dasher's customer chat, enter that exact message, tap Send and step back to your delivery screen. "
+            + "Your touch always stops it. Customer names, addresses, coordinates and message text stay in memory "
+            + "only for the active delivery and are never saved to storage, logs or reports.";
 
     private CustomerMessageDialogs() {}
 
@@ -50,6 +53,10 @@ final class CustomerMessageDialogs {
     }
 
     static void showCustomize(Activity activity, Ui ui, Runnable onChanged) {
+        showCustomize(activity, ui, onChanged, null);
+    }
+
+    static void showCustomize(Activity activity, Ui ui, Runnable onChanged, Runnable onRequestLocation) {
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = ui.column();
         int pad = ui.dp(20);
@@ -87,7 +94,7 @@ final class CustomerMessageDialogs {
 
         Switch dropOffToggle = ui.toggle(body, "Drop-off",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
-        dropOffToggle.setText(ui.twoLines("Drop-off", "At delivery completion, tailored for door vs hand-off"));
+        dropOffToggle.setText(ui.twoLines("Drop-off", "Near the customer's destination, tailored for door vs hand-off"));
 
         Switch emojiToggle = ui.toggle(body, "Food & situation emojis",
                 CustomerMessageStore.includeEmoji(activity));
@@ -104,6 +111,22 @@ final class CustomerMessageDialogs {
         signOffInput.setText(CustomerMessageStore.dasherName(activity));
         signOffInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(CustomerMessageStore.MAX_DASHER_NAME_CHARS)});
         body.addView(signOffInput, Ui.matchWidth());
+
+        LinearLayout gpsBox = ui.column();
+        gpsBox.setBackground(ui.rounded(ui.selectionWash, ui.border, 12));
+        int gpsPad = ui.dp(12);
+        gpsBox.setPadding(gpsPad, gpsPad, gpsPad, gpsPad);
+        gpsBox.addView(ui.text("GPS awareness relative to destination", 13, ui.inkSecondary, true));
+        TextView gpsStatus = ui.text(DeliveryLocation.permissionSummary(activity), 13, ui.ink, false);
+        gpsStatus.setPadding(0, ui.dp(4), 0, 0);
+        gpsBox.addView(gpsStatus);
+        TextView gpsNote = ui.text("Uses your phone's GPS in memory only to check whether you are at the pickup "
+                + "store or near the customer's drop-off (never saved or logged).", 12, ui.inkSecondary, false);
+        gpsNote.setPadding(0, ui.dp(4), 0, 0);
+        gpsBox.addView(gpsNote);
+        LinearLayout.LayoutParams gpsParams = Ui.matchWidth();
+        gpsParams.topMargin = ui.dp(12);
+        body.addView(gpsBox, gpsParams);
 
         Runnable refreshPreview = () -> {
             CustomerMessageStore.Config cfg = new CustomerMessageStore.Config(
@@ -167,11 +190,11 @@ final class CustomerMessageDialogs {
 
         refreshPreview.run();
 
-        OwnWindowTouches.show(new AlertDialog.Builder(activity)
+        AlertDialog dialog = OwnWindowTouches.show(new AlertDialog.Builder(activity)
                 .setTitle(CUSTOMIZE_ROW)
                 .setView(scroll)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", (dialog, which) -> {
+                .setPositiveButton("Save", (dlg, which) -> {
                     CustomerMessageStore.setTone(activity, selectedTone[0]);
                     CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.GREETING,
                             greetingToggle.isChecked());
@@ -187,5 +210,21 @@ final class CustomerMessageDialogs {
                     OfferFilterService.customerMessagesConfigChanged();
                     if (onChanged != null) onChanged.run();
                 }));
+
+        if (onRequestLocation != null && !DeliveryLocation.hasReadyLocation(activity)) {
+            String gpsBtnLabel = DeliveryLocation.hasPrecisePermission(activity)
+                    ? "Allow GPS all the time"
+                    : "Allow precise GPS";
+            Button gpsBtn = ui.button(gpsBtnLabel, false, () -> {
+                dialog.dismiss();
+                onRequestLocation.run();
+            });
+            gpsBtn.setTextSize(13);
+            gpsBtn.setMinHeight(ui.dp(38));
+            gpsBtn.setMinimumHeight(ui.dp(38));
+            LinearLayout.LayoutParams gpsBtnLp = Ui.matchWidth();
+            gpsBtnLp.topMargin = ui.dp(8);
+            gpsBox.addView(gpsBtn, gpsBtnLp);
+        }
     }
 }

@@ -114,7 +114,9 @@ final class Consent {
     // of an offer you accepted yourself in the kept history (the owner, 25 November 2026). The Terms say it.
     // 53 (0.6.71): optional customer delivery lifecycle messages (off by default in Settings; zero LLM, per-send user
     // approval, in-memory only). The Terms and Privacy say it.
-    static final int VERSION = 53;
+    // 54 (0.6.81): optional customer delivery messages can use precise GPS + in-memory Android geocoder lookups to
+    // track position relative to pickup store and drop-off destination and prevent premature drop-off prompts.
+    static final int VERSION = 54;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

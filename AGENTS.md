@@ -16,6 +16,22 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.81 (15 December 2026): GPS-aware delivery proximity & fix premature drop-off prompts
+
+- The owner reported on 0.6.80: "it also thinks I've dropped off an order before I've left the store. generally it should be aware of my actual GPS location relative to the destination, the app should say this".
+- **Root causes of premature `DROP_OFF` before leaving the store:**
+  1. `"drop-off photo"` in `CustomerMessages.DROP_OFF_COMPLETE_STRONG` substring-matched `"Drop-off photo required"` on pickup/preview screens.
+  2. `detectStage` allowed `DROP_OFF_COMPLETE_STRONG` without requiring `leftPickup` or physical movement, and latched `detectedStage = DROP_OFF` monotonically with no self-heal.
+  3. Scrolling down a pickup screen (where `"Pick up by"` scrolled off and `"Deliver to <Name>"` / `"Leave it at the door"` appeared) irreversibly set `leftPickup = true`.
+  4. Offer Filter only requested `ACCESS_COARSE_LOCATION` and had no live GPS proximity awareness relative to pickup or drop-off.
+- **In-memory GPS proximity (`DeliveryLocation`, `CustomerMessages`, `OfferFilterService`):**
+  - Added `DeliveryLocation` (in-memory only, zero persistence/logging, cleared on delivery end / customer switch / back-to-back fresh pickup / toggle off / Clear history / service stop): reads freshest existing provider fix (`PRECISE_FRESH_MS = 90s`, `COARSE_FRESH_MS = 180s`, `PRECISE_ACCURACY_METERS = 120f`), anchors pickup once on confirmed `atStoreScreen` GPS (or in-memory geocoded pickup street address while approaching, resetting on genuine second-store address change), and geocodes customer drop-off street addresses strictly on non-pickup drop-off screens via Android's `Geocoder` biased ±0.45° (~50 km) around the driver (rejecting > 80 km outliers).
+  - Accuracy-aware `Proximity` predicates (`isAtPickup`, `hasLeftPickup`, `isNearDestination`, `isFarFromDestination`, `blocksDropOff`) hard-block `DROP_OFF` while at pickup (excluding adjacent next-door destinations <= max(200 m, acc+80 m)) or > 350 m from destination, self-heal unsent premature `DROP_OFF`/`leftPickup`, hold scrolled pickup previews at pickup while GPS proves at-store, and pair with an offline remaining-miles navigation backup guard (`>= 0.25 mi` blocks `DROP_OFF`).
+  - Removed bare `"drop-off photo"` from `DROP_OFF_COMPLETE_STRONG`, added `DROP_OFF_PREVIEW_GUARDS` (`required`, `will need`, `instructions`, `when you arrive`, etc.) and `DROP_OFF_ACTIVE_ROUTE_LABELS`, and wired `proximity.statusBadge(stage)` onto `MessagePromptCard`'s `contextHint` with 15 s live refresh while shown over Dasher.
+- **Permissions, Settings UI & Legal (`AndroidManifest.xml`, `CustomerMessageDialogs`, `CustomerMessageStore`, `MainActivity`, `TERMS.md`, `PRIVACY.md`, `LegalTexts.java`, `Consent.java`, `BundledNotes.java`):**
+  - Added `ACCESS_FINE_LOCATION`, explicit GPS disclosure in `CustomerMessageDialogs` (`SWITCH_LINE`, `CONFIRM_MESSAGE`, and a dedicated **GPS awareness relative to destination** status box + grant button in `showCustomize`), GPS tag in `CustomerMessageStore.summary`, Settings readiness row `messagesGps`, and `MainActivity.askForPreciseLocation()` (requesting `{ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION}` then background `"Allow all the time"` so GPS stays live while Dasher is in front; leaving `askForLocation()` / Offer Map coarse-only).
+  - Updated `TERMS.md` and `PRIVACY.md` (`0.6.81`), regenerated `LegalTexts.java`, bumped `Consent.VERSION` `53 → 54`, added Notice 54 + 0.6.81 notes in `BundledNotes.java`, and updated pinned version assertions in kept tests `ConsentGateTest` (`53 → 54`) and `LegalTextsTest` (`0.6.71 → 0.6.81`). No new tests added; Play Protect API footprint unchanged.
+
 # 0.6.80 (15 December 2026): post-send un-navigation & fix chat box reachability
 
 - The owner reported on 0.6.79: "e2e send message step should un navigate after send" and "still can't send half the time can't reach the box".

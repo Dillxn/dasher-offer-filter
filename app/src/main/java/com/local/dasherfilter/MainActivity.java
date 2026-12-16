@@ -64,6 +64,8 @@ public final class MainActivity extends Activity implements Updater.Busy {
     static final int NOTIFICATION_PERMISSION_REQUEST = 13;
     private static final int LOCATION_REQUEST = 14;
     private static final int BACKGROUND_LOCATION_REQUEST = 15;
+    private static final int PRECISE_LOCATION_REQUEST = 16;
+    private static final String PRECISE_LOCATION_ASKED = "precise_location_asked";
     private static final String DASHER_PACKAGE = "com.doordash.driverapp";
     private static final String SIGNATURE_LINK = "https://jesuslovesyou.xyz/";
     private static final Pattern TOO_MANY_STOPS = Pattern.compile("(\\d+) stops exceeds maximum (\\d+)");
@@ -163,6 +165,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private final Asked<Boolean> alertsAllowed = new Asked<>(() -> OfferAlerts.canNotify(this));
     private final Asked<Boolean> locationAllowed = new Asked<>(() -> AreaMap.hasPermission(this));
     private final Asked<Boolean> locationAlways = new Asked<>(() -> AreaMap.hasBackgroundPermission(this));
+    private final Asked<Boolean> preciseLocationAllowed = new Asked<>(() -> DeliveryLocation.hasPrecisePermission(this));
     private final Asked<Boolean> batteryRestricted = new Asked<>(() -> BatteryLimits.restricted(this));
     private final Asked<double[]> here = new Asked<>(() -> AreaMap.here(this));
     /** Whether this app may install its updates ("Install unknown apps"): the homepage's Update ready line asks. */
@@ -309,6 +312,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Readiness battery;
     private Readiness location;
     private Readiness locationAllTheTime;
+    private Readiness messagesGps;
     private Switch areasToggle;
     private Switch customerMessagesToggle;
     private Button customerMessagesRow;
@@ -550,6 +554,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         alertsAllowed.forget();
         locationAllowed.forget();
         locationAlways.forget();
+        preciseLocationAllowed.forget();
         batteryRestricted.forget();
         installsAllowed.forget();
         if (setupFlow != null) setupFlow.forget();
@@ -625,6 +630,19 @@ public final class MainActivity extends Activity implements Updater.Busy {
             }
         } else if (requestCode == BACKGROUND_LOCATION_REQUEST) {
             LocationRationale.answered(this, granted);
+            if (granted && CustomerMessageStore.enabled(this)) {
+                OfferFilterService.customerMessagesConfigChanged();
+            }
+        } else if (requestCode == PRECISE_LOCATION_REQUEST) {
+            if (DeliveryLocation.hasPrecisePermission(this)) {
+                OfferFilterService.customerMessagesConfigChanged();
+                if (!AreaMap.hasBackgroundPermission(this)) {
+                    askForMessagesBackgroundLocation();
+                }
+            } else {
+                toast("Precise GPS not allowed — customer messages will use screen cues only. "
+                        + "Allow Precise location in App info.");
+            }
         }
     }
 
@@ -1752,6 +1770,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         battery = new Readiness(setup, BatteryLimits.PROBLEM, () -> BatteryLimits.open(this, this::open));
         location = new Readiness(setup, "The offer map needs location", this::askForLocation);
         locationAllTheTime = new Readiness(setup, "The offer map needs location all the time", this::askForLocation);
+        messagesGps = new Readiness(setup, "Customer messages need precise GPS", this::askForPreciseLocation);
 
         LinearLayout switches = ui.column();
         body.addView(switches, Ui.matchWidth());
@@ -1816,11 +1835,12 @@ public final class MainActivity extends Activity implements Updater.Busy {
             customerMessagesToggle.setChecked(false);
             CustomerMessageDialogs.confirmEnable(this, customerMessagesToggle, () -> {
                 OfferFilterService.customerMessagesConfigChanged();
+                if (!DeliveryLocation.hasReadyLocation(this)) askForPreciseLocation();
                 refreshSettings();
             });
         });
         customerMessagesRow = ui.listRow(switches, CustomerMessageDialogs.CUSTOMIZE_ROW,
-                () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings));
+                () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings, this::askForPreciseLocation));
         ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
         // The skip list (0.6.10) exists nowhere else: its stores, each removable.
         skippedRow = ui.listRow(switches, SKIPPED_STORES, this::showSkippedStores);
@@ -2198,6 +2218,16 @@ public final class MainActivity extends Activity implements Updater.Busy {
         boolean messagesOn = CustomerMessageStore.enabled(this);
         if (customerMessagesToggle != null && customerMessagesToggle.isChecked() != messagesOn) {
             customerMessagesToggle.setChecked(messagesOn);
+        }
+        if (messagesGps != null) {
+            boolean precise = preciseLocationAllowed.get();
+            boolean always = locationAlways.get();
+            if (!precise) {
+                messagesGps.problem("Customer messages need precise GPS");
+            } else if (!always) {
+                messagesGps.problem("Customer messages need GPS all the time");
+            }
+            messagesGps.update(!messagesOn || (precise && always));
         }
         if (customerMessagesRow != null) {
             ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
@@ -2931,6 +2961,45 @@ public final class MainActivity extends Activity implements Updater.Busy {
                     new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION}, BACKGROUND_LOCATION_REQUEST),
                     this::open);
         }
+    }
+
+    /**
+     * Precise GPS for optional Customer delivery messages (never called for Offer Map): requests both FINE and COARSE
+     * together per Android 12+ rules, falls back to App info if permanently denied, and then guides to "Allow all the
+     * time" so live pickup/destination proximity stays active while Dasher is in front.
+     */
+    private void askForPreciseLocation() {
+        if (!DeliveryLocation.hasPrecisePermission(this)) {
+            android.content.SharedPreferences prefs = getSharedPreferences(SetupFlow.PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean(PRECISE_LOCATION_ASKED, false)
+                    || shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                prefs.edit().putBoolean(PRECISE_LOCATION_ASKED, true).apply();
+                requestPermissions(new String[] {
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                }, PRECISE_LOCATION_REQUEST);
+            } else {
+                DiagnosticLog.log(this, "location", "Android will not ask for precise GPS again; App info opens");
+                toast("In App info: Permissions → Location → Use precise location.");
+                open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            }
+        } else if (!AreaMap.hasBackgroundPermission(this)) {
+            askForMessagesBackgroundLocation();
+        }
+    }
+
+    private void askForMessagesBackgroundLocation() {
+        OwnWindowTouches.show(new AlertDialog.Builder(this)
+                .setTitle("Allow GPS all the time?")
+                .setMessage("So customer delivery messages can check your GPS relative to the pickup store and "
+                        + "customer drop-off while Dasher is open. On the next screen, choose Allow all the time.")
+                .setPositiveButton("Continue", (dialog, which) -> LocationRationale.proceed(this,
+                        () -> requestPermissions(
+                                new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION},
+                                BACKGROUND_LOCATION_REQUEST),
+                        this::open))
+                .setNegativeButton("Not now", null));
     }
 
     /**
