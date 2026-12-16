@@ -1,3 +1,16 @@
+## 0.6.78 — Fix Dasher chat button discovery & upgrade FoodEmoji intelligence
+
+Version 0.6.78 (code 170) fixes the root causes behind *"Couldn't find Dasher's chat button."* during direct Send and substantially upgrades offline food and store emoji intelligence:
+
+- **Fixed Dasher chat button discovery (`OfferFilterService`, `CustomerMessageSender`).**
+  - Restored Google Maps subtree pruning (`pruneMaps()`) during active message sends so Dasher's live map no longer consumes the node/clickable scan budget before reaching the bottom delivery sheet.
+  - Allowed safe user-approved `stepMessageSend` to advance even when a large delivery/chat screen hits truncation (strictly when zero offer, confirmation, or account signs are present), raised `chatElsewhere` secondary-window reads from `MAX_CONFIRM_NODES` (200) to `MAX_SCAN_NODES` (1500), raised `chatClickables` cap to 256, and searched nested Compose wrappers up to depth 2 (`chatClickTarget`).
+  - Added Material 3 `tooltipText` scanning, broader resource-ID matching (`chat`/`message`/`messaging`/`conversation`/`inbox`/`msg`), `"Call or message"` / `"Call or text"` Contact-sheet support, comma/badge suffix stripping (`"Chat, 1 unread"`), resource-ID Call-anchor detection (`isCustomerCallAnchorNode`), and high-DPI pill/badge geometry bounds (`600×280`, gap `420`) for `isAdjacentToCallChatCandidate`.
+- **Upgraded emoji intelligence (`FoodEmoji`, `CustomerMessages`).**
+  - Fixed `CustomerMessages.extractFoodItems` to parse Dasher's real split-node quantity format (`"1 ×"` followed by `"Example Sandwich"` in the next node), trailing quantities (`"Item × 2"` / `"Item (2)"`), and unheaded food items on at-store/shopping screens while strictly excluding store names, customer names, and Dasher reminder banners.
+  - Upgraded `FoodEmoji` with NFD accent/diacritic normalization (`café`, `açaí`, `phở`, `jalapeño`), automatic English singular/plural stemming (`-s`, `-es`, `-ies`), span-masked multi-emoji combo extraction (`matchFoods`, e.g. `"Bacon Cheeseburger & Fries"` → `🍔🍟` without stray sub-word matches), and 250+ chains, international dishes, produce/grocery staples, and local venue keywords (`pizzeria`, `taqueria`, `trattoria`, `roasters`, `smokehouse`, etc.).
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.77 — Direct Send on Send (no clipboard fallback) & no inter-message cooldown
 
 Version 0.6.77 (code 169) restores direct in-app sending on **Send** with zero clipboard fallback, and removes the inter-message cooldown limit so message opportunities are never suppressed:

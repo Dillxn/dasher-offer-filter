@@ -16,6 +16,17 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.78 (15 December 2026): fix Dasher chat button discovery & upgrade FoodEmoji intelligence
+
+- The owner reported on 0.6.77: "continually saying can't find dasher chat button. emoji intelligence not robust enough."
+- **Root causes & fixes for chat button discovery (`OfferFilterService`, `CustomerMessageSender`):**
+  - `pruneMaps()` had been disabled when `messageSend != null`, causing Dasher's live Google Maps subtree to exhaust `MAX_SCAN_NODES`/`MAX_LABELS` and fill `chatClickables` before reaching the bottom delivery sheet; restored `pruneMaps() = !declineError.pending() && !autoAcceptWatched`.
+  - Allowed safe `stepMessageSend` on truncated screens when zero offer/confirmation/account signs exist; upgraded `chatElsewhere` to `MAX_SCAN_NODES` and `chatAdjacentToCall`/`chatAdjacentSend`; raised `chatClickables` cap to 256; expanded `chatClickTarget` to depth-2 Compose descendants; added `node.getTooltipText()` inspection; broadened `chatOpenRank` (including `"Call or message"`/`"Call or text"`, badge/comma suffix stripping) and `chatOpenNodeRank` (any button ID containing `chat`/`message`/`messaging`/`conversation`/`inbox`/`msg`); added resource-ID `isCustomerCallAnchorNode` and raised `isAdjacentToCallChatCandidate` bounds (`600×280`, gap `420`, numeric unread badge tolerance) for high-DPI phones.
+- **Root causes & fixes for emoji intelligence (`FoodEmoji`, `CustomerMessages`):**
+  - Real Dasher pickup screens put quantity in its own node (`"1 ×"` followed by `"Example Sandwich"`), which `QTY_ITEM` missed completely, leaving `foodItems` empty and falling back to generic `🍽️`. Updated `CustomerMessages.extractFoodItems` to parse split-node quantities (`STANDALONE_QTY`), trailing quantities (`TRAILING_QTY`), and unheaded food lines on at-store/shopping screens while excluding store/customer names and Dasher reminder banners (`DASHER_REMINDER`).
+  - Upgraded `FoodEmoji` with NFD diacritic normalization, singular/plural word stemming, span-masked multi-emoji extraction (`matchFoods`), and 250+ dishes, drinks, groceries, chains, and local venue keywords (with read food items always taking priority over store icons).
+- No new data/permissions/actions: Notice 53 and Terms/Privacy 0.6.71 unchanged; no kept suites changed, none added.
+
 # 0.6.77 (15 December 2026): direct Send on Send (no clipboard fallback) & remove inter-message cooldown
 
 - The owner: "the chat feature shouldn't copy to clipboard as a fallback but just send on send" and "it's missing some opportunities for messages I think. could be a timeout cool down. let's remove that limit."

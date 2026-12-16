@@ -590,6 +590,11 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.78",
+                "Fixed customer chat sending failing to find Dasher's chat button on delivery screens with live maps, "
+                        + "Compose tooltips, secondary windows, or high-DPI icon layouts.",
+                "Upgraded food emoji matching to read Dasher's split item quantities, combos, plurals, accents, and "
+                        + "hundreds of dishes and local restaurant types.");
         release("0.6.77",
                 "Customer delivery messages now send directly in Dasher's chat when you tap Send, without falling back "
                         + "to copying to your clipboard.",

@@ -3736,13 +3736,15 @@ public final class OfferFilterService extends AccessibilityService {
                     : windowRoot(window, true);
             if (root == null || !isDasher(root)) continue;
             checked++;
-            Scan candidate = read(root, MAX_CONFIRM_NODES, null);
-            if (candidate.truncated || PersonalText.accountScreen(candidate.text)
-                    || candidate.accept != null || candidate.decline != null) {
+            Scan candidate = read(root, MAX_SCAN_NODES, null);
+            if (PersonalText.accountScreen(candidate.text)
+                    || candidate.accept != null || candidate.decline != null
+                    || candidate.acceptLabel || candidate.declineLabel) {
                 continue;
             }
-            if (candidate.chatInput != null || candidate.chatSend != null
-                    || candidate.chatButton != null || candidate.chatThread != null) {
+            if (candidate.chatInput != null || candidate.chatSend != null || candidate.chatAdjacentSend != null
+                    || candidate.chatButton != null || candidate.chatAdjacentToCall != null
+                    || candidate.chatThread != null) {
                 return candidate;
             }
         }
@@ -3791,10 +3793,12 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (session.expired(now)) {
             cancelMessageSend("deadline (chatBtn=" + (primaryScan.chatButton != null)
+                    + ",callAnc=" + (primaryScan.callAnchor != null)
                     + ",callAdj=" + (primaryScan.chatAdjacentToCall != null)
                     + ",input=" + (primaryScan.chatInput != null)
                     + ",send=" + (primaryScan.chatSend != null)
-                    + ",adjSend=" + (primaryScan.chatAdjacentSend != null) + ")", true);
+                    + ",adjSend=" + (primaryScan.chatAdjacentSend != null)
+                    + ",trunc=" + primaryScan.truncated + ")", true);
             return;
         }
         if (PersonalText.accountScreen(primaryScan.text)) {
@@ -3914,8 +3918,11 @@ public final class OfferFilterService extends AccessibilityService {
 
         if (session.navTaps == 0 && now - session.beganAt >= CustomerMessageSender.NO_CHAT_TIMEOUT_MS) {
             cancelMessageSend("no_chat_button (chatBtn=" + (scan.chatButton != null)
+                    + ",callAnc=" + (scan.callAnchor != null)
                     + ",callAdj=" + (scan.chatAdjacentToCall != null)
-                    + ",input=" + (scan.chatInput != null) + ")", true);
+                    + ",input=" + (scan.chatInput != null)
+                    + ",clicks=" + scan.clickable
+                    + ",trunc=" + scan.truncated + ")", true);
             return;
         }
         scanner.removeCallbacks(messageSendTick);
@@ -8319,7 +8326,16 @@ public final class OfferFilterService extends AccessibilityService {
             readSkipped = true;
             return true;
         }
-        if (scan.truncated) return tooBigToRead(scan);
+        if (scan.truncated) {
+            if (messageSend != null && scan.accept == null && scan.decline == null
+                    && !scan.acceptLabel && !scan.declineLabel
+                    && !DeclineConfirmation.isSurface(scan.text)
+                    && !DasherScene.showsNewOffer(scan.text)
+                    && !PersonalText.accountScreen(scan.text)) {
+                stepMessageSend(scan, look, now);
+            }
+            return tooBigToRead(scan);
+        }
         sceneLabels = scan.text;
         readGear = scan.gear;
         episode.readDuration(SystemClock.uptimeMillis() - currentReadStartedAt);
@@ -10333,7 +10349,7 @@ public final class OfferFilterService extends AccessibilityService {
      * (zoom, my location) and anything else drawn inside it count as what they are.
      */
     private boolean pruneMaps() {
-        return !declineError.pending() && !autoAcceptWatched && messageSend == null;
+        return !declineError.pending() && !autoAcceptWatched;
     }
 
     /** Partial item/shopping evidence may hold a read, but never authorizes a click by itself. */
@@ -11401,16 +11417,22 @@ public final class OfferFilterService extends AccessibilityService {
             return scan;
         }
 
-        /** Clickable node at/above {@code node}, or a direct visible enabled clickable child for Compose wrappers. */
+        /** Clickable node at/above {@code node}, or a visible enabled clickable descendant (up to depth 2) for Compose. */
         private AccessibilityNodeInfo chatClickTarget(AccessibilityNodeInfo node) {
             AccessibilityNodeInfo target = clickTarget(node);
             if (target != null || node == null) return target;
-            int count = Math.min(node.getChildCount(), 4);
+            return findClickableDescendant(node, 0);
+        }
+
+        private AccessibilityNodeInfo findClickableDescendant(AccessibilityNodeInfo node, int depth) {
+            if (node == null || depth >= 2) return null;
+            int count = Math.min(node.getChildCount(), 6);
             for (int i = 0; i < count; i++) {
                 AccessibilityNodeInfo c = child(node, i);
-                if (c != null && c.isVisibleToUser() && c.isEnabled() && hasClickAction(c)) {
-                    return c;
-                }
+                if (c == null || !c.isVisibleToUser() || !c.isEnabled()) continue;
+                if (hasClickAction(c)) return c;
+                AccessibilityNodeInfo nested = findClickableDescendant(c, depth + 1);
+                if (nested != null) return nested;
             }
             return null;
         }
@@ -11427,7 +11449,7 @@ public final class OfferFilterService extends AccessibilityService {
                 if (node.isEnabled() && hasClickAction(node)) {
                     actionable = true;
                     clickable++;
-                    if (collectChatControls && chatClickables != null && chatClickables.size() < 96) {
+                    if (collectChatControls && chatClickables != null && chatClickables.size() < 256) {
                         chatClickables.add(node);
                     }
                 }
@@ -11444,9 +11466,14 @@ public final class OfferFilterService extends AccessibilityService {
                             chatButtonKey = CustomerMessageSender.navKey(node, "");
                         }
                     }
+                    if (callAnchor == null && CustomerMessageSender.isCustomerCallAnchorNode(node)) {
+                        AccessibilityNodeInfo target = chatClickTarget(node);
+                        if (target != null) callAnchor = target;
+                    }
                     if (chatSend == null && CustomerMessageSender.isChatSendNode(node)) {
                         chatSend = chatClickTarget(node);
                     }
+                    checkChatLabel(node, node.getTooltipText());
                 }
                 addLabel(node, node.getText());
                 addLabel(node, node.getContentDescription());
@@ -11483,6 +11510,36 @@ public final class OfferFilterService extends AccessibilityService {
             return own.isEmpty() && children == 1 && childLabels.size() == 1 ? childLabels.get(0) : own;
         }
 
+        /** Matches chat/call/send labels from text, contentDescription, or Material 3 tooltipText during active send. */
+        private void checkChatLabel(AccessibilityNodeInfo node, CharSequence value) {
+            if (value == null) return;
+            String label = OfferEvidence.normalize(value.toString());
+            if (label.isEmpty() || label.length() > OfferEvidence.MAX_LABEL_LENGTH) return;
+            int rank = CustomerMessageSender.chatOpenRank(label);
+            if (rank > chatButtonRank) {
+                AccessibilityNodeInfo target = chatClickTarget(node);
+                if (target != null) {
+                    chatButton = target;
+                    chatButtonRank = rank;
+                    chatButtonKey = CustomerMessageSender.navKey(node, label);
+                }
+            }
+            if (callAnchor == null && CustomerMessageSender.isCustomerCallAnchorLabel(label, chatCustomerName)) {
+                AccessibilityNodeInfo target = chatClickTarget(node);
+                if (target != null) callAnchor = target;
+            }
+            if (chatThread == null && CustomerMessageSender.isCustomerThreadLabel(label, chatCustomerName)) {
+                AccessibilityNodeInfo target = chatClickTarget(node);
+                if (target != null) {
+                    chatThread = target;
+                    chatThreadKey = CustomerMessageSender.navKey(node, label);
+                }
+            }
+            if (chatSend == null && CustomerMessageSender.isChatSendLabel(label)) {
+                chatSend = chatClickTarget(node);
+            }
+        }
+
         /** Whether a node's words are a Decline button's ("Decline", "Decline offer"), as {@link #addLabel} tells. */
         private static boolean declineWord(CharSequence value) {
             return value != null && OfferControls.isButton(OfferEvidence.normalize(value.toString()), "decline");
@@ -11506,29 +11563,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (!text.contains(label)) text.add(label);
             if (gear == null && GEAR_LABEL.equalsIgnoreCase(label)) gear = node;
             if (collectChatControls) {
-                int rank = CustomerMessageSender.chatOpenRank(label);
-                if (rank > chatButtonRank) {
-                    AccessibilityNodeInfo target = chatClickTarget(node);
-                    if (target != null) {
-                        chatButton = target;
-                        chatButtonRank = rank;
-                        chatButtonKey = CustomerMessageSender.navKey(node, label);
-                    }
-                }
-                if (callAnchor == null && CustomerMessageSender.isCustomerCallAnchorLabel(label, chatCustomerName)) {
-                    AccessibilityNodeInfo target = chatClickTarget(node);
-                    if (target != null) callAnchor = target;
-                }
-                if (chatThread == null && CustomerMessageSender.isCustomerThreadLabel(label, chatCustomerName)) {
-                    AccessibilityNodeInfo target = chatClickTarget(node);
-                    if (target != null) {
-                        chatThread = target;
-                        chatThreadKey = CustomerMessageSender.navKey(node, label);
-                    }
-                }
-                if (chatSend == null && CustomerMessageSender.isChatSendLabel(label)) {
-                    chatSend = chatClickTarget(node);
-                }
+                checkChatLabel(node, label);
             }
             if (OfferControls.isButton(label, "accept")) {
                 acceptLabel = true;

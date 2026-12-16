@@ -23,7 +23,7 @@ final class CustomerMessageSender {
     /** Poll interval while waiting for Dasher's chat screen, text box, or Send button to become ready. */
     static final long RECHECK_MS = 350L;
     /** Wait time for a chat-open button to appear on Dasher's delivery screen before stopping. */
-    static final long NO_CHAT_TIMEOUT_MS = 3_500L;
+    static final long NO_CHAT_TIMEOUT_MS = 4_500L;
     /** Brief touch grace after tapping Send on our own overlay card so slow finger-up cannot self-cancel. */
     static final long TOUCH_GRACE_MS = 300L;
     /** Settle delay after a navigation tap before allowing a second navigation tap (prevents double-taps while opening). */
@@ -38,14 +38,19 @@ final class CustomerMessageSender {
     /** Direct chat-opening button labels (highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
             "message", "message customer", "chat", "chat with customer", "customer chat",
-            "in app chat", "in-app chat", "text", "text customer", "send message",
-            "send a message", "open chat", "chat icon", "message icon", "chat button",
-            "message button", "new message", "messaging", "start chat", "open conversation"));
+            "in app chat", "in-app chat", "in app messaging", "in-app messaging",
+            "text", "text customer", "send message", "send a message", "send chat",
+            "open chat", "chat icon", "message icon", "chat button", "message button",
+            "chat bubble", "message bubble", "speech bubble", "new message",
+            "messaging", "customer messaging", "start chat", "open conversation",
+            "start conversation", "conversation", "conversations"));
 
-    /** Secondary chat-opening labels that may open a sheet or inbox first. */
+    /** Secondary chat-opening labels that may open a Contact sheet or Messages inbox first. */
     private static final Set<String> CHAT_OPEN_INDIRECT_EXACT = new HashSet<>(Arrays.asList(
-            "messages", "open messages", "view messages", "contact", "contact customer",
-            "unread message", "unread messages"));
+            "messages", "customer messages", "open messages", "view messages", "inbox",
+            "contact", "contact customer", "unread message", "unread messages",
+            "call or message", "call or text", "call/message", "call/text",
+            "message or call", "text or call"));
 
     private static final Set<String> CHAT_SEND_EXACT = new HashSet<>(Arrays.asList(
             "send", "send message", "send text", "send chat", "send button",
@@ -64,21 +69,20 @@ final class CustomerMessageSender {
             "location", "map"
     };
 
-    private static final String[] NON_CHAT_INPUT_HINTS = {
-            "search", "address", "promo", "coupon", "tip", "amount", "subtotal", "price", "quantity"
+    private static final String[] NON_CHAT_ADJACENT_WORDS = {
+            "directions", "navigate", "arrived", "complete", "confirm", "pickup", "pick up",
+            "deliver", "delivery", "steps", "details", "instructions", "settings", "dash"
     };
 
-    private static final String[] CHAT_OPEN_ID_TOKENS = {
-            "chat_button", "chat_btn", "btn_chat", "iv_chat", "chat_icon", "in_app_chat",
-            "customer_chat", "message_button", "message_btn", "btn_message", "iv_message",
-            "message_icon", "msg_button", "msg_btn", "text_customer", "messaging_button",
-            "open_chat", "start_chat"
+    private static final String[] NON_CHAT_INPUT_HINTS = {
+            "search", "address", "promo", "coupon", "tip", "amount", "subtotal", "price", "quantity"
     };
 
     private static final String[] NON_BUTTON_ID_TOKENS = {
             "container", "list", "recycler", "root", "toolbar", "header", "badge", "count",
             "title", "subtitle", "preview", "body", "timestamp", "bubble", "banner",
-            "snackbar", "toast", "input", "edit", "composer", "send", "status", "error"
+            "snackbar", "toast", "input", "edit", "composer", "send", "status", "error",
+            "layout", "wrapper", "divider", "spacer", "scroll", "textview", "label"
     };
 
     private static final String[] NON_CUSTOMER_THREAD_WORDS = {
@@ -124,34 +128,55 @@ final class CustomerMessageSender {
     static int chatOpenRank(String raw) {
         if (raw == null) return 0;
         String norm = OfferControls.normalize(raw);
-        if (norm.isEmpty() || norm.length() > 48 || containsAny(norm, FORBIDDEN_CONTROL_WORDS)) return 0;
-        if (CHAT_OPEN_DIRECT_EXACT.contains(norm)) return 2;
-        if (CHAT_OPEN_INDIRECT_EXACT.contains(norm)) return 1;
-        if (norm.startsWith("message ")) {
-            String rest = norm.substring("message ".length()).trim();
+        if (norm.isEmpty() || norm.length() > 64) return 0;
+        // Strip trailing accessibility hints or badge clauses after comma/bullet (e.g. "Chat, 1 unread").
+        String primary = norm;
+        int sep = primary.indexOf(',');
+        if (sep > 0) primary = primary.substring(0, sep).trim();
+        int bullet = primary.indexOf('•');
+        if (bullet > 0) primary = primary.substring(0, bullet).trim();
+        // Combined Contact sheet labels ("Call or message" / "Call or text") are valid indirect triggers.
+        if (CHAT_OPEN_INDIRECT_EXACT.contains(norm) || CHAT_OPEN_INDIRECT_EXACT.contains(primary)) {
+            if (!containsAny(norm, new String[]{"support", "help", "store", "merchant", "restaurant", "agent"})) {
+                return 1;
+            }
+        }
+        if (containsAny(norm, FORBIDDEN_CONTROL_WORDS)) return 0;
+        if (CHAT_OPEN_DIRECT_EXACT.contains(norm) || CHAT_OPEN_DIRECT_EXACT.contains(primary)) return 2;
+        if (primary.startsWith("message ")) {
+            String rest = primary.substring("message ".length()).trim();
             if (isSafeRecipientSuffix(rest)) return 2;
         }
-        if (norm.startsWith("chat with ")) {
-            String rest = norm.substring("chat with ".length()).trim();
+        if (primary.startsWith("chat with ")) {
+            String rest = primary.substring("chat with ".length()).trim();
             if (isSafeRecipientSuffix(rest)) return 2;
         }
-        if (norm.startsWith("text ")) {
-            String rest = norm.substring("text ".length()).trim();
+        if (primary.startsWith("chat ")) {
+            String rest = primary.substring("chat ".length()).trim();
             if (isSafeRecipientSuffix(rest)) return 2;
         }
-        if (norm.startsWith("open chat")) {
-            String rest = norm.substring("open chat".length()).trim();
+        if (primary.startsWith("text ")) {
+            String rest = primary.substring("text ".length()).trim();
+            if (isSafeRecipientSuffix(rest)) return 2;
+        }
+        if (primary.startsWith("open chat")) {
+            String rest = primary.substring("open chat".length()).trim();
             if (rest.isEmpty() || isSafeRecipientSuffix(rest)) return 2;
         }
-        if (norm.startsWith("send message to ")) {
-            String rest = norm.substring("send message to ".length()).trim();
-            if (isSafeRecipientSuffix(rest)) return 2;
+        if (primary.startsWith("send message") || primary.startsWith("send a message")) {
+            String rest = primary.startsWith("send a message")
+                    ? primary.substring("send a message".length()).trim()
+                    : primary.substring("send message".length()).trim();
+            if (rest.startsWith("to ")) rest = rest.substring(3).trim();
+            if (rest.isEmpty() || isSafeRecipientSuffix(rest)) return 2;
         }
-        if (norm.startsWith("contact ")) {
-            String rest = norm.substring("contact ".length()).trim();
+        if (primary.startsWith("contact ")) {
+            String rest = primary.substring("contact ".length()).trim();
             if (isSafeRecipientSuffix(rest)) return 1;
         }
-        if (norm.contains("unread message")) {
+        if (norm.contains("unread message") || norm.contains("new message")
+                || norm.contains("customer chat") || norm.contains("in-app chat")
+                || norm.contains("in app chat")) {
             return 2;
         }
         return 0;
@@ -172,11 +197,13 @@ final class CustomerMessageSender {
         }
         String label = combinedLowerText(node);
         if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return 0;
-        for (String token : CHAT_OPEN_ID_TOKENS) {
-            if (id.contains(token)) return 2;
+        if (id.contains("chat") || id.contains("message") || id.contains("messaging")
+                || id.contains("conversation") || id.contains("inbox")
+                || id.startsWith("msg_") || id.endsWith("_msg") || id.contains("_msg_")
+                || id.equals("msg") || id.contains("text_customer")) {
+            return 2;
         }
-        if (id.equals("chat") || id.equals("message") || id.equals("messages")) return 2;
-        if (id.contains("contact_customer") || id.equals("contact_button") || id.equals("btn_contact")) return 1;
+        if (id.contains("contact")) return 1;
         return 0;
     }
 
@@ -187,24 +214,49 @@ final class CustomerMessageSender {
     static boolean isCustomerCallAnchorLabel(String raw, String customerFirstName) {
         if (raw == null) return false;
         String norm = OfferControls.normalize(raw);
-        if (norm.isEmpty() || norm.length() > 36) return false;
+        if (norm.isEmpty() || norm.length() > 42) return false;
         if (norm.contains("support") || norm.contains("store") || norm.contains("merchant")
-                || norm.contains("restaurant") || norm.contains("help") || norm.contains("dasher")) {
+                || norm.contains("restaurant") || norm.contains("help") || norm.contains("dasher")
+                || norm.contains("safety") || norm.contains("message") || norm.contains("text")) {
             return false;
         }
-        if (norm.equals("call") || norm.equals("call customer")) return true;
+        if (norm.equals("call") || norm.equals("call customer") || norm.equals("call icon")
+                || norm.equals("call button") || norm.equals("phone") || norm.equals("phone customer")
+                || norm.equals("phone icon") || norm.equals("phone button") || norm.equals("telephone")) {
+            return true;
+        }
         if (customerFirstName != null && customerFirstName.trim().length() >= 2) {
             String first = OfferControls.normalize(customerFirstName);
-            if (!first.isEmpty() && (norm.equals("call " + first) || norm.startsWith("call " + first + " "))) {
+            if (!first.isEmpty() && (norm.equals("call " + first) || norm.startsWith("call " + first + " ")
+                    || norm.equals("phone " + first) || norm.startsWith("phone " + first + " "))) {
                 return true;
             }
         }
         return false;
     }
 
+    /** Identifies a customer Call icon button by resource ID when it carries no text or contentDescription. */
+    static boolean isCustomerCallAnchorNode(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled()) return false;
+        String id = resourceEntryName(node);
+        if (id.isEmpty()) return false;
+        if (id.contains("support") || id.contains("store") || id.contains("merchant")
+                || id.contains("restaurant") || id.contains("help") || id.contains("safety")
+                || containsAny(id, NON_BUTTON_ID_TOKENS)) {
+            return false;
+        }
+        String label = combinedLowerText(node);
+        if (label.contains("support") || label.contains("store") || label.contains("merchant")
+                || label.contains("help") || label.contains("safety")) {
+            return false;
+        }
+        return id.equals("call") || id.contains("call_") || id.contains("_call")
+                || id.equals("phone") || id.contains("phone_") || id.contains("_phone");
+    }
+
     /**
-     * Safe fallback for an unlabeled Jetpack Compose chat icon sitting side-by-side with the customer Call button on
-     * Dasher's delivery card (same horizontal row, small circular icon size, zero forbidden/non-chat words).
+     * Safe fallback for an unlabeled Jetpack Compose chat icon or pill button sitting side-by-side with the customer
+     * Call button on Dasher's delivery card (same horizontal row, zero forbidden/non-chat words).
      */
     static boolean isAdjacentToCallChatCandidate(AccessibilityNodeInfo node, Rect callBounds) {
         if (node == null || callBounds == null || callBounds.isEmpty()) return false;
@@ -214,19 +266,28 @@ final class CustomerMessageSender {
         if (!clickable) return false;
         String label = combinedLowerText(node);
         String id = resourceEntryName(node);
-        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)) return false;
-        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)) return false;
-        if (!label.isEmpty() && !isChatOpenLabel(label)) return false;
+        if (containsAny(label, FORBIDDEN_CONTROL_WORDS) || containsAny(label, NON_SEND_ICON_WORDS)
+                || containsAny(label, NON_CHAT_ADJACENT_WORDS)) {
+            return false;
+        }
+        if (containsAny(id, FORBIDDEN_CONTROL_WORDS) || containsAny(id, NON_SEND_ICON_WORDS)
+                || containsAny(id, NON_CHAT_ADJACENT_WORDS)) {
+            return false;
+        }
+        boolean badgeDigits = !label.isEmpty() && label.length() <= 2
+                && Character.isDigit(label.charAt(0))
+                && (label.length() == 1 || Character.isDigit(label.charAt(1)));
+        if (!label.isEmpty() && !badgeDigits && !isChatOpenLabel(label)) return false;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
         if (bounds.isEmpty() || bounds.equals(callBounds)) return false;
         int w = bounds.width();
         int h = bounds.height();
-        if (w <= 0 || h <= 0 || w > 220 || h > 220) return false;
+        if (w <= 0 || h <= 0 || w > 600 || h > 280) return false;
         boolean sameRow = bounds.bottom > callBounds.top && bounds.top < callBounds.bottom;
         int horizGap = bounds.right <= callBounds.left ? callBounds.left - bounds.right
                 : bounds.left >= callBounds.right ? bounds.left - callBounds.right : 0;
-        return sameRow && horizGap <= 240 && Math.abs(bounds.centerX() - callBounds.centerX()) >= 24;
+        return sameRow && horizGap <= 420 && Math.abs(bounds.centerX() - callBounds.centerX()) >= 24;
     }
 
     /**

@@ -379,48 +379,101 @@ final class CustomerMessages {
         return lower.equals(first) || lower.startsWith(first + " ");
     }
 
+    /** Standalone quantity badge in its own Dasher node ("1 ×", "2x", "3 ×") immediately before the item name. */
+    private static final Pattern STANDALONE_QTY = Pattern.compile("^\\d{1,2}\\s*[x×]$");
+    /** Trailing quantity on an item line ("Crunchy Taco × 2", "Iced Latte (2)"). */
+    private static final Pattern TRAILING_QTY = Pattern.compile("^(.{3,64})\\s*(?:[x×]\\s*\\d{1,2}|\\(\\d{1,2}\\))$");
+    /** Dasher UI reminders / banners that mention "drinks" or "items" generically and are never actual ordered items. */
+    private static final Pattern DASHER_REMINDER = Pattern.compile(
+            "(?i).*(?:remember to|don't forget|do not forget|make sure|check for|grab the|before delivering"
+                    + "|order is ready|being prepared|waiting for|tell us what|delivery instructions"
+                    + "|leave it at|hand it to|take photo|take a photo|drop[- ]?off|pick ?up|verify ).*");
+
     static List<String> extractFoodItems(List<String> labels) {
+        return extractFoodItems(labels, "", "", false);
+    }
+
+    static List<String> extractFoodItems(List<String> labels, String storeName,
+                                         String customerFirstName, boolean allowUnheaded) {
         List<String> items = new ArrayList<>();
         if (labels == null || labels.isEmpty()) return items;
+        String storeLower = storeName == null ? "" : storeName.trim().toLowerCase(Locale.US);
         boolean underItemsHeading = false;
         int afterHeadingCount = 0;
+        boolean expectSplitItem = false;
         for (String rawLabel : labels) {
             String raw = cleanLabel(rawLabel);
             if (raw.isEmpty()) continue;
             if (ITEM_HEADING.matcher(raw).matches()) {
                 underItemsHeading = true;
                 afterHeadingCount = 0;
+                expectSplitItem = false;
                 continue;
             }
-            if (NOT_FOOD_ITEM.matcher(raw).matches()) {
+            if (STANDALONE_QTY.matcher(raw).matches()) {
+                expectSplitItem = true;
+                continue;
+            }
+            if (expectSplitItem) {
+                expectSplitItem = false;
+                if (plausibleFoodItem(raw, storeLower, customerFirstName) && !items.contains(raw)) {
+                    items.add(raw);
+                    if (items.size() >= MAX_ITEMS) break;
+                }
+                continue;
+            }
+            if (NOT_FOOD_ITEM.matcher(raw).matches() || DASHER_REMINDER.matcher(raw).matches()) {
                 if (underItemsHeading && afterHeadingCount > 0) underItemsHeading = false;
                 continue;
             }
             Matcher qty = QTY_ITEM.matcher(raw);
             if (qty.matches()) {
                 String name = qty.group(3).trim();
-                if (plausibleFoodItem(name) && !items.contains(name)) {
+                if (plausibleFoodItem(name, storeLower, customerFirstName) && !items.contains(name)) {
                     items.add(name);
                     if (items.size() >= MAX_ITEMS) break;
                 }
                 continue;
             }
-            if (underItemsHeading && afterHeadingCount < 8) {
+            Matcher trailing = TRAILING_QTY.matcher(raw);
+            if (trailing.matches()) {
+                String name = trailing.group(1).trim();
+                if (plausibleFoodItem(name, storeLower, customerFirstName) && !items.contains(name)) {
+                    items.add(name);
+                    if (items.size() >= MAX_ITEMS) break;
+                }
+                continue;
+            }
+            if (underItemsHeading && afterHeadingCount < 10) {
                 afterHeadingCount++;
-                if (plausibleFoodItem(raw) && FoodEmoji.matchFood(raw) != null && !items.contains(raw)) {
+                if (plausibleFoodItem(raw, storeLower, customerFirstName)
+                        && !FoodEmoji.matchFoods(raw).isEmpty() && !items.contains(raw)) {
                     items.add(raw);
                     if (items.size() >= MAX_ITEMS) break;
                 }
+            } else if (allowUnheaded && plausibleFoodItem(raw, storeLower, customerFirstName)
+                    && !FoodEmoji.matchFoods(raw).isEmpty() && !items.contains(raw)) {
+                items.add(raw);
+                if (items.size() >= MAX_ITEMS) break;
             }
         }
         return items;
     }
 
-    private static boolean plausibleFoodItem(String name) {
+    private static boolean plausibleFoodItem(String name, String storeLower, String customerFirstName) {
         if (name == null) return false;
         String trimmed = name.trim();
-        if (trimmed.length() < 3 || trimmed.length() > 64) return false;
-        if (trimmed.contains("$") || NOT_FOOD_ITEM.matcher(trimmed).matches()) return false;
+        if (trimmed.length() < 3 || trimmed.length() > 80) return false;
+        if (trimmed.contains("$") || NOT_FOOD_ITEM.matcher(trimmed).matches()
+                || DASHER_REMINDER.matcher(trimmed).matches()) {
+            return false;
+        }
+        String lower = trimmed.toLowerCase(Locale.US);
+        if (!storeLower.isEmpty() && (lower.equals(storeLower) || lower.startsWith(storeLower + " (")
+                || lower.startsWith(storeLower + " #"))) {
+            return false;
+        }
+        if (looksLikeCustomer(trimmed, customerFirstName)) return false;
         String masked = PersonalText.mask(trimmed);
         return !masked.contains(PersonalText.ADDRESS) && !masked.contains(PersonalText.PHONE)
                 && !masked.contains(PersonalText.EMAIL) && !masked.contains(PersonalText.CARD);
@@ -1055,7 +1108,7 @@ final class CustomerMessages {
                 if (!readStore.isEmpty()) storeName = readStore;
             }
 
-            for (String item : extractFoodItems(labels)) {
+            for (String item : extractFoodItems(labels, storeName, customerFirstName, atStore || activelyShopping)) {
                 if (foodItems.size() >= MAX_ITEMS) break;
                 if (!foodItems.contains(item)) foodItems.add(item);
             }
