@@ -598,6 +598,10 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.82",
+                "Switched customer message entry from direct text injection to standard paste (clearing the "
+                        + "clipboard right after) to test resolving Play Protect's install warning while keeping "
+                        + "automatic Send and return.");
         release("0.6.81",
                 "Customer delivery messages are now aware of your live GPS position relative to the pickup store and "
                         + "customer drop-off, stopping premature drop-off prompts before you leave the store.",

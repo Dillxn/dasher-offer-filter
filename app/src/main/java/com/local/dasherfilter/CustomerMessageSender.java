@@ -46,7 +46,7 @@ final class CustomerMessageSender {
     static final int MAX_SCROLLS_PER_DIR = 3;
     /** Maximum total expand/scroll attempts across the entire send session. */
     static final int MAX_TOTAL_SCROLLS = 8;
-    /** Maximum attempts to populate the chat input via ACTION_SET_TEXT. */
+    /** Maximum attempts to populate the chat input via ACTION_PASTE. */
     static final int MAX_FILL_RETRIES = 4;
     /** Maximum dead-end rank-1 bridge backtracks allowed while searching for chat. */
     static final int MAX_BACKTRACKS = 1;
@@ -204,6 +204,7 @@ final class CustomerMessageSender {
         long lastScrollAt = -1;
         long dasherAbsentSince = -1;
         boolean focusedInput;
+        boolean touchedClipboard;
         boolean filledText;
         int fillRetries;
         boolean tappedSend;
@@ -338,7 +339,7 @@ final class CustomerMessageSender {
 
     /** Ranks a node by its Android resource ID when its chat or bridge icon has no text or contentDescription. */
     static int chatOpenNodeRank(AccessibilityNodeInfo node) {
-        if (node == null || !node.isEnabled() || hasSetTextAction(node)) return 0;
+        if (node == null || !node.isEnabled() || isTextInputNode(node)) return 0;
         String id = resourceEntryName(node);
         if (id.isEmpty()) return 0;
         if (isPureSendActionId(id)) return 0;
@@ -423,7 +424,7 @@ final class CustomerMessageSender {
      */
     static boolean isAdjacentToCallChatCandidate(AccessibilityNodeInfo node, Rect callBounds) {
         if (node == null || callBounds == null || callBounds.isEmpty()) return false;
-        if (!node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return false;
+        if (!node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         boolean clickable = node.isClickable()
                 || node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
         if (!clickable) return false;
@@ -488,7 +489,7 @@ final class CustomerMessageSender {
 
     /** Whether a visible non-map Dasher bottom sheet exposes Android's native ACTION_EXPAND. */
     static boolean isExpandableSheetCandidate(AccessibilityNodeInfo node) {
-        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return false;
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         if (!node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND)) return false;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
@@ -505,7 +506,7 @@ final class CustomerMessageSender {
      * beat horizontal carousels or pagers of larger area.
      */
     static long scrollCandidateScore(AccessibilityNodeInfo node) {
-        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return 0L;
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return 0L;
         boolean down = canScrollDown(node);
         boolean up = canScrollUp(node);
         if (!down && !up) return 0L;
@@ -548,7 +549,7 @@ final class CustomerMessageSender {
 
     /** Matches a chat Send icon button by resource ID when it has no accessibility label. */
     static boolean isChatSendNode(AccessibilityNodeInfo node) {
-        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return false;
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         String id = resourceEntryName(node);
         if (id.isEmpty()) return false;
         if (idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS) || idHasAnyToken(id, NON_SEND_ICON_WORDS)) return false;
@@ -566,7 +567,7 @@ final class CustomerMessageSender {
      */
     static boolean isAdjacentSendCandidate(AccessibilityNodeInfo node, Rect inputBounds) {
         if (node == null || inputBounds == null || inputBounds.isEmpty()) return false;
-        if (!node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return false;
+        if (!node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         boolean clickable = node.isClickable()
                 || node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
         if (!clickable) return false;
@@ -611,9 +612,9 @@ final class CustomerMessageSender {
      */
     static int chatInputScore(AccessibilityNodeInfo node, String expectedText) {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled()) return 0;
-        boolean setText = hasSetTextAction(node);
+        boolean paste = hasPasteAction(node);
         boolean editClass = isEditTextClass(node);
-        if (!setText && !editClass) return 0;
+        if (!paste && !editClass) return 0;
         // If this box already holds the exact text we just entered, never reject it on wording inside our own message.
         if (expectedText != null && !expectedText.isEmpty() && hasExpectedText(node, expectedText)) {
             return 1_000_000;
@@ -624,7 +625,9 @@ final class CustomerMessageSender {
             return 0;
         }
         int score = 100;
-        if (setText) score += 200;
+        if (paste) score += 200;
+        if (editClass) score += 100;
+        if (node.isFocused()) score += 50;
         if (looksLikeChatComposer(node)) score += 400;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
@@ -652,7 +655,7 @@ final class CustomerMessageSender {
             int sibCount = Math.min(parent.getChildCount(), 4);
             for (int i = 0; i < sibCount; i++) {
                 AccessibilityNodeInfo sib = safeChild(parent, i);
-                if (sib != null && sib != node && !hasSetTextAction(sib) && hasComposerHint(sib)) return true;
+                if (sib != null && sib != node && !isTextInputNode(sib) && hasComposerHint(sib)) return true;
             }
         }
         return false;
@@ -691,7 +694,7 @@ final class CustomerMessageSender {
      * post-send un-navigation closes chat in one tap even while the soft keyboard is up.
      */
     static boolean isChatBackButton(AccessibilityNodeInfo node, int screenHeight) {
-        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || hasSetTextAction(node)) return false;
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         String label = combinedLowerText(node);
         String id = resourceEntryName(node);
         if (containsAnyWord(label, FORBIDDEN_CONTROL_WORDS) || idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS)) {
@@ -754,7 +757,7 @@ final class CustomerMessageSender {
         return id.isEmpty() ? "node" : "id:" + id;
     }
 
-    /** Used only when the user explicitly taps the Copy button (never as a fallback on Send). */
+    /** Copies message text to Android's clipboard (for Copy button or transient ACTION_PASTE send). */
     static boolean copyToClipboard(Context context, String text) {
         if (context == null || text == null || text.isEmpty()) return false;
         try {
@@ -764,6 +767,17 @@ final class CustomerMessageSender {
             return true;
         } catch (RuntimeException unavailable) {
             return false;
+        }
+    }
+
+    /** Clears the transient clipboard clip written during an ACTION_PASTE send so nothing stays as a fallback. */
+    static void clearClipboard(Context context) {
+        if (context == null) return;
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard != null) clipboard.clearPrimaryClip();
+        } catch (RuntimeException unavailable) {
+            // Ignore if clipboard service is unavailable.
         }
     }
 
@@ -801,11 +815,15 @@ final class CustomerMessageSender {
                 || id.contains("chat_send") || id.contains("message_send") || id.contains("composer_send");
     }
 
-    private static boolean hasSetTextAction(AccessibilityNodeInfo node) {
+    private static boolean hasPasteAction(AccessibilityNodeInfo node) {
         for (AccessibilityNodeInfo.AccessibilityAction action : node.getActionList()) {
-            if (action.getId() == AccessibilityNodeInfo.ACTION_SET_TEXT) return true;
+            if (action.getId() == AccessibilityNodeInfo.ACTION_PASTE) return true;
         }
         return false;
+    }
+
+    private static boolean isTextInputNode(AccessibilityNodeInfo node) {
+        return hasPasteAction(node) || isEditTextClass(node);
     }
 
     private static boolean isEditTextClass(AccessibilityNodeInfo node) {

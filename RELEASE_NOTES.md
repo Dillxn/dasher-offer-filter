@@ -1,3 +1,13 @@
+## 0.6.82 — Remove ACTION_SET_TEXT (use ACTION_PASTE) for Play Protect compatibility
+
+Version 0.6.82 (code 174) removes all `AccessibilityNodeInfo.ACTION_SET_TEXT` and `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE` usage from the APK to test resolving Google Play Protect's install warning while keeping full automated Send and post-send return:
+
+- **Removed `ACTION_SET_TEXT` / `performAction(int, Bundle)` (`CustomerMessageSender`, `OfferFilterService`).**
+  - Replaced `ACTION_SET_TEXT` text entry with focus-first `ACTION_PASTE` (`pasteChatInput`), temporarily placing the user-approved message on Android's clipboard right before pasting and immediately clearing the transient clipboard entry (`clearClipboard`) upon tapping Send or cancelling so nothing is ever left behind as a fallback.
+  - Replaced `hasSetTextAction` with `isTextInputNode` (`hasPasteAction(node) || isEditTextClass(node)`) and added focus preference to `chatInputScore`, ensuring zero bytecode references to `ACTION_SET_TEXT` or `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE` anywhere in the APK.
+  - Preserves all `0.6.78`–`0.6.81` capabilities: GPS pickup/drop-off awareness, premature drop-off fixes, upgraded `FoodEmoji`, multi-screen/scroll chat discovery, automatic Send, and automatic post-send return.
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 54; Terms and Privacy stay 0.6.81; no kept test suites changed and none added.
+
 ## 0.6.81 — GPS-aware delivery proximity & fix premature drop-off prompts
 
 Version 0.6.81 (code 173) makes optional Customer delivery messages aware of your live GPS location relative to the pickup store and customer drop-off destination, eliminates premature drop-off prompts before leaving the store, and surfaces live relative GPS status in the app:

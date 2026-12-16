@@ -3859,20 +3859,30 @@ public final class OfferFilterService extends AccessibilityService {
         return bestFallback;
     }
 
-    private boolean fillChatInput(AccessibilityNodeInfo input, String text, long now) {
-        if (input == null || text == null || text.isEmpty()) return false;
+    private boolean pasteChatInput(CustomerMessageSender.Session session, AccessibilityNodeInfo input, long now) {
+        if (session == null || input == null || session.text == null || session.text.isEmpty()) return false;
+        if (!CustomerMessageSender.copyToClipboard(this, session.text)) return false;
+        session.touchedClipboard = true;
         ownTaps.began(input, now);
-        boolean filled = false;
+        boolean pasted = false;
         try {
-            Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-            filled = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            if (!input.isFocused()) {
+                input.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            }
+            pasted = input.performAction(AccessibilityNodeInfo.ACTION_PASTE);
         } catch (RuntimeException refused) {
-            filled = false;
+            pasted = false;
         } finally {
-            ownTaps.ended(SystemClock.uptimeMillis(), filled);
+            ownTaps.ended(SystemClock.uptimeMillis(), pasted);
         }
-        return filled;
+        return pasted;
+    }
+
+    private void clearTransientClipboard(CustomerMessageSender.Session session) {
+        if (session != null && session.touchedClipboard) {
+            session.touchedClipboard = false;
+            CustomerMessageSender.clearClipboard(this);
+        }
     }
 
     /** Focuses a Compose or View chat input via ACTION_FOCUS and/or ACTION_CLICK on the input or its wrapper. */
@@ -4051,45 +4061,59 @@ public final class OfferFilterService extends AccessibilityService {
                         || session.openedChatNav
                         || CustomerMessageSender.screenLooksLikeChat(scan.text, session.customerFirstName));
 
-        // Step 1: Chat input visible -> fill exact user-approved text (direct ACTION_SET_TEXT first; if Compose
-        // requires focus first, focus/click on one tick and fill cleanly on the next tick).
+        // Step 1: Chat input visible -> focus if needed, then enter exact user-approved text via ACTION_PASTE
+        // (transient clipboard is cleared immediately on Send or cancel, never left behind as a fallback).
         if (chatComposerReady && !session.filledText) {
-            boolean filled = fillChatInput(scan.chatInput, session.text, now);
-            session.fillRetries++;
-            if (filled) {
+            if (CustomerMessageSender.hasExpectedText(scan.chatInput, session.text)) {
                 session.filledText = true;
-                scheduleMessageSendTick(250L);
+                scheduleMessageSendTick(220L);
+                return;
+            }
+            if (!scan.chatInput.isFocused() && !session.focusedInput) {
+                session.focusedInput = true;
+                focusChatInput(scan.chatInput, now);
+                scheduleMessageSendTick(320L);
+                return;
+            }
+            boolean pasted = pasteChatInput(session, scan.chatInput, now);
+            session.fillRetries++;
+            if (pasted) {
+                session.filledText = true;
+                scheduleMessageSendTick(260L);
                 return;
             }
             if (!session.focusedInput) {
                 session.focusedInput = true;
                 focusChatInput(scan.chatInput, now);
-                scheduleMessageSendTick(350L);
+                scheduleMessageSendTick(320L);
                 return;
             }
             if (session.fillRetries >= CustomerMessageSender.MAX_FILL_RETRIES) {
-                cancelMessageSend("set_text_refused", true);
+                cancelMessageSend("paste_refused", true);
                 return;
             }
             scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
             return;
         }
 
-        // Step 2: Text filled -> verify it took (if empty on Compose, focus then retry), then tap Send.
+        // Step 2: Text pasted -> verify it took (if empty on Compose, focus then retry), then tap Send.
         if (session.filledText && !session.tappedSend) {
             boolean textConfirmed = scan.chatInput != null
                     && CustomerMessageSender.hasExpectedText(scan.chatInput, session.text);
             if (scan.chatInput != null && !textConfirmed) {
-                if (!session.focusedInput) {
+                if (!scan.chatInput.isFocused() && !session.focusedInput) {
                     session.focusedInput = true;
                     session.filledText = false;
                     focusChatInput(scan.chatInput, now);
-                    scheduleMessageSendTick(350L);
+                    scheduleMessageSendTick(320L);
                     return;
                 }
                 if (session.fillRetries < CustomerMessageSender.MAX_FILL_RETRIES) {
                     session.fillRetries++;
-                    fillChatInput(scan.chatInput, session.text, now);
+                    if (!scan.chatInput.isFocused()) {
+                        focusChatInput(scan.chatInput, now);
+                    }
+                    pasteChatInput(session, scan.chatInput, now);
                     scheduleMessageSendTick(280L);
                     return;
                 }
@@ -4350,6 +4374,7 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Records a successful Send tap immediately and either finishes in place or un-navigates back to the route. */
     private void onMessageSentTapped(CustomerMessageSender.Session session, long now) {
+        clearTransientClipboard(session);
         messageTracker.markSent(session.stage, session.text, now);
         messagePrompt = null;
         scheduleMessageCadence(now);
@@ -4369,6 +4394,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void completeMessageSend(String outcome) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
+        clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
         messageSend = null;
         messageSendWatched = false;
@@ -4389,6 +4415,7 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("return_" + reason);
             return;
         }
+        clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
         messageSend = null;
         messageSendWatched = false;
@@ -4399,7 +4426,7 @@ public final class OfferFilterService extends AccessibilityService {
                 + " (navTaps=" + session.navTaps + ",navDepth=" + session.navDepth
                 + ",scrolls=" + session.totalScrolls + ",filled=" + session.filledText
                 + ",openedChat=" + session.openedChatNav + ")");
-        // Never copy to clipboard or mark sent on Send failure; keep the prompt available when still on a route screen.
+        // Never leave clipboard text behind or mark sent on Send failure; keep prompt available on route screens.
         if (isRouteForMessages() && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
             messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
                     CustomerMessageStore.load(this), deliveryLocation.current(this));
@@ -4410,13 +4437,13 @@ public final class OfferFilterService extends AccessibilityService {
                     ? "Couldn't find Dasher's chat button."
                     : reason.startsWith("deadline")
                     ? (session.filledText
-                            ? "Typed message, couldn't find Send in chat."
+                            ? "Entered message, couldn't find Send in chat."
                             : session.openedChatNav
                                     ? "Opened chat, couldn't reach the message box."
                                     : "Couldn't reach Dasher's chat box.")
                     : reason.startsWith("left_dasher")
                     ? "Dasher closed before sending."
-                    : reason.startsWith("set_text_refused")
+                    : reason.startsWith("paste_refused")
                     ? "Couldn't enter message in chat."
                     : reason.startsWith("send_click_refused")
                     ? "Couldn't tap Send in chat."

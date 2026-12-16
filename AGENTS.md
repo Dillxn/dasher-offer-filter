@@ -16,6 +16,15 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.82 (15 December 2026): replace ACTION_SET_TEXT with ACTION_PASTE for Play Protect experiment
+
+- The owner confirmed on 0.6.81 ("still flags for harmful") that 0.6.79 and 0.6.80 also flagged Play Protect, whereas 0.6.76 (the build without `ACTION_SET_TEXT`) installed cleanly, and chose to test replacing `ACTION_SET_TEXT` with `ACTION_PASTE` while keeping automatic Send + post-send un-navigation.
+- **Zero `ACTION_SET_TEXT` footprint (`CustomerMessageSender`, `OfferFilterService`):**
+  - Removed `ACTION_SET_TEXT`, `ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE`, `hasSetTextAction`, and `performAction(int, Bundle)` completely from the APK.
+  - Replaced `fillChatInput` with `pasteChatInput`: focuses the chat box first if unfocused, places the exact user-approved text onto `ClipboardManager` (`session.touchedClipboard = true`), performs `ACTION_PASTE` (1-arg `performAction`), guards against double-paste via `hasExpectedText`, and clears the transient clipboard immediately via `CustomerMessageSender.clearClipboard` on `onMessageSentTapped`, `completeMessageSend`, and `cancelMessageSend` (never leaving clipboard content behind as a fallback).
+  - Replaced `hasSetTextAction` with `isTextInputNode` (`hasPasteAction || isEditTextClass`) across chat-control exclusions and `chatInputScore`.
+- Notice 54 and Terms/Privacy 0.6.81 unchanged; no kept suites changed, none added.
+
 # 0.6.81 (15 December 2026): GPS-aware delivery proximity & fix premature drop-off prompts
 
 - The owner reported on 0.6.80: "it also thinks I've dropped off an order before I've left the store. generally it should be aware of my actual GPS location relative to the destination, the app should say this".
