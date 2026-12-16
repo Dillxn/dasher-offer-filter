@@ -45,7 +45,7 @@ public final class LegalTextsTest {
      */
     static final String TERMS_EFFECTIVE = "16 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.6.84";
+    static final String TERMS_VERSION = "0.6.85";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -76,6 +76,8 @@ public final class LegalTextsTest {
      * precise location permission + in-memory Android geocoder lookups, direct Send and post-send return);
      * 0.6.84 both (optional Automate dash steps taps Directions after the picked-up message; a customer message is
      * pasted and sent only in a chat tied to its customer; Skip replaced Swap and Copy; the transient clipboard paste);
+     * 0.6.85 the terms text only (a customer message goes only into a chat whose own title names its customer; no
+     * prompt over turn-by-turn navigation), with the same collection and consent scopes;
      * 0.6.58 the privacy text only (a line keeps the masked text read of its offer; figures are worked out from it);
      * 0.6.57 both (with learning on and no rule set, offers are read and an accept teaches whatever the switch);
      * 0.6.56 the privacy text only (diagnostics also go soon after an unread offer, at most twelve a day);

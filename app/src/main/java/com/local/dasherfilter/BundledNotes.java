@@ -29,10 +29,19 @@ final class BundledNotes {
     static final String ACCEPTS_RAISE = "Every offer you accept raises any minimum it beat, whatever it scores, so your "
             + "minimums are the highest you have accepted. Learning is always on: the Learn button is gone, and Undo "
             + "last change is in How offers are judged.";
-    /** 0.6.84: a customer message goes only into its own customer's chat (notice 55 and the 0.6.84 card). */
-    static final String RECIPIENT_CHECKED = "Customer messages are now pasted and sent only in a chat that names the "
-            + "customer they were written for, or one opened from that customer's delivery screen; otherwise nothing "
-            + "is sent.";
+    /**
+     * 0.6.84, stricter from 0.6.85: a customer message goes only into its own customer's chat (notice 55, whose box
+     * says the rule as it is now, and the 0.6.84 card).
+     */
+    static final String RECIPIENT_CHECKED = "Customer messages are now pasted and sent only in a chat whose own title "
+            + "names the customer they were written for; otherwise nothing is sent.";
+    /** 0.6.85: the chat's own title decides whose chat it is (the 0.6.85 card). */
+    static final String CHAT_TITLE_CHECKED = "A customer message now goes only into a chat whose own title names your "
+            + "customer, checked twice before anything is pasted and again before Send. The delivery card behind a "
+            + "chat no longer counts, and with no customer name shown nothing is sent.";
+    /** 0.6.85: message cards wait for a stop (the 0.6.85 card). */
+    static final String CARDS_WAIT = "Message cards no longer pop up over Dasher's turn-by-turn navigation or over a "
+            + "screen only passing by; \"On my way\" goes once GPS shows you at the customer.";
     /** 0.6.84: the optional Automate dash steps switch (notice 55 and the 0.6.84 card). */
     static final String AUTOMATE_DASH_STEPS = "New in Settings, off unless you turn it on: Automate dash steps. After you "
             + "send or skip the picked-up message, it taps Dasher's Directions and keeps GPS directions open, without "
@@ -610,6 +619,9 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        // 0.6.85 (the owner, 16 December 2026: "the message just tried to send to the wrong person"; "message
+        // situational timing needs work").
+        release("0.6.85", CHAT_TITLE_CHECKED, CARDS_WAIT);
         // 0.6.84 (the owner, 16 December 2026: "it just sent the message to the wrong person. i also want to remove the
         // swap and copy buttons and replace with skip").
         release("0.6.84", RECIPIENT_CHECKED, "The message card's Swap and Copy buttons are gone; Skip leaves a message "

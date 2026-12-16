@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 16 December 2026 · for {app} 0.6.84
+            Beta terms, effective 16 December 2026 · for {app} 0.6.85
 
             ## What {app} is
 
@@ -84,12 +84,15 @@ final class LegalTexts {
             back to your delivery screen; if the send had to leave Dasher's in-app directions to reach the chat, it \
             taps Directions to bring them back (from 0.6.83), again if Dasher drops back to the delivery screen \
             (from 0.6.84). Skip leaves a message unsent (from 0.6.84, Skip replaced the prompt's Swap and Copy \
-            buttons). From 0.6.84 the app pastes and sends only in a chat it can tie to the customer the message \
-            was written for: one whose screen names that customer, or one it opened from that customer's delivery \
-            screen. A chat that names someone else, a stacked delivery whose customer name it cannot read, or a \
-            delivery whose customer changed after the prompt was written stops the send with nothing sent. These \
-            checks go by the names Dasher shows and can be wrong, so check the name on the prompt before you tap \
-            Send. Your touch, an incoming offer or leaving Dasher stops an in-flight send at once.
+            buttons). From 0.6.85 the app pastes and sends only in a chat whose own title names the customer the \
+            message was written for (and their last initial, when the delivery screen shows one), read twice from \
+            the chat's own part of the screen, never from the delivery screen behind it, and only in a chat that \
+            names no one else. A chat that names someone else or shows no name, a delivery whose customer name it \
+            cannot read, or a delivery whose customer changed after the prompt was written stops the send with \
+            nothing sent. From 0.6.85 no prompt shows while Dasher shows turn-by-turn navigation; one due meanwhile \
+            waits for the next delivery screen. These checks go by the names Dasher shows and can be wrong, so \
+            check the name on the prompt before you tap Send. Your touch, an incoming offer or leaving Dasher stops \
+            an in-flight send at once.
             - Automate dash steps (from 0.6.84) is optional, starts off and asks you to confirm in Settings; it \
             works only with Customer delivery messages on. When you tap Send or Skip on the picked-up (on-the-way) \
             message, the app goes back to Dasher's delivery screen (out of the chat, after a send), taps Dasher's \
