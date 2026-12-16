@@ -1,3 +1,18 @@
+## 0.6.80 — Un-navigate back after send & fix chat box reachability
+
+Version 0.6.80 (code 172) automatically returns to Dasher's delivery screen after sending a customer message and fixes the remaining root causes that prevented reaching or sending in Dasher's chat box:
+
+- **Automatic post-send un-navigation (`OfferFilterService`, `CustomerMessageSender`).**
+  - After tapping Dasher's Send button and letting the message settle (`POST_SEND_SETTLE_MS = 650 ms`), Offer Filter steps back out of chat/inbox/contact screens (`stepMessageReturn`) whenever it navigated into chat (`navDepth > 0`), stopping immediately as soon as Dasher's delivery/route screen is back in view (or on user touch, an incoming offer, a non-route screen, or the 5 s return cap).
+  - Prefers Dasher's own top-bar Back / Navigate up / Close button (`isChatBackButton`) so chat closes in a single tap even while the soft keyboard is up, falling back to `GLOBAL_ACTION_BACK` only while Dasher is active full-screen (counting screen exits separately from keyboard-only dismissal so it never over-backs out of Dasher).
+- **Fixed root causes of "can't reach the box" (`OfferFilterService`, `CustomerMessageSender`, `PersonalText`).**
+  - **Self-healing send polling & early stepping:** runs `stepMessageSend` early in `handleOtherScreen` (before `itemOfferEvidence`, `noRoute`, `accepted`, and `isIdle` early returns), guards `noRoute` against wiping an active send on non-dash-over `"Dash"` labels, and re-arms `messageSendTick` after any transient null-root/animation early return.
+  - **IME-active Dasher recovery:** recovers Dasher's front-most window via `dasherRootUnderIme` strictly for in-flight message sends when the soft keyboard briefly holds active focus.
+  - **Chat/PIN/shopping banner false positives:** added `PersonalText.hardAccountScreen` for customer-messaging guards (leaving `PersonalText.accountScreen` untouched for all logging, history, and privacy boundaries) so DoorDash chat/delivery banners mentioning `"expires"`, `"PIN"`, `"personal information"`, or `"Tax exempt"` no longer silently abort sends.
+  - **Sheet expand, bidirectional scroll & backtracking:** adds native `ACTION_EXPAND` on collapsed bottom sheets (`chatExpandable`), caps off-screen `ACTION_SHOW_ON_SCREEN` to 1 attempt per screen, prefers explicit vertical scroll (`ACTION_SCROLL_DOWN`/`ACTION_SCROLL_UP`), scrolls both down and up (3 per direction / 8 total) when drivers are already scrolled down, and backtracks once out of a dead-end rank-1 bridge screen.
+  - **Stronger chat box, Send & view-ID matching:** ranks `chatInput` candidates (preferring populated text, Compose child/sibling composer placeholders, and bottom-of-screen boxes), keeps scanning chat controls past `MAX_LABELS` on long threads/grocery lists (while keeping `truncated = true` for offer safety), adds `ACTION_FOCUS` + wrapper click retry (`MAX_FILL_RETRIES = 4`), accepts Material 3 `trailingIcon` Send icons inside the right edge of pill text fields, fixes overly broad view-ID token exclusions (`menu_chat`, `toolbar_chat`, `chat_badge`, `chat_bubble`, `send_image_button`), and matches merged multi-line Compose inbox rows by header segment.
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.79 — Scroll & multi-screen chat nav + remove password/input-type inspection APIs
 
 Version 0.6.79 (code 171) adds automatic scrolling, off-screen chat reveal, and bounded multi-screen navigation for Dasher's varying delivery screens, and strips all password/input-type inspection APIs from `CustomerMessageSender`:

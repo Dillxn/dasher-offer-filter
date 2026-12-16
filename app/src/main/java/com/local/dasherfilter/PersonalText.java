@@ -69,6 +69,15 @@ final class PersonalText {
             "Wallet", "Card details", "PIN", "Account details", "Personal information",
             "Payment methods", "Credit card", "Debit card", "Expiration date", "Banking");
     private static final Pattern ACCOUNT_MARKER = accountMarker();
+    /**
+     * Strict financial/card/banking/account-settings subset of {@link #ACCOUNT_MARKERS} for customer-message
+     * automation guards only (logging, history, and privacy boundaries always use the broader {@link #accountScreen}).
+     * Excludes words that legitimately appear in Dasher delivery or chat banners ("Expires", "PIN",
+     * "Personal information", "Tax", "Balance", and bare "earnings").
+     */
+    private static final Set<String> DELIVERY_BANNER_SAFE_MARKERS = new HashSet<>(Arrays.asList(
+            "Expires", "PIN", "Personal information", "Tax", "Balance"));
+    private static final Pattern HARD_ACCOUNT_MARKER = hardAccountMarker();
 
     private static Pattern accountMarker() {
         StringBuilder words = new StringBuilder();
@@ -82,6 +91,18 @@ final class PersonalText {
         // completing the offer." (0.5.1's report: each offer screen was dropped as a payment one).
         words.append("|dasher[\\p{Z}\\s]*direct|exp\\.?[\\p{Z}\\s]+date|valid[\\p{Z}\\s]+through|taxes|balances"
                 + "|payouts|wallets|earnings(?![\\p{Z}\\s]+(?:mode|for[\\p{Z}\\s]+completing)\\b)");
+        return Pattern.compile("(?<![\\p{L}\\d])(?i:" + words + ")(?![\\p{L}\\d])"
+                + "|(?<![\\w$.,/#-])1099(?:-[A-Za-z]{1,4})?(?![\\w.,/]|-\\d| [\\p{Lu}\\d])");
+    }
+
+    private static Pattern hardAccountMarker() {
+        StringBuilder words = new StringBuilder();
+        for (String marker : ACCOUNT_MARKERS) {
+            if (marker.equals("1099") || DELIVERY_BANNER_SAFE_MARKERS.contains(marker)) continue;
+            if (words.length() > 0) words.append('|');
+            words.append(Pattern.quote(marker).replace(" ", "\\E[\\p{Z}\\s]+\\Q"));
+        }
+        words.append("|dasher[\\p{Z}\\s]*direct|exp\\.?[\\p{Z}\\s]+date|valid[\\p{Z}\\s]+through|payouts|wallets");
         return Pattern.compile("(?<![\\p{L}\\d])(?i:" + words + ")(?![\\p{L}\\d])"
                 + "|(?<![\\w$.,/#-])1099(?:-[A-Za-z]{1,4})?(?![\\w.,/]|-\\d| [\\p{Lu}\\d])");
     }
@@ -291,6 +312,19 @@ final class PersonalText {
         if (labels == null) return false;
         for (String label : labels) {
             if (label != null && ACCOUNT_MARKER.matcher(label).find()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Strict financial/account-settings check for customer-message send guards (blocks wallet, card, banking, payout,
+     * and account-details screens without false-positiving on delivery/chat banners like "Chat expires", "PIN", or
+     * "Tax exempt"). Logging, history, and reports always use {@link #accountScreen}.
+     */
+    static boolean hardAccountScreen(Collection<String> labels) {
+        if (labels == null) return false;
+        for (String label : labels) {
+            if (label != null && HARD_ACCOUNT_MARKER.matcher(label).find()) return true;
         }
         return false;
     }
