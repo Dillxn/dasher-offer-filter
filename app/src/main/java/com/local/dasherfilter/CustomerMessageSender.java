@@ -557,28 +557,28 @@ final class CustomerMessageSender {
     }
 
     /**
-     * Whether labels are positively Dasher's chat or Messages inbox rather than a delivery screen: a composer's words
-     * ("Type a message"), the chat's expiry banner, quick replies, or an inbox's own title. A delivery screen's Message
-     * or Messages button alone is not one. The conversation tracker reads no customer from such a screen (0.6.84).
+     * Whether labels are positively Dasher's chat or Messages inbox rather than a delivery screen: the chat's own
+     * banners (its expiry, "Do not share personal information"), quick replies, photo sending, or an inbox's empty
+     * state or title. Never a delivery screen: any of its own actions (Directions, Confirm pickup...) says it is one,
+     * and chat-opening words ("Send a message", "Type a message", "Messages") can be buttons on it, so they are no
+     * sign. The conversation tracker reads no customer from such a screen (0.6.84).
      */
     static boolean isChatOrInboxScreen(List<String> labels) {
         if (labels == null || labels.isEmpty()) return false;
+        boolean cue = false;
         for (String raw : labels) {
             if (raw == null) continue;
             String norm = OfferControls.normalize(raw);
             if (norm.isEmpty() || norm.length() > 72) continue;
-            if (norm.startsWith("type a message") || norm.startsWith("write a message")
-                    || norm.startsWith("send a message") || norm.startsWith("message...")
-                    || norm.startsWith("message…") || norm.startsWith("chat expires")
-                    || norm.contains("chat will expire") || norm.contains("chat expires")
+            if (containsExact(norm, DELIVERY_ACTION_LABELS)) return false;
+            if (norm.startsWith("chat expires") || norm.contains("chat will expire")
+                    || norm.startsWith("do not share personal information")
                     || norm.equals("quick replies") || norm.equals("send a photo")
-                    || norm.equals("in-app chat") || norm.equals("in app chat")
-                    || norm.equals("no messages") || norm.equals("all messages") || norm.equals("message center")
-                    || norm.equals("customer messages") || norm.equals("customer chats")) {
-                return true;
+                    || norm.equals("no messages") || norm.equals("message center")) {
+                cue = true;
             }
         }
-        return false;
+        return cue;
     }
 
     /** Ranks a node by its Android resource ID when its chat or bridge icon has no text or contentDescription. */

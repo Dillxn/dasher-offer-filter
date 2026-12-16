@@ -4832,7 +4832,10 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         noteNavDown(session, now);
-        boolean onDelivery = scan.chatInput == null && !CustomerMessageSender.isChatOverlayOrInbox(scan.text)
+        // Dasher's delivery screen, which carries Directions: not a chat or inbox (a message box of its own on the
+        // delivery screen, as after a send made there, does not make it one).
+        boolean onDelivery = !CustomerMessageSender.isChatOverlayOrInbox(scan.text)
+                && !CustomerMessageSender.isChatOrInboxScreen(scan.text)
                 && DasherScene.showsRoute(scan.text);
         boolean settled = session.directionsTappedAt < 0
                 || now - session.directionsTappedAt >= CustomerMessageSender.DIRECTIONS_SETTLE_MS
