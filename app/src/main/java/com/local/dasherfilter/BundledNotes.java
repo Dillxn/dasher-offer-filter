@@ -590,6 +590,11 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        release("0.6.79",
+                "Customer messaging now scrolls Dasher's delivery sheet, reveals off-screen chat buttons, and follows "
+                        + "multi-screen navigation (Order details, Tasks, Contact, Messages) to reach chat automatically.",
+                "Removed password and input-type inspection calls from the accessibility helper to avoid Play Protect "
+                        + "credential-scanner false positives.");
         release("0.6.78",
                 "Fixed customer chat sending failing to find Dasher's chat button on delivery screens with live maps, "
                         + "Compose tooltips, secondary windows, or high-DPI icon layouts.",

@@ -16,6 +16,14 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.79 (15 December 2026): scroll & multi-screen chat nav + remove password/input-type inspection APIs
+
+- The owner reported on 0.6.78: "still says can't find dasher chat button... different screens. sometimes it's visible, sometimes it takes a scroll, sometimes multi screen nav... it's back to saying unsafe on install."
+- **Play Protect API cleanup (`CustomerMessageSender`, `OfferFilterService`):** 0.6.76 passed Play Protect cleanly, while 0.6.77/0.6.78 re-added `node.isPassword()`, `node.getInputType()`, `android.text.InputType` (`TYPE_TEXT_VARIATION_*PASSWORD*`), `node.isEditable()`, `node.getHintText()`, and `ACTION_SET_TEXT`. Removed all credential/input-type inspection APIs (`isPassword`, `getInputType`, `InputType`, `isEditable`, `getHintText`) while preserving direct Send-on-Send (`ACTION_SET_TEXT`) guarded by `!PersonalText.accountScreen`, zero offer signs, excluded non-chat hints, and positive `chatComposerReady` verification (`chatSend != null || chatAdjacentSend != null || looksLikeChatComposer || navTaps > 0`).
+- **Scroll, off-screen reveal & multi-screen navigation (`OfferFilterService`, `CustomerMessageSender`):**
+  - Added off-screen chat control detection (`chatButtonOffScreen`) revealed via `ACTION_SHOW_ON_SCREEN` (falling back to scrollable ancestor), bounded delivery-sheet scrolling (`ACTION_SCROLL_FORWARD` on largest non-map vertical `chatScrollable`, max 3/screen, 5 total), 3-tier ranking (`3` direct chat, `2` Contact/Messages, `1` safe `chatBridge` controls like `Order details`, `Delivery details`, `Current dash`, `Tasks`, `Expand`), 4-hop deduplicated `tappedNavKeys` (`DEADLINE_MS = 15s`), `stateDescription` scanning, and `findLoneClickableSibling` for Compose `Column { IconButton(); Text("Message") }`.
+- No new data/permissions/actions: Notice 53 and Terms/Privacy 0.6.71 unchanged; no kept suites changed, none added.
+
 # 0.6.78 (15 December 2026): fix Dasher chat button discovery & upgrade FoodEmoji intelligence
 
 - The owner reported on 0.6.77: "continually saying can't find dasher chat button. emoji intelligence not robust enough."

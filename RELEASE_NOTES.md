@@ -1,3 +1,17 @@
+## 0.6.79 — Scroll & multi-screen chat nav + remove password/input-type inspection APIs
+
+Version 0.6.79 (code 171) adds automatic scrolling, off-screen chat reveal, and bounded multi-screen navigation for Dasher's varying delivery screens, and strips all password/input-type inspection APIs from `CustomerMessageSender`:
+
+- **Scroll, off-screen reveal & multi-screen chat navigation (`OfferFilterService`, `CustomerMessageSender`).**
+  - Detects off-screen chat/contact buttons already present in Dasher's accessibility tree (`!isVisibleToUser()`) and brings them into view with `ACTION_SHOW_ON_SCREEN` (or scrolls their scrollable ancestor).
+  - Scrolls Dasher's non-map delivery sheet forward (`ACTION_SCROLL_FORWARD`, bounded to 3 scrolls per screen / 5 total) when chat controls sit below the fold.
+  - Supports up to 4 deduplicated navigation hops (`tappedNavKeys`, 15 s total deadline) across Dasher's multi-screen paths: visible direct/Contact buttons (ranks 3–2) → Call-adjacent icon → customer inbox/task row → off-screen reveal & sheet scroll → safe bridge controls (rank 1: `Order details`, `Delivery details`, `Customer details`, `Current dash`, `Tasks`, `Expand`, etc.).
+  - Added `stateDescription` scanning and lone-clickable-sibling resolution (`findLoneClickableSibling`) for Jetpack Compose `Column { IconButton(); Text("Message") }` wrappers.
+- **Removed password & input-type inspection APIs (`CustomerMessageSender`, `OfferFilterService`).**
+  - Completely removed `android.text.InputType`, `TYPE_TEXT_VARIATION_*PASSWORD*`, `node.isPassword()`, `node.getInputType()`, `node.isEditable()`, and `node.getHintText()` (the credential-scanner APIs re-added in `0.6.77` that coincided with Play Protect flagging the APK again).
+  - Chat composer safety is instead enforced positively: `PersonalText.accountScreen(scan.text)` is false, zero offer/confirmation signs exist, non-chat input hints are excluded, and a Send control, chat-composer label/ID, or explicit chat navigation step must be present before populating text.
+- **Unchanged notice, Terms & Privacy.** Consent notice stays 53; Terms and Privacy stay 0.6.71; no kept test suites changed and none added.
+
 ## 0.6.78 — Fix Dasher chat button discovery & upgrade FoodEmoji intelligence
 
 Version 0.6.78 (code 170) fixes the root causes behind *"Couldn't find Dasher's chat button."* during direct Send and substantially upgrades offline food and store emoji intelligence:
