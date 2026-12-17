@@ -164,10 +164,28 @@ final class DecisionChartView extends View {
 
     /** What the key's count for {@code tally} says, for screen readers ("This dash: 1 passed, 67 in all"). */
     String keySaid() {
-        boolean none = keyLabel.startsWith("No");
-        return keyLabel + ": " + (none ? "none yet" : keyCounts[0] + " passed, " + keyCounts[1] + " filtered, "
-                + keyCounts[2] + " left to review") + ". In all: " + keyTotals[0] + " passed, " + keyTotals[1]
-                + " filtered, " + keyTotals[2] + " left to review.";
+        if (noDash()) {
+            return "No dash yet. In all: " + keyTotals[0] + " passed, " + keyTotals[1] + " filtered, " + keyTotals[2]
+                    + " left to review.";
+        }
+        return keyLabel + ": " + keyCounts[0] + " passed, " + keyCounts[1] + " filtered, " + keyCounts[2]
+                + " left to review. In all: " + keyTotals[0] + " passed, " + keyTotals[1] + " filtered, "
+                + keyTotals[2] + " left to review.";
+    }
+
+    /** No dash known yet: the key shows the totals since the history was cleared, under "ALL" (0.6.86; "– – –" before). */
+    private boolean noDash() {
+        return keyLabel.startsWith("No");
+    }
+
+    /** The key's heading: "DASH", "LAST" for the last dash, or "ALL" with no dash known. */
+    private String keyHeading() {
+        return noDash() ? "ALL" : keyLabel.startsWith("Last") ? "LAST" : "DASH";
+    }
+
+    /** The number the key shows for column {@code k}: the dash's, or the totals with no dash known. */
+    private int keyNumber(int k) {
+        return noDash() ? keyTotals[k] : keyCounts[k];
     }
 
     /** Where the key's count for {@code tally} stands, in this view's pixels; empty before the view has a size. */
@@ -190,16 +208,15 @@ final class DecisionChartView extends View {
         label.setTypeface(Ui.MEDIUM);
         label.setLetterSpacing(0.12f);
         label.setTextSize(Math.min(ui.sp(10), ui.dp(13)));
-        String heading = keyLabel.startsWith("Last") ? "LAST" : "DASH";
+        String heading = keyHeading();
         float headingWide = label.measureText(heading) + ui.dp(6);
         label.setLetterSpacing(0);
         label.setTextSize(Math.min(ui.sp(14), ui.dp(17)));
         float badge = keyBadge();
         float count = badge * 2 + ui.dp(5) + label.measureText("88");
-        // The counts as they read now ("–" before any, "3", "12"), for whether "latest →" fits beside them.
-        boolean none = keyLabel.startsWith("No");
-        float widest = label.measureText("–");
-        for (int k = 0; k < 3 && !none; k++) widest = Math.max(widest, label.measureText(Integer.toString(keyCounts[k])));
+        // The counts as they read now ("3", "12"), for whether "latest →" fits beside them.
+        float widest = label.measureText("8");
+        for (int k = 0; k < 3; k++) widest = Math.max(widest, label.measureText(Integer.toString(keyNumber(k))));
         float shownCount = badge * 2 + ui.dp(5) + widest;
         // "latest →" at the row's end (0.6.8, the owner's mockup) where the counts leave it room (0.6.9: the counts
         // as they read, not as wide as "88", so a narrow chart beside Dasher shows it too).
@@ -1317,7 +1334,6 @@ final class DecisionChartView extends View {
      */
     private void drawKey(Canvas canvas, float left, float right) {
         float middle = (plotBottom() + getHeight()) / 2f + ui.dp(1);
-        boolean none = keyLabel.startsWith("No");
         float headingWide = placeKey();
         float badge = keyBadge();
         if (headingWide > 0) {
@@ -1326,8 +1342,7 @@ final class DecisionChartView extends View {
             label.setTextSize(Math.min(ui.sp(10), ui.dp(13)));
             label.setLetterSpacing(0.12f);
             label.setColor(ui.inkMuted);
-            canvas.drawText(keyLabel.startsWith("Last") ? "LAST" : "DASH", left + ui.dp(2),
-                    middle - (label.ascent() + label.descent()) / 2, label);
+            canvas.drawText(keyHeading(), left + ui.dp(2), middle - (label.ascent() + label.descent()) / 2, label);
             label.setLetterSpacing(0);
         }
         OfferRule.Result[] kinds = {OfferRule.Result.KEEP, OfferRule.Result.DECLINE, OfferRule.Result.REVIEW};
@@ -1343,8 +1358,8 @@ final class DecisionChartView extends View {
             label.setTextAlign(Paint.Align.LEFT);
             label.setTypeface(Ui.MEDIUM);
             label.setTextSize(Math.min(ui.sp(14), ui.dp(17)));
-            label.setColor(none ? ui.inkMuted : ui.ink);
-            String number = none ? "–" : Integer.toString(keyCounts[k]);
+            label.setColor(ui.ink);
+            String number = Integer.toString(keyNumber(k));
             canvas.drawText(number, x + 2 * badge + ui.dp(5), middle - (label.ascent() + label.descent()) / 2, label);
         }
         if (latestShown && !entries.isEmpty()) {

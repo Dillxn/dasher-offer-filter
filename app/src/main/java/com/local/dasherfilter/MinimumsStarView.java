@@ -967,25 +967,30 @@ final class MinimumsStarView extends View {
         float gap = ui.dp(3);
         float margin = ui.dp(4);
         RectF padded = new RectF();
+        List<float[]> obstacles = null;
         for (int axis : AreaScore.DRAW_ORDER) {
             if (AXIS_LABELS[axis].isEmpty() || !spoke(axis)) continue;
             // At the knob, moving with it (0.6.8): pay's above and to its left, per mile's above and to its right, per
-            // hour's on its right.
+            // hour's on its right. 0.6.86: where that would cross an outline (the minimums', Autopilot's dashed one or
+            // the shown offer's), a knob or a name placed before it, the first of a few other spots beside the knob
+            // that crosses none (else the one that crosses fewest), so no line runs through a value.
             float[] at = point(skyX, skyY, skyRadius, axis, knobFraction(axis, 1));
             float width = Math.max(ui.dp(1), axisText.measureText(axisLabelText(axis)));
             float away = ui.dp(12);
-            float left = axis == AreaScore.PAY ? at[0] + away - width
-                    : axis == AreaScore.MILE ? at[0] - away : at[0] + away + ui.dp(2);
-            float top = axis == AreaScore.MINUTE ? at[1] - height / 2 : at[1] - away - height;
-            if (axis == AreaScore.MINUTE && left + width > getWidth() - margin) {
-                // No room on its right: under the knob instead, never over it.
-                left = at[0] - width / 2;
-                top = at[1] + away;
-            }
-            left = Math.max(margin, Math.min(getWidth() - margin - width, left));
-            top = Math.max(margin, Math.min(getHeight() - margin - height, top));
+            if (obstacles == null) obstacles = labelObstacles();
             RectF box = axisLabels[axis];
-            box.set(left, top, left + width, top + height);
+            int fewest = Integer.MAX_VALUE;
+            for (float[] spot : labelSpots(axis, at, width, height, away)) {
+                float left = Math.max(margin, Math.min(getWidth() - margin - width, spot[0]));
+                float top = Math.max(margin, Math.min(getHeight() - margin - height, spot[1]));
+                trial.set(left, top, left + width, top + height);
+                int hits = crossings(trial, obstacles, axis);
+                if (hits < fewest) {
+                    fewest = hits;
+                    box.set(trial);
+                    if (hits == 0) break;
+                }
+            }
             padded.set(box);
             padded.inset(-ui.dp(2), -ui.dp(2));
             float room = Math.min(box.top - margin, getHeight() - margin - box.bottom) + ui.dp(1);
@@ -1009,6 +1014,116 @@ final class MinimumsStarView extends View {
             axisShown[axis] = shown;
             if (shown <= 0) box.setEmpty();
         }
+    }
+
+    /** A label's trial box while its spot is chosen. */
+    private final RectF trial = new RectF();
+
+    /**
+     * Where a value may stand beside its knob at {@code at}, in order of preference, each as its box's left and top.
+     * The shapes all lie on the knobs' side of the pay spoke and the per-hour spoke (the sector between per hour and pay
+     * closes through the middle), so pay's value may also go left of or under its knob, past its spoke; per hour's under
+     * its knob; per mile's, a corner of every shape, only outward, past its knob, a little further each time.
+     */
+    private float[][] labelSpots(int axis, float[] at, float width, float height, float away) {
+        float x = at[0];
+        float y = at[1];
+        float more = ui.dp(14);
+        if (axis == AreaScore.PAY) {
+            return new float[][] {
+                    {x + away - width, y - away - height}, {x - away - width, y + ui.dp(2)},
+                    {x - width + ui.dp(4), y + away + ui.dp(4)}, {x - width / 2, y + away + more},
+                    {x - width / 2, y - away - height - more}, {x + away - width, y - away - height - 2 * more}};
+        }
+        if (axis == AreaScore.MILE) {
+            return new float[][] {
+                    {x - away, y - away - height}, {x + away + ui.dp(2), y - height / 2},
+                    {x - away, y - away - height - more}, {x + away + ui.dp(2), y - height / 2 - more},
+                    {x - width / 2, y - away - height - more}, {x - away, y - away - height - 2 * more}};
+        }
+        return new float[][] {
+                {x + away + ui.dp(2), y - height / 2}, {x - width / 2, y + away},
+                {x - width + ui.dp(4), y + away + ui.dp(4)}, {x + away, y + away / 2},
+                {x - width / 2, y + away + more}, {x + away + ui.dp(2), y - height / 2 + more}};
+    }
+
+    /**
+     * What a value must keep clear of, as segments {x0, y0, x1, y1}, and each knob as a circle {x, y, r, -1, axis}: the
+     * minimums' shape, Autopilot's dashed one and the shown offer's, as they stand once settled.
+     */
+    private List<float[]> labelObstacles() {
+        List<float[]> out = new ArrayList<>();
+        addEdges(out, shapePolygon(drawnSet, drawnFrom, drawnTo, 1, skyX, skyY, skyRadius));
+        addEdges(out, shapePolygon(auto, autoFrom, autoTo, 1, skyX, skyY, skyRadius));
+        int chosen = strongShape();
+        if (chosen >= 0) addEdges(out, offerPolygon(skyX, skyY, skyRadius, chosen, 1));
+        if (knobsOn()) {
+            for (int axis : SPOKES) {
+                if (!spoke(axis)) continue;
+                float[] knob = point(skyX, skyY, skyRadius, axis, knobFraction(axis, 1));
+                out.add(new float[] {knob[0], knob[1], ui.dp(13), -1, axis});
+            }
+        }
+        return out;
+    }
+
+    private static void addEdges(List<float[]> out, List<float[]> polygon) {
+        if (polygon == null || polygon.size() < 2) return;
+        for (int i = 0; i < polygon.size(); i++) {
+            float[] a = polygon.get(i);
+            float[] b = polygon.get((i + 1) % polygon.size());
+            if (polygon.size() == 2 && i == 1) break;
+            out.add(new float[] {a[0], a[1], b[0], b[1]});
+        }
+    }
+
+    /**
+     * How many outlines, knobs and names placed before cross {@code box} (a little grown): its own knob counts too, a
+     * value never standing on it.
+     */
+    private int crossings(RectF box, List<float[]> obstacles, int axis) {
+        float grow = ui.dp(2);
+        float l = box.left - grow;
+        float t = box.top - grow;
+        float r = box.right + grow;
+        float b = box.bottom + grow;
+        int hits = 0;
+        for (float[] o : obstacles) {
+            if (o.length == 5) {
+                float dx = Math.max(0, Math.max(l - o[0], o[0] - r));
+                float dy = Math.max(0, Math.max(t - o[1], o[1] - b));
+                if (dx * dx + dy * dy < o[2] * o[2]) hits += 2;
+            } else if (segmentMeets(o[0], o[1], o[2], o[3], l, t, r, b)) {
+                hits++;
+            }
+        }
+        for (int before : AreaScore.DRAW_ORDER) {
+            if (before == axis) break;
+            RectF other = axisLabels[before];
+            if (!other.isEmpty() && RectF.intersects(other, box)) hits += 2;
+        }
+        return hits;
+    }
+
+    /** Whether the segment from ({@code x0}, {@code y0}) to ({@code x1}, {@code y1}) meets the box (Liang–Barsky). */
+    static boolean segmentMeets(float x0, float y0, float x1, float y1, float l, float t, float r, float b) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float[] p = {-dx, dx, -dy, dy};
+        float[] q = {x0 - l, r - x0, y0 - t, b - y0};
+        float enter = 0;
+        float leave = 1;
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q[i] < 0) return false;
+            } else {
+                float u = q[i] / p[i];
+                if (p[i] < 0) enter = Math.max(enter, u);
+                else leave = Math.min(leave, u);
+                if (enter > leave) return false;
+            }
+        }
+        return true;
     }
 
     /** How far apart two boxes stand: the gap between them, or, where they overlap, minus how far they overlap. */

@@ -17,11 +17,11 @@ import android.view.ViewGroup;
  * down to the horizon, the offers' skyline's street; the ground runs from there down to the road at the bottom. The
  * band (the mascot, the latest offer's tile and the dash's counts; Autopilot's chip, the scoring mode's and the status
  * words; the header's buttons) and the lines that need the user stand along the top, and never fade; under them the
- * stage: the minimums' constellation, the skyline and the offer map, in three columns in a short window, the map under
- * the skyline beside the constellation as it grows taller, and the constellation above both in a tall one; then the
- * road. Every part keeps its place at every window size and only its size changes, continuously: what must go at a
- * small size shrinks and fades out over a range of heights, least important first, and is used again (touched, heard)
- * only once it is wholly there. A resize does nothing but lay the page out and draw it.
+ * stage: in a tall window the hours strip over the skyline, the minimums' constellation with the recent offers' panel
+ * beside it, then Places (the offer map); in a short one the constellation beside the skyline. Then the road. Sizes
+ * change continuously with the window: what must go at a small size shrinks and fades out over a range of heights,
+ * least important first, and is used again (touched, heard) only once it is wholly there. A resize does nothing but
+ * lay the page out and draw it.
  *
  * <p>By day the sky is a soft morning blue warming towards the horizon, with a sun and drifting clouds; by night (dark
  * theme) it is deep blue, with a moon and stars. Each region stays light enough (or dark enough) for the page's own
@@ -109,6 +109,7 @@ final class ScenePage extends ViewGroup {
     private MinimumsStarView star;
     private View caption;
     private DecisionChartView chart;
+    private View panel;
     private AreaMapView map;
     private View area;
     private View road;
@@ -129,13 +130,15 @@ final class ScenePage extends ViewGroup {
 
     /**
      * The page's parts, added in the order screen readers reach them: the band's (the latest offer's tile, the chips'
-     * row with the status words, the mascot with the counts, the header with its buttons), the lines, the
-     * constellation, the skyline's caption, the skyline, the map, its area's line and the road. Only the mascot's
-     * drawing spans more than one part (from the mascot across the tile to the counts at the band's end), and it takes
-     * no touch but on the mascot and the counts.
+     * row with the status words, the mascot with the counts, the header with its buttons), the lines, the hours strip
+     * (the skyline's caption row), the skyline, the constellation, the recent offers' panel, the map (Places), its
+     * area's line and the road. Only the mascot's drawing spans more than one part (from the mascot across the tile to
+     * the counts at the band's end), and it takes no touch but on the mascot and the counts. A map that is {@link #GONE}
+     * (the offer map off, or no location) takes no room (0.6.86).
      */
     void setParts(VerdictTile tile, AutopilotChip.Row chipRow, FilterHeroView hero, View header, View lines,
-                  MinimumsStarView star, View caption, DecisionChartView chart, AreaMapView map, View area, View road) {
+                  MinimumsStarView star, View caption, DecisionChartView chart, View panel, AreaMapView map, View area,
+                  View road) {
         this.tile = tile;
         this.chipRow = chipRow;
         this.hero = hero;
@@ -144,14 +147,15 @@ final class ScenePage extends ViewGroup {
         this.star = star;
         this.caption = caption;
         this.chart = chart;
+        this.panel = panel;
         this.map = map;
         this.area = area;
         this.road = road;
-        for (View part : new View[] {tile, chipRow, hero, header, lines, star, caption, chart, map, area, road}) {
+        for (View part : new View[] {tile, chipRow, hero, header, lines, caption, chart, star, panel, map, area, road}) {
             addView(part);
         }
         road.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        fading = new View[] {star, caption, chart, map, area};
+        fading = new View[] {star, caption, chart, panel, map, area};
         shown = new float[fading.length];
         heard = new int[fading.length];
         for (int i = 0; i < fading.length; i++) {
@@ -225,6 +229,7 @@ final class ScenePage extends ViewGroup {
         fluid.buttonsWidth = Math.max(0, header.getMeasuredWidth() - ui.dp(FluidLayout.BAND_GAP_DP));
         fluid.linesHeight = lines.getMeasuredHeight();
         fluid.areaLine = area.getVisibility() != GONE;
+        fluid.places = map.getVisibility() != GONE;
         fluid.solve();
         measure(tile, fluid.tile);
         measure(chipRow, fluid.chipRow);
@@ -233,6 +238,7 @@ final class ScenePage extends ViewGroup {
         measure(star, fluid.radar);
         measure(caption, fluid.caption);
         measure(chart, fluid.chart);
+        measure(panel, fluid.panel);
         measure(map, fluid.map);
         measure(area, fluid.area);
         measure(road, fluid.road);
@@ -282,14 +288,19 @@ final class ScenePage extends ViewGroup {
                 fluid.radius, fluid.iconGap);
         place(caption, fluid.caption);
         place(chart, fluid.chart);
+        place(panel, fluid.panel);
         place(map, fluid.map);
         place(area, fluid.area);
         place(road, fluid.road);
         road.setAlpha(fluid.roadShown);
         float stage = fluid.stageShown;
-        float horizon = stage * fluid.horizonShown;
-        // The constellation, the skyline's caption, the skyline, the map and its area's line.
-        for (int i = 0; i < fading.length; i++) show(i, i == 1 || i == 2 ? horizon : stage);
+        // The constellation; the hours strip and the skyline; the panel; the map and its area's line.
+        show(0, stage);
+        show(1, stage * fluid.horizonShown);
+        show(2, stage * fluid.horizonShown);
+        show(3, stage * fluid.panelShown);
+        show(4, stage * fluid.mapShown);
+        show(5, stage * fluid.mapShown);
     }
 
     /**
@@ -320,12 +331,12 @@ final class ScenePage extends ViewGroup {
         return fluid.stageShown >= 1 && getHeight() > 0;
     }
 
-    /** From the radar above the map (0) to side by side (1) (for tests). */
+    /** From stacked (0: the skyline over the radar and the panel, Places under them) to side by side (1) (for tests). */
     float turn() {
         return fluid.turn;
     }
 
-    /** From the skyline over the map (0) to the skyline and the map side by side in three columns (1) (for tests). */
+    /** The same as {@link #turn} since 0.6.86 (for tests). */
     float inner() {
         return fluid.inner;
     }

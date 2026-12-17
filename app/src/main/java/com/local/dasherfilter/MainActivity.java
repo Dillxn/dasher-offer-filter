@@ -70,6 +70,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private static final String SIGNATURE_LINK = "https://jesuslovesyou.xyz/";
     private static final Pattern TOO_MANY_STOPS = Pattern.compile("(\\d+) stops exceeds maximum (\\d+)");
     private static final String SHOWING_SETTINGS = "settings";
+    private static final String SETTINGS_PAGE = "settings_page";
     private static final String FEE_NOTICE = "fee_notice";
     /**
      * With no rule saved, the status words beside the chips: the fewest words that say how to begin. It opens the
@@ -209,6 +210,11 @@ public final class MainActivity extends Activity implements Updater.Busy {
     /** Over everything while an update installs; after a minute it offers "Still updating? Continue". */
     private UpdatingCover updatingCover;
     private ScrollView settingsPage;
+    /** Settings' own pages (0.6.86): Customer messages, and History & places. */
+    private ScrollView messagesPage;
+    private ScrollView historyPage;
+    /** The Settings page open over its list, or null for the list itself. */
+    private ScrollView settingsSubPage;
     private TextView timeScoreState;
     private boolean showingSettings;
     /**
@@ -228,11 +234,14 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private int slot = SLOT_ON;
     /** Autopilot's chip at the status line's start, at every size: a tap opens the details, a long press the goal. */
     private AutopilotChip chip;
+    /** How offers are judged, beside Autopilot's chip (0.6.86, back from the radar's middle, where it sat on the shape). */
+    private ModeChip modeChip;
     /** The skyline's caption: the chosen offer's line ("Latest" or "Selected"), a tap opening its ticket. */
     private TextView offerCaption;
     /** The offer clock drawn in the skyline caption's row while it has no words (0.6.2), and what it shows. */
-    private OfferClock.Face clockFace;
-    private OfferClock offerClock;
+    private HourBlocks.Face hoursFace;
+    private HourBlocks hourBlocks;
+    private RecentOffers.Panel offersPanel;
     /** What Autopilot is doing, as last shown. */
     private AutopilotText.Status autopilotStatus;
     /** Told on the main thread after a plan or a commit: the page shows the new status. */
@@ -330,8 +339,13 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Readiness messagesGps;
     private Switch areasToggle;
     private Switch customerMessagesToggle;
+    /** Settings' Customer messages row: on or off and how, opening its page (0.6.86). */
+    private Button messagesRow;
+    /** Settings' History & places row: the offer map's state, opening its page (0.6.86). */
+    private Button historyRow;
     private Button customerMessagesRow;
     private Switch dashAutomationToggle;
+    /** The version line at Settings' end: where updates stand, and a tap checks (0.6.86; the Updates row before). */
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
     private Button feedbackRow;
@@ -391,8 +405,14 @@ public final class MainActivity extends Activity implements Updater.Busy {
         mainPage = addPage(root, scene);
         LinearLayout settings = ui.column();
         settingsPage = addPage(root, settings);
+        LinearLayout messages = ui.column();
+        messagesPage = addPage(root, messages);
+        LinearLayout history = ui.column();
+        historyPage = addPage(root, history);
         buildMain(scene);
         buildSettings(settings);
+        buildMessagesPage(messages);
+        buildHistoryPage(history);
         buildHomeTab(root);
         buildSheet(root);
         // Setup's page over the pages while it has a step, under an update's cover and the notice.
@@ -411,6 +431,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         setContentView(root);
         styleSystemBars(this, ui);
         fitToSystemBars(root);
+        if (state != null) settingsSubPage = settingsPageNamed(state.getString(SETTINGS_PAGE, ""));
         showSettings(state != null && state.getBoolean(SHOWING_SETTINGS, false));
         showNotice(!Consent.accepted(this));
         // How the last process ended, and a dash that went quiet meanwhile, are looked at off this thread.
@@ -444,7 +465,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         notice.setVisibility(shown ? View.VISIBLE : View.GONE);
         if (shown) {
             mainPage.setVisibility(View.GONE);
-            settingsPage.setVisibility(View.GONE);
+            hideSettingsPages();
             sheet.setVisibility(View.GONE);
             syncHomeTab();
             root.setBackgroundColor(ui.page);
@@ -481,6 +502,8 @@ public final class MainActivity extends Activity implements Updater.Busy {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean(SHOWING_SETTINGS, showingSettings);
+        state.putString(SETTINGS_PAGE, settingsSubPage == messagesPage ? "messages"
+                : settingsSubPage == historyPage ? "history" : "");
         // Taken once from the store: a recreated page (a resize, day and night) keeps showing it until it is tapped.
         if (feeNotice != null) state.putString(FEE_NOTICE, feeNotice);
         state.putBoolean(FEE_NOTICE + "_asked", feeNoticeAsked);
@@ -496,6 +519,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         // leaves too: there is nothing behind it until it is done.
         if (noticeShown() || setupShown()) super.onBackPressed();
         else if (sheet.getVisibility() == View.VISIBLE) closeSheet();
+        else if (showingSettings && settingsSubPage != null) showSettingsPage(null);
         else if (showingSettings) showSettings(false);
         else super.onBackPressed();
     }
@@ -677,11 +701,14 @@ public final class MainActivity extends Activity implements Updater.Busy {
 
     /** Swaps the pages in place; each keeps its own scroll position. */
     private void showSettings(boolean settings) {
-        View shown = settings ? settingsPage : mainPage;
+        if (!settings) settingsSubPage = null;
+        View shown = !settings ? mainPage : settingsSubPage != null ? settingsSubPage : settingsPage;
         boolean changed = shown.getVisibility() != View.VISIBLE;
         showingSettings = settings;
         mainPage.setVisibility(settings ? View.GONE : View.VISIBLE);
-        settingsPage.setVisibility(settings ? View.VISIBLE : View.GONE);
+        settingsPage.setVisibility(shown == settingsPage ? View.VISIBLE : View.GONE);
+        messagesPage.setVisibility(shown == messagesPage ? View.VISIBLE : View.GONE);
+        historyPage.setVisibility(shown == historyPage ? View.VISIBLE : View.GONE);
         if (!settings) feedbackDialogs.cancelExport();
         else if (!noticeShown()) refreshSettings();
         // Behind the status bar: the top of the main page's sky, or the Settings page.
@@ -693,6 +720,18 @@ public final class MainActivity extends Activity implements Updater.Busy {
             shown.animate().alpha(1f).setDuration(160);
         }
         syncHomeTab();
+    }
+
+    /** Settings' list and its pages, all hidden (the notice or setup over them). */
+    private void hideSettingsPages() {
+        settingsPage.setVisibility(View.GONE);
+        messagesPage.setVisibility(View.GONE);
+        historyPage.setVisibility(View.GONE);
+    }
+
+    /** The Settings page a saved state named ("messages", "history"), or null for the list. */
+    private ScrollView settingsPageNamed(String name) {
+        return "messages".equals(name) ? messagesPage : "history".equals(name) ? historyPage : null;
     }
 
     /**
@@ -712,7 +751,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (was) return;
         setupPage.view.setVisibility(View.VISIBLE);
         mainPage.setVisibility(View.GONE);
-        settingsPage.setVisibility(View.GONE);
+        hideSettingsPages();
         closeSheet();
         syncHomeTab();
         root.setBackgroundColor(ui.page);
@@ -774,6 +813,20 @@ public final class MainActivity extends Activity implements Updater.Busy {
     }
 
     private View header(String title, boolean back) {
+        return header(title, back, () -> showSettings(false));
+    }
+
+    /**
+     * A Settings page's header: its own strip of sky, Back ({@code onBack}) and the title, the sun standing further
+     * right so it never sits behind a longer title ("Customer messages").
+     */
+    private View header(String title, Runnable onBack) {
+        View header = header(title, true, onBack);
+        if (header.getBackground() instanceof Scenery) ((Scenery) header.getBackground()).sunAt(0.86f);
+        return header;
+    }
+
+    private View header(String title, boolean back, Runnable onBack) {
         LinearLayout header = back ? ui.row() : new SpreadRow(this);
         header.setMinimumHeight(ui.dp(back ? 84 : 56));
         if (!back) {
@@ -799,7 +852,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         // Settings has its own strip of sky; the main page's sky is the whole scene behind it.
         header.setBackground(new Scenery(Scenery.Part.SKY, ui));
         header.setPadding(ui.dp(8), ui.dp(18), ui.dp(12), ui.dp(12));
-        header.addView(iconButton(Glyph.Shape.BACK, "Back", () -> showSettings(false)));
+        header.addView(iconButton(Glyph.Shape.BACK, "Back", onBack));
         TextView name = ui.text(title, 22, ui.ink, true);
         name.setPadding(ui.dp(8), 0, 0, 0);
         name.setAccessibilityHeading(true);
@@ -1083,8 +1136,11 @@ public final class MainActivity extends Activity implements Updater.Busy {
             chooseAutopilotGoal();
             return true;
         });
-        // The scoring mode is the radar's middle word from 0.6.6 (MinimumsStarView): the band keeps Autopilot's chip.
-        chipRow = new AutopilotChip.Row(this, ui, new TextView[] {chip}, statusLine, 14);
+        // The scoring mode beside it (0.6.86): the radar's middle word from 0.6.6 sat on the minimums' shape, and
+        // Autopilot's chip stood alone in its row while nothing else needed saying.
+        modeChip = new ModeChip(this, ui);
+        modeChip.setOnClickListener(tapped -> chooseScoreMode());
+        chipRow = new AutopilotChip.Row(this, ui, new TextView[] {chip, modeChip}, statusLine, 14);
 
         // The lines that need the user, under the header.
         LinearLayout lines = ui.column();
@@ -1136,24 +1192,28 @@ public final class MainActivity extends Activity implements Updater.Busy {
         }));
         lines.addView(routeRow);
 
-        // Then the stage: the minimums' constellation, the skyline's caption over the skyline, and the map over its
-        // area's line, in three columns in a short window, the map under the skyline as the window grows taller, the
-        // constellation above both in a tall one; and the road along the bottom.
+        // Then the stage (0.6.86): the hours strip over the skyline, the minimums' constellation with the recent offers'
+        // panel beside it, and Places (the offer map) under them in a tall window; the constellation beside the
+        // skyline in a short one; and the road along the bottom.
         addMinimums();
-        // The row is empty unless an older offer is selected: the offer clock stands in it then, its sides the words'.
-        clockFace = new OfferClock.Face(ui);
-        offerCaption = caption(13, ui.ink, wide -> Math.round(clockFace.sideFor(wide)));
-        offerCaption.setBackground(clockFace);
+        // The hours strip stands in the skyline's caption row, which shows words instead only while an older offer is
+        // selected.
+        hoursFace = new HourBlocks.Face(ui);
+        offerCaption = caption(13, ui.ink, wide -> Math.round(hoursFace.sideFor(wide)));
+        offerCaption.setBackground(hoursFace);
         offerCaption.setOnClickListener(tapped -> {
             if (offerCaption.length() > 0 && chart.selectedEntry() != null) setTicketOpen(true);
-            else if (offerClock != null) showClockDetails();
+            else if (hourBlocks != null) showHoursDetails();
         });
         addOffers();
+        offersPanel = new RecentOffers.Panel(this, ui);
+        offersPanel.setBackground(ui.pressable(12));
+        offersPanel.setOnClickListener(tapped -> showRecentOffersDetails());
         addAreas();
         View road = new View(this);
         road.setBackground(new Scenery(Scenery.Part.GROUND, ui));
-        page.setParts(verdictTile, chipRow, hero, header, lines, minimums, offerCaption, chart, areaMap, areaLine,
-                road);
+        page.setParts(verdictTile, chipRow, hero, header, lines, minimums, offerCaption, chart, offersPanel, areaMap,
+                areaLine, road);
         // Screen readers hear the page's name first, from the header's empty title, then the latest offer.
         mainTitle.setId(View.generateViewId());
         verdictTile.setId(View.generateViewId());
@@ -1330,8 +1390,9 @@ public final class MainActivity extends Activity implements Updater.Busy {
     // ---- Autopilot ----
 
     private void refreshRuleChoices(FilterSettings rules) {
-        // The scoring mode is the radar's middle word (0.6.6; the band's chip before, Settings before that).
-        if (minimums != null) minimums.setScoreMode(rules.scoreByArea);
+        // The scoring mode is the band's chip beside Autopilot's (0.6.86; the radar's middle word from 0.6.6, the
+        // band's chip in 0.6.3, Settings before that).
+        if (modeChip != null) modeChip.show(rules.scoreByArea);
     }
 
     private void chooseScoreMode() {
@@ -1763,10 +1824,25 @@ public final class MainActivity extends Activity implements Updater.Busy {
 
     // ---- Settings page ----
 
+    /** Settings' groups and pages (0.6.86). */
+    static final String DASHING_GROUP = "While dashing";
+    static final String MESSAGES_GROUP = "Customer messages";
+    static final String HISTORY_GROUP = "Offers & history";
+    static final String HELP_GROUP = "Help & privacy";
+    static final String HISTORY_PAGE = "History & places";
+    static final String AREAS_SWITCH = "Offer map";
+    static final String AREAS_LINE = "Where offers came in, in squares of about 2 km";
+    static final String HISTORY_KEPT = "Kept on this phone: your latest 200 offers, the offer map's squares (about 2 km "
+            + "each, up to 300) and 24 hours of logs. Clear history removes them; your rules stay.";
+
     /**
-     * Only what exists nowhere else, one row each and no paragraphs: setup that still needs a fix (and has no row on
-     * the homepage), behavior switches, updates, anonymous feedback, reports and a tip, then the version and the
-     * bundled texts.
+     * Settings (0.6.86, the owner: "we also need to simplify the settings screen substantially"): what needs a fix
+     * across the app, only while it does, then ten rows in four groups. While dashing: the four switches for what
+     * happens on Dasher's screen. Customer messages: one row, opening its own page (the switch, style and stages,
+     * Automate dash steps, and the GPS fix while one is needed). Offers & history: Skipped stores, and History &
+     * places, a page with the offer map's switch, its location fixes, what is kept and Clear history. Help & privacy:
+     * Feedback & help (the setup guide is in its form) and the two privacy switches. Then the version line, whose tap
+     * checks for updates as the Updates row's did, the bundled texts, Tip and the signature.
      * Saved minimums are on the homepage's constellation, the learner's switch is its round button and the scoring
      * mode is the band's chip beside Autopilot's (0.6.3): none of them is here.
      */
@@ -1784,16 +1860,12 @@ public final class MainActivity extends Activity implements Updater.Busy {
         alertsOff = new Readiness(setup, ALERTS_OFF, () -> setupFlow.allowAlerts());
         doorDashAlerts = new Readiness(setup, "DoorDash's offer alert also sounded", this::openDoorDashChannel);
         battery = new Readiness(setup, BatteryLimits.PROBLEM, () -> BatteryLimits.open(this, this::open));
-        location = new Readiness(setup, "The offer map needs location", this::askForLocation);
-        locationAllTheTime = new Readiness(setup, "The offer map needs location all the time", this::askForLocation);
-        messagesGps = new Readiness(setup, "Customer messages need precise GPS", this::askForPreciseLocation);
 
-        LinearLayout switches = ui.column();
-        body.addView(switches, Ui.matchWidth());
-        Switch mute = ui.toggle(switches, "Quiet Dasher while declining",
+        LinearLayout dashing = section(body, DASHING_GROUP, true);
+        Switch mute = ui.toggle(dashing, "Quiet Dasher while declining",
                 FilterStore.silenceWhileDeclining(this));
         mute.setOnCheckedChangeListener((view, on) -> FilterStore.setSilenceWhileDeclining(this, on));
-        Switch wait = ui.toggle(switches, DECLINE_WAIT_SWITCH, FilterStore.declineAfterWait(this));
+        Switch wait = ui.toggle(dashing, DECLINE_WAIT_SWITCH, FilterStore.declineAfterWait(this));
         wait.setText(ui.twoLines(DECLINE_WAIT_SWITCH, DECLINE_WAIT_LINE));
         wait.setOnCheckedChangeListener((view, on) -> {
             if (on == FilterStore.declineAfterWait(this)) return;
@@ -1801,14 +1873,14 @@ public final class MainActivity extends Activity implements Updater.Busy {
             DiagnosticLog.log(this, "rules", "Decline after 10 seconds turned " + (on ? "on" : "off") + " in Settings");
         });
         // Peek (on unless turned off): Dasher is brought up for a moment to read a background offer.
-        Switch peek = ui.toggle(switches, "Peek at background offers", FilterStore.peek(this));
+        Switch peek = ui.toggle(dashing, "Peek at background offers", FilterStore.peek(this));
         peek.setText(ui.twoLines("Peek at background offers", Peek.LOCKED_NOTE));
         peek.setOnCheckedChangeListener((view, on) -> {
             if (on == FilterStore.peek(this)) return;
             FilterStore.setPeek(this, on);
             DiagnosticLog.log(this, "peek", "turned " + (on ? "on" : "off") + " in Settings");
         });
-        Switch autoAccept = ui.toggle(switches, "Auto-accept matching offers", FilterStore.autoAcceptEnabled(this));
+        Switch autoAccept = ui.toggle(dashing, "Auto-accept matching offers", FilterStore.autoAcceptEnabled(this));
         autoAccept.setOnCheckedChangeListener((view, on) -> {
             if (on == FilterStore.autoAcceptEnabled(this)) return;
             if (!on) {
@@ -1828,78 +1900,23 @@ public final class MainActivity extends Activity implements Updater.Busy {
                         DiagnosticLog.log(this, "auto-accept", "explicitly enabled in Settings");
                     }));
         });
-        areasToggle = ui.toggle(switches, "Offer map", AreaMap.enabled(this));
-        areasToggle.setOnCheckedChangeListener((view, on) -> {
-            if (on == AreaMap.enabled(this)) return;
-            AreaMap.setEnabled(this, on);
-            if (on && !AreaMap.hasPermission(this)) askForLocation();
-            refresh();
-        });
-        customerMessagesToggle = ui.toggle(switches, CustomerMessageDialogs.SWITCH_TITLE,
-                CustomerMessageStore.enabled(this));
-        customerMessagesToggle.setText(ui.twoLines(CustomerMessageDialogs.SWITCH_TITLE,
-                CustomerMessageDialogs.SWITCH_LINE));
-        customerMessagesToggle.setOnCheckedChangeListener((view, on) -> {
-            if (on == CustomerMessageStore.enabled(this)) return;
-            if (!on) {
-                CustomerMessageStore.setEnabled(this, false);
-                OfferFilterService.customerMessagesConfigChanged();
-                DiagnosticLog.log(this, "messages", "customer delivery messages turned off in Settings");
-                refreshSettings();
-                return;
-            }
-            customerMessagesToggle.setChecked(false);
-            CustomerMessageDialogs.confirmEnable(this, customerMessagesToggle, () -> {
-                OfferFilterService.customerMessagesConfigChanged();
-                if (!DeliveryLocation.hasReadyLocation(this)) askForPreciseLocation();
-                refreshSettings();
-            });
-        });
-        customerMessagesRow = ui.listRow(switches, CustomerMessageDialogs.CUSTOMIZE_ROW,
-                () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings, this::askForPreciseLocation));
-        ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
-        // Dash flow automation (0.6.84): off until its own confirmation; it starts from the message card's tap.
-        dashAutomationToggle = ui.toggle(switches, DASH_AUTOMATION_SWITCH, DashAutomationStore.enabled(this));
-        dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
-        dashAutomationToggle.setOnCheckedChangeListener((view, on) -> {
-            if (on == DashAutomationStore.enabled(this)) return;
-            if (!on) {
-                DashAutomationStore.setEnabled(this, false);
-                DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
-                return;
-            }
-            // The switch stays off until the confirmation is explicitly accepted.
-            dashAutomationToggle.setChecked(false);
-            OwnWindowTouches.show(new AlertDialog.Builder(this)
-                    .setTitle(DASH_AUTOMATION_TITLE)
-                    .setMessage(DASH_AUTOMATION_MESSAGE)
-                    .setNegativeButton("Not now", null)
-                    .setPositiveButton("Turn on", (dialog, which) -> {
-                        DashAutomationStore.setEnabled(this, true);
-                        dashAutomationToggle.setChecked(true);
-                        DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
-                    }));
-        });
+
+        // Customer messages: one row; its switch, style and stages and Automate dash steps are on its own page.
+        LinearLayout messages = section(body, MESSAGES_GROUP, false);
+        messagesRow = ui.listRow(messages, CustomerMessageDialogs.SWITCH_TITLE, () -> showSettingsPage(messagesPage));
+
+        LinearLayout offers = section(body, HISTORY_GROUP, false);
         // The skip list (0.6.10) exists nowhere else: its stores, each removable.
-        skippedRow = ui.listRow(switches, SKIPPED_STORES, this::showSkippedStores);
+        skippedRow = ui.listRow(offers, SKIPPED_STORES, this::showSkippedStores);
         showSkippedCount();
+        historyRow = ui.listRow(offers, HISTORY_PAGE, () -> showSettingsPage(historyPage));
 
-        LinearLayout connections = group(body);
-        // Checks are always automatic; a tap checks now. Public signed updates need no user account.
-        // A verified update that waits only for updates to be allowed: the tap opens that switch instead.
-        updatesRow = ui.listRow(connections, "Updates", () -> {
-            if (Updater.waitsForPermission(this)) open(UpdateNotices.allowUpdates(this));
-            else Updater.check(this, true, null);
-        });
-        // The website's install and setup help (BETA-22).
-        ui.setRow(ui.listRow(connections, BetaProgram.HELP, () -> open(BetaProgram.help())), BetaProgram.HELP,
-                BetaProgram.HELP_DETAIL);
-
-        LinearLayout reports = group(body);
-        feedbackRow = ui.listRow(reports, FeedbackDialogs.SETTINGS, () -> feedbackDialogs.feedback(null, null));
+        LinearLayout help = section(body, HELP_GROUP, false);
+        // The feedback form, with the website's install and setup guide at its top (BETA-22; 0.6.86).
+        feedbackRow = ui.listRow(help, FeedbackDialogs.SETTINGS, () -> feedbackDialogs.feedback(null, null));
         // The one diagnostics switch (0.6.34): off unless the user turns it on (no update does), and only after its own
         // confirmation (FeedbackDialogs.diagnostics, which refreshes Settings as it turns on).
-        diagnosticsToggle = ui.toggle(reports, Feedback.DIAGNOSTICS_SWITCH, Feedback.diagnosticsOn(this));
+        diagnosticsToggle = ui.toggle(help, Feedback.DIAGNOSTICS_SWITCH, Feedback.diagnosticsOn(this));
         diagnosticsToggle.setText(ui.twoLines(Feedback.DIAGNOSTICS_SWITCH, Feedback.DIAGNOSTICS_LINE));
         diagnosticsToggle.setOnCheckedChangeListener((view, on) -> {
             if (on == Feedback.diagnosticsOn(this)) return;
@@ -1914,24 +1931,19 @@ public final class MainActivity extends Activity implements Updater.Busy {
         // On unless the user turns it off: once a UTC day, the app's version, whether this install was counted before
         // and the day's random token (DailyCount). Off cancels its job and discards the day's token, on looks at
         // today's count, both off this thread.
-        Switch dailyCount = ui.toggle(reports, DailyCount.SWITCH, DailyCount.on(this));
+        Switch dailyCount = ui.toggle(help, DailyCount.SWITCH, DailyCount.on(this));
         dailyCount.setText(ui.twoLines(DailyCount.SWITCH, DailyCount.SWITCH_LINE));
         dailyCount.setOnCheckedChangeListener((view, on) -> DailyCount.setOn(this, on));
-        ui.listRow(reports, "Clear history", this::confirmClearHistory);
 
-        if (!Support.methods().isEmpty()) ui.listRow(group(body), "Tip", this::chooseTip);
-
-        TextView footer = ui.text("", 12, ui.inkSecondary, false);
-        // The version with a small Beta label beside it (BETA-22).
-        footer.setText(BetaProgram.footer(ui, Updater.version(this)));
-        footer.setContentDescription(BetaProgram.footerSaid(Updater.version(this)));
-        footer.setGravity(Gravity.CENTER_HORIZONTAL);
-        footer.setPadding(0, ui.dp(28), 0, 0);
-        body.addView(footer, Ui.matchWidth());
-        // The terms, the privacy text and the licence, bundled: they open with no connection.
+        // The version line (with its small Beta label, BETA-22) and where updates stand. Checks are always automatic;
+        // a tap checks now, or, with a verified update waiting only for updates to be allowed, opens that switch.
+        // Public signed updates need no user account.
+        updatesRow = versionLine(body);
+        // The terms, the privacy text and the licence, bundled: they open with no connection; then the ways to tip.
         LinearLayout texts = ui.row();
         texts.setGravity(Gravity.CENTER_HORIZONTAL);
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) texts.addView(ui.link(doc.title, () -> read(doc)));
+        if (!Support.methods().isEmpty()) texts.addView(ui.link("Tip", this::chooseTip));
         body.addView(texts, Ui.matchWidth());
         ImageView closing = new ImageView(this);
         closing.setImageDrawable(new SettingsSignatureDrawable(getResources()));
@@ -1953,13 +1965,158 @@ public final class MainActivity extends Activity implements Updater.Busy {
         ground(page, 170);
     }
 
-    /** A group of rows, set a little apart from the one above. */
-    private LinearLayout group(LinearLayout body) {
+    /**
+     * Settings' Customer messages page (0.6.86): the feature's switch, its style and stages, the GPS fix while one is
+     * needed, and Automate dash steps, which works only with the messages on.
+     */
+    private void buildMessagesPage(LinearLayout page) {
+        page.addView(header(MESSAGES_GROUP, () -> showSettingsPage(null)));
+        LinearLayout body = body(page);
+        customerMessagesToggle = ui.toggle(body, CustomerMessageDialogs.SWITCH_TITLE,
+                CustomerMessageStore.enabled(this));
+        customerMessagesToggle.setText(ui.twoLines(CustomerMessageDialogs.SWITCH_TITLE,
+                CustomerMessageDialogs.SWITCH_LINE));
+        customerMessagesToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == CustomerMessageStore.enabled(this)) return;
+            if (!on) {
+                CustomerMessageStore.setEnabled(this, false);
+                OfferFilterService.customerMessagesConfigChanged();
+                DiagnosticLog.log(this, "messages", "customer delivery messages turned off in Settings");
+                refreshSettings();
+                return;
+            }
+            customerMessagesToggle.setChecked(false);
+            CustomerMessageDialogs.confirmEnable(this, customerMessagesToggle, () -> {
+                OfferFilterService.customerMessagesConfigChanged();
+                if (!DeliveryLocation.hasReadyLocation(this)) askForPreciseLocation();
+                refreshSettings();
+            });
+        });
+        LinearLayout fixes = ui.column();
+        body.addView(fixes, Ui.matchWidth());
+        messagesGps = new Readiness(fixes, "Customer messages need precise GPS", this::askForPreciseLocation);
+        customerMessagesRow = ui.listRow(body, CustomerMessageDialogs.CUSTOMIZE_ROW,
+                () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings, this::askForPreciseLocation));
+        ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
+        // Dash flow automation (0.6.84): off until its own confirmation; it starts from the message card's tap.
+        dashAutomationToggle = ui.toggle(body, DASH_AUTOMATION_SWITCH, DashAutomationStore.enabled(this));
+        dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
+        dashAutomationToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == DashAutomationStore.enabled(this)) return;
+            if (!on) {
+                DashAutomationStore.setEnabled(this, false);
+                DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
+                return;
+            }
+            // The switch stays off until the confirmation is explicitly accepted.
+            dashAutomationToggle.setChecked(false);
+            OwnWindowTouches.show(new AlertDialog.Builder(this)
+                    .setTitle(DASH_AUTOMATION_TITLE)
+                    .setMessage(DASH_AUTOMATION_MESSAGE)
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Turn on", (dialog, which) -> {
+                        DashAutomationStore.setEnabled(this, true);
+                        dashAutomationToggle.setChecked(true);
+                        DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
+                        refreshSettings();
+                    }));
+        });
+        ground(page, 170);
+    }
+
+    /**
+     * Settings' History & places page (0.6.86): the offer map's switch and its location fixes while one is needed,
+     * what is kept on the phone, and Clear history.
+     */
+    private void buildHistoryPage(LinearLayout page) {
+        page.addView(header(HISTORY_PAGE, () -> showSettingsPage(null)));
+        LinearLayout body = body(page);
+        areasToggle = ui.toggle(body, AREAS_SWITCH, AreaMap.enabled(this));
+        areasToggle.setText(ui.twoLines(AREAS_SWITCH, AREAS_LINE));
+        areasToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == AreaMap.enabled(this)) return;
+            AreaMap.setEnabled(this, on);
+            if (on && !AreaMap.hasPermission(this)) askForLocation();
+            refresh();
+        });
+        LinearLayout fixes = ui.column();
+        body.addView(fixes, Ui.matchWidth());
+        location = new Readiness(fixes, "The offer map needs location", this::askForLocation);
+        locationAllTheTime = new Readiness(fixes, "The offer map needs location all the time", this::askForLocation);
+        TextView kept = ui.note(HISTORY_KEPT);
+        kept.setPadding(ui.dp(4), ui.dp(14), ui.dp(4), ui.dp(4));
+        body.addView(kept, Ui.matchWidth());
+        ui.listRow(body, "Clear history", this::confirmClearHistory);
+        ground(page, 170);
+    }
+
+    /** A group's heading, then the column its rows go in (the first closer under the page's sky). */
+    private LinearLayout section(LinearLayout body, String title, boolean first) {
+        TextView heading = ui.heading(body, title);
+        if (first) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) heading.getLayoutParams();
+            params.topMargin = ui.dp(14);
+            heading.setLayoutParams(params);
+        }
         LinearLayout group = ui.column();
-        LinearLayout.LayoutParams params = Ui.matchWidth();
-        params.topMargin = ui.dp(18);
-        body.addView(group, params);
+        body.addView(group, Ui.matchWidth());
         return group;
+    }
+
+    /**
+     * Settings' version line: "Offer Filter v0.6.86 [Beta] · Not a DoorDash app.", and under it where updates stand
+     * ("Updates: …", in link ink, so "Tap Updates" in the updater's own words still names it). A tap is the user's own
+     * update check, as the Updates row's was (0.6.86), or opens Android's switch while a verified update waits only
+     * for updates to be allowed.
+     */
+    private Button versionLine(LinearLayout body) {
+        Button line = new Button(this);
+        line.setAllCaps(false);
+        line.setTypeface(android.graphics.Typeface.DEFAULT);
+        line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        line.setTextColor(ui.inkSecondary);
+        line.setGravity(Gravity.CENTER);
+        line.setMinHeight(ui.dp(48));
+        line.setMinimumHeight(ui.dp(48));
+        line.setMinWidth(0);
+        line.setMinimumWidth(0);
+        line.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
+        line.setStateListAnimator(null);
+        line.setBackground(ui.pressable(12));
+        line.setOnClickListener(tapped -> {
+            if (Updater.waitsForPermission(this)) open(UpdateNotices.allowUpdates(this));
+            else Updater.check(this, true, null);
+        });
+        LinearLayout.LayoutParams params = Ui.matchWidth();
+        params.topMargin = ui.dp(28);
+        body.addView(line, params);
+        return line;
+    }
+
+    /** The version line's words: the version and, under it, where updates stand; unchanged words are not set again. */
+    private void showVersionLine() {
+        String version = Updater.version(this);
+        String status = Updater.status(this);
+        android.text.SpannableStringBuilder words = new android.text.SpannableStringBuilder(
+                BetaProgram.footer(ui, version)).append('\n');
+        int start = words.length();
+        words.append("Updates: ").append(status);
+        words.setSpan(new android.text.style.ForegroundColorSpan(ui.link), start, words.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        words.setSpan(new android.text.style.RelativeSizeSpan(13f / 12f), start, words.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (!android.text.TextUtils.equals(words, updatesRow.getText())) updatesRow.setText(words);
+        updatesRow.setContentDescription(BetaProgram.footerSaid(version) + " Updates: " + status
+                + (Updater.waitsForPermission(this) ? "" : " Double tap to check for updates."));
+    }
+
+    /**
+     * Opens one of Settings' own pages over its list ({@code page}: the Customer messages or History & places page),
+     * or, with null, goes back to the list. Back from a page returns to the list, and from the list to the homepage.
+     */
+    private void showSettingsPage(ScrollView page) {
+        settingsSubPage = page;
+        showSettings(true);
     }
 
     /** The configured ways to tip, to choose from; each opens only at the user's tap. */
@@ -2243,12 +2400,12 @@ public final class MainActivity extends Activity implements Updater.Busy {
         verdictTile.show(latest, readyForOffers, System.currentTimeMillis(), route);
     }
 
-    /** Settings' rows: what needs a fix and where the accountless updater stands. */
+    /** Settings' rows: what needs a fix, each group's line, and where the accountless updater stands. */
     private void refreshSettings() {
         alertsOff.update(alertsAllowed.get());
         doorDashAlerts.update(!FilterStore.doorDashChannelAlerts(this));
         battery.update(!batteryRestricted.get());
-        ui.setRow(updatesRow, "Updates", Updater.status(this));
+        showVersionLine();
         // What waits to send is read only while Settings shows, and as it opens.
         if (showingSettings) ui.setRow(feedbackRow, FeedbackDialogs.SETTINGS, Feedback.status(this));
         boolean diagnostics = Feedback.diagnosticsOn(this);
@@ -2256,6 +2413,12 @@ public final class MainActivity extends Activity implements Updater.Busy {
         boolean messagesOn = CustomerMessageStore.enabled(this);
         if (customerMessagesToggle != null && customerMessagesToggle.isChecked() != messagesOn) {
             customerMessagesToggle.setChecked(messagesOn);
+        }
+        // The Customer messages row (0.6.86): off, or on with its style, its GPS and whether dash steps are automated.
+        if (messagesRow != null) {
+            ui.setRow(messagesRow, CustomerMessageDialogs.SWITCH_TITLE, !messagesOn ? "Off"
+                    : "On · " + CustomerMessageStore.summary(this)
+                            + (DashAutomationStore.enabled(this) ? " · dash steps automated" : ""));
         }
         if (messagesGps != null) {
             boolean precise = preciseLocationAllowed.get();
@@ -2273,9 +2436,16 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (dashAutomationToggle != null) {
             boolean automate = DashAutomationStore.enabled(this);
             if (dashAutomationToggle.isChecked() != automate) dashAutomationToggle.setChecked(automate);
-            dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
+            String line = dashAutomationLine();
+            if (!line.equals(shownAutomationLine)) {
+                shownAutomationLine = line;
+                dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, line));
+            }
         }
     }
+
+    /** The automation switch's second line as last set, so a refresh sets its words only when they change. */
+    private String shownAutomationLine;
 
     /** The automation switch's line: what it does, or that it needs customer messages on to do anything. */
     private String dashAutomationLine() {
@@ -2472,17 +2642,27 @@ public final class MainActivity extends Activity implements Updater.Busy {
             chart.setBarChanges(AutopilotStore.changes(this));
         }
         minimums.show(rules, CHART_COMPARISON, recentEntries);
-        offerClock = OfferClock.of(recentEntries, rules, ZoneId.systemDefault(), System.currentTimeMillis());
-        if (clockFace != null) clockFace.setBar(rules.autopilot ? rules.minimumScalePercent : 100);
+        hourBlocks = HourBlocks.of(recentEntries, ZoneId.systemDefault(), System.currentTimeMillis());
+        if (offersPanel != null) offersPanel.show(RecentOffers.of(recentEntries, rules));
         if (offerCaption != null && chart != null) refreshOfferCaption(chart.selectedEntry());
     }
 
-    /** What the clock means, then each slot on a line of its own (OfferClock.table). */
-    private void showClockDetails() {
-        if (offerClock == null) return;
+    /** What the hours strip means, then each block on a line of its own (HourBlocks.table). */
+    private void showHoursDetails() {
+        if (hourBlocks == null) return;
         OwnWindowTouches.show(new AlertDialog.Builder(this)
-                .setTitle(OfferClock.TITLE)
-                .setMessage(offerClock.details() + "\n\n" + offerClock.table())
+                .setTitle(HourBlocks.TITLE + " by time of day")
+                .setMessage(HourBlocks.DETAILS + "\n\n" + hourBlocks.table())
+                .setPositiveButton("OK", null));
+    }
+
+    /** What the recent offers' panel means. */
+    private void showRecentOffersDetails() {
+        RecentOffers.Stats stats = offersPanel == null ? null : offersPanel.stats();
+        String figures = RecentOffers.Panel.said(stats);
+        OwnWindowTouches.show(new AlertDialog.Builder(this)
+                .setTitle(RecentOffers.TITLE)
+                .setMessage(figures + "\n\n" + RecentOffers.DETAILS)
                 .setPositiveButton("OK", null));
     }
 
@@ -2491,24 +2671,24 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (entry == null || latest) {
             // No offer yet, or the latest: the tile at the top of the page shows it already (the owner, 11 October
             // 2026: the latest offer showed twice). Only another offer tapped on the skyline gets this caption; the
-            // row shows the offer clock instead (0.6.2), its current slot following the clock on the wall.
+            // row shows the hours strip instead (0.6.86), its current block following the clock on the wall.
             if (offerCaption.length() > 0) offerCaption.setText("");
-            // A new slot, or another time zone (travel, or the zone changed in Settings): the offers sort afresh.
+            // A new hour, or another time zone (travel, or the zone changed in Settings): the offers sort afresh.
             long now = System.currentTimeMillis();
             ZoneId zone = ZoneId.systemDefault();
-            if (offerClock != null && !offerClock.current(now, zone)) {
-                offerClock = OfferClock.of(recentEntries, FilterStore.load(this), zone, now);
+            if (hourBlocks != null && !hourBlocks.current(now, zone)) {
+                hourBlocks = HourBlocks.of(recentEntries, zone, now);
             }
-            clockFace.show(offerClock);
-            String said = offerClock == null ? null : offerClock.said();
+            hoursFace.show(hourBlocks);
+            String said = hourBlocks == null ? null : hourBlocks.said();
             CharSequence heard = offerCaption.getContentDescription();
             if (!java.util.Objects.equals(said, heard == null ? null : heard.toString())) {
                 offerCaption.setContentDescription(said);
             }
-            offerCaption.setClickable(offerClock != null);
+            offerCaption.setClickable(hourBlocks != null);
             return;
         }
-        clockFace.show(null);
+        hoursFace.show(null);
         String label = "Selected · "
                 + (entry.facts.payCents == null ? "Pay unread" : DecisionLog.money(entry.facts.payCents))
                 + " · " + captionOutcome(entry);
@@ -3063,6 +3243,10 @@ public final class MainActivity extends Activity implements Updater.Busy {
         boolean needsAllTheTime = permitted && unlocated > 0 && !locationAlways.get();
         location.update(!on || permitted);
         locationAllTheTime.update(!on || !needsAllTheTime);
+        // Settings' History & places row (0.6.86): the map's state, a fix it waits for, and that Clear history is there.
+        ui.setRow(historyRow, HISTORY_PAGE, !on ? "Offer map off · Clear history"
+                : !permitted ? "The offer map needs location"
+                : needsAllTheTime ? "The offer map needs location all the time" : "Offer map on · Clear history");
         if (!on) {
             areaMap.setEmptyMessage("Tap to map where offers pay best");
         } else if (!permitted) {
@@ -3101,16 +3285,18 @@ public final class MainActivity extends Activity implements Updater.Busy {
 
     /**
      * Each part of the homepage only once it works (0.6.26; the owner: "all ui on screen needs to be justified by what
-     * is currently functional"): the skyline and its caption from the first offer, the map and its area's line while
-     * the map is on with location allowed (Settings has its switch and its fix). Hidden, a part keeps its room, so
-     * nothing else moves as it comes.
+     * is currently functional"): the skyline, its hours strip and the recent offers' panel from the first offer (kept
+     * room while hidden, so nothing moves as they come); Places while the map is on with location allowed, and from
+     * 0.6.86 none of its room otherwise, which goes to the skyline (Settings has its switch and its fix).
      */
     private void showWhenWorks() {
         boolean offers = !recentEntries.isEmpty();
         boolean map = AreaMap.enabled(this) && locationAllowed.get();
         show(chart, offers);
         show(offerCaption, offers);
-        show(areaMap, map);
+        if (offersPanel != null) show(offersPanel, offers);
+        int mapVisibility = map ? View.VISIBLE : View.GONE;
+        if (areaMap.getVisibility() != mapVisibility) areaMap.setVisibility(mapVisibility);
         if (!map && areaLine.getVisibility() == View.VISIBLE) areaLine.setVisibility(View.INVISIBLE);
         else if (map && areaLine.getVisibility() == View.INVISIBLE) areaLine.setVisibility(View.VISIBLE);
     }

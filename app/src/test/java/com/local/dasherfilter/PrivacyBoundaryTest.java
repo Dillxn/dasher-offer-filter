@@ -631,8 +631,9 @@ public class PrivacyBoundaryTest {
     }
 
     /**
-     * Settings' own Clear history, tapped and confirmed on the page as the user does it (the test above takes its steps
-     * one by one): its words name both things of Autopilot's that go, and afterwards no acceptance-rate reading and no
+     * Settings' own Clear history (on its History & places page from 0.6.86), tapped and confirmed on the page as the
+     * user does it (the test above takes its steps one by one): its words name both things of Autopilot's that go, and
+     * afterwards no acceptance-rate reading and no
      * note of the last bar change remain on the phone: not in Autopilot's store, its details or the reports the user
      * can send, and no copy of the rate in the log. Settings takes the steps in the order above: Autopilot after the
      * history (its fresh plan counts no offers) and before the logs (the plan line it logged as it cleared went with
@@ -675,6 +676,9 @@ public class PrivacyBoundaryTest {
             android.view.View content = activity.get().findViewById(android.R.id.content);
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             AndroidAdapterTestBase.iconDescribed(content, "Settings").performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            // Clear history is on Settings' History & places page (0.6.86).
+            AndroidAdapterTestBase.shownTextContaining(content, MainActivity.HISTORY_PAGE).performClick();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             org.robolectric.shadows.ShadowAlertDialog.reset();
             AndroidAdapterTestBase.shownButton(content, "Clear history").performClick();

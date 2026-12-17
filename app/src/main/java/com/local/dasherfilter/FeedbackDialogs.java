@@ -52,7 +52,9 @@ final class FeedbackDialogs implements Feedback.Listener {
     }
 
     static final String TITLE = "Send feedback";
-    static final String SETTINGS = "Feedback";
+    static final String SETTINGS = "Feedback & help";
+    /** The form's first line (0.6.86): the website's install and setup guide, opened in the browser at the user's tap. */
+    static final String SETUP_GUIDE = "Setup guide · " + BetaProgram.HELP_DETAIL;
 
     /**
      * What Report this offer says it sends, and Send is the consent to it: all of what OfferReport carries
@@ -227,6 +229,10 @@ final class FeedbackDialogs implements Feedback.Listener {
         final boolean report = offer == null && draft.afterStop;
         openReport = report;
         LinearLayout frame = frame();
+        // Settings' Help row moved here (0.6.86): Feedback & help opens this form, the setup guide first.
+        Button guide = ui.link(SETUP_GUIDE, this::openSetupGuide);
+        guide.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        frame.addView(guide, Ui.matchWidth());
         frame.addView(small("No account, name or email. Tap Send to submit feedback to the developer."), Ui.matchWidth());
         frame.addView(small("About"), Ui.matchWidth());
         Button about = ui.link(offer != null ? offerLabel(offer)
@@ -321,6 +327,18 @@ final class FeedbackDialogs implements Feedback.Listener {
             waitingFor = offer == null ? Feedback.sendFeedback(activity, draft.category, typed, with, reuse)
                     : Feedback.sendOfferReport(activity, offer, draft.problem, typed, reuse);
         });
+    }
+
+    /** The website's install and setup guide in the browser; the app sends nothing with it. */
+    private void openSetupGuide() {
+        try {
+            activity.startActivity(BetaProgram.help());
+        } catch (RuntimeException error) {
+            DiagnosticLog.log(activity, "ui", "Android could not open the setup guide: "
+                    + error.getClass().getSimpleName());
+            android.widget.Toast.makeText(activity, "Android couldn't open that screen.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** All retained recent offers, newest first, reachable from Settings without another reporting route. */

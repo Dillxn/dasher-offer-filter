@@ -48,6 +48,8 @@ final class Scenery extends Drawable {
 
     private final Part part;
     private final Ui ui;
+    /** Where across the sky the sun (or moon) stands: past a Settings page's longer title it stands further right. */
+    private float sunShare = 0.66f;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -122,6 +124,13 @@ final class Scenery extends Drawable {
         dashes.getFillPath(road, roadDashes);
     }
 
+    /** Puts the sun (or moon) at {@code share} of the sky's width (0.66 unless set), past a longer title. */
+    Scenery sunAt(float share) {
+        sunShare = share;
+        invalidateSelf();
+        return this;
+    }
+
     @Override public void draw(Canvas canvas) {
         if (part == Part.SKY) drawSky(canvas);
         else drawGround(canvas);
@@ -142,7 +151,7 @@ final class Scenery extends Drawable {
         float width = bounds.width();
         float height = bounds.height();
         // Off to the right of the title, clear of the round button at the edge.
-        float sunX = bounds.left + width * 0.66f;
+        float sunX = bounds.left + width * sunShare;
         float sunY = bounds.top + height * 0.5f;
         slide(canvas, STARS_DEPTH);
         drawStars(canvas, bounds);

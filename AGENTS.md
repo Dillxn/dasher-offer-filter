@@ -2,6 +2,10 @@
 
 - "you never for any project need approval if you're using best judgment": make the call with best judgment, do it, and say what was decided and why (release notes, the commit, a line to the owner). Every "needs a new owner decision", "not approved" or "ask the owner" below is a decision to make on best judgment in that way. Still ask only when the choice is genuinely the owner's own (their money, accounts or identity, or a product direction they have not set), and never weaken the safety rules below (taps only on the declined offer's own controls, the user's touch always wins, local-only signing, privacy, consent).
 
+# Publishing (the owner, 17 December 2026)
+
+- "yes no need to wait for me to confirm publishing": a release that passed tools/sign-local.sh's gate is published without asking first (tools/publish-repo-feed.py from the committed source, release/ in its own commit, both pushed to main, Render's deploy triggered by hand, tools/verify_channel.py), then the owner is told what shipped. Every gate and verification step still runs.
+
 # Unit tests (the owner, 22 October 2026)
 
 - "let's remove all unit tests from the codebase"; asked on a card, he then chose to keep the safety, privacy and consent tests. Removed: 196 of the app's 216 test sources and a test resource (4,209 tests at 0.6.30 became 320), the tools' Python tests, the offline-evidence tests and the feedback service's lib.test.ts. The branch claude/last-with-unit-tests keeps the last commit that had them.
