@@ -43,6 +43,14 @@ final class CustomerMessages {
      * situational timing needs work"), so a card never flashes up over a screen passing by on the way to the next.
      */
     static final long CARD_SETTLE_MS = 2_000L;
+    /** How long Dasher's at-store screen stands before the arrived message goes (0.6.87). */
+    static final long ARRIVED_SETTLE_MS = 1_500L;
+    /**
+     * Automate dash steps' hello and on-my-way go only this soon after their leg began (0.6.87): one held back
+     * longer (Dasher's directions up all the way) would come late, and its directions would open where you already
+     * are. They are then left out, and the next step goes as usual.
+     */
+    static final long AUTO_STEP_WITHIN_MS = 3 * 60_000L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -54,7 +62,14 @@ final class CustomerMessages {
         GREETING("Greeting", "Pickup"),
         WAITING_UPDATE("Wait update", "Waiting at store"),
         ON_THE_WAY("On the way", "Heading to customer"),
-        DROP_OFF("Drop-off", "Order delivered");
+        DROP_OFF("Drop-off", "Order delivered"),
+        /**
+         * Automate dash steps (0.6.87; the owner: "when i arrive at the restaurant it should ... send the arrived
+         * message with the customer's name. this is the only time we should use their name"): sent once Dasher shows
+         * you at the store. Never a stage Dasher's screens are read as ({@link #detectStage}); a card shows it only when
+         * the automation could not send it. It follows the Greeting stage's switch.
+         */
+        ARRIVED("Arrived", "At the store");
 
         final String title;
         final String subtitle;
@@ -64,9 +79,14 @@ final class CustomerMessages {
             this.subtitle = subtitle;
         }
 
+        /** The next of the four card stages (a hand-picked stage cycles among them; never {@link #ARRIVED}). */
         Stage next() {
-            Stage[] all = values();
-            return all[(ordinal() + 1) % all.length];
+            switch (this) {
+                case GREETING: return WAITING_UPDATE;
+                case WAITING_UPDATE: return ON_THE_WAY;
+                case ON_THE_WAY: return DROP_OFF;
+                default: return GREETING;
+            }
         }
     }
 
@@ -150,6 +170,13 @@ final class CustomerMessages {
             this.usedEmojis = usedEmojis == null ? Collections.emptySet()
                     : Collections.unmodifiableSet(new LinkedHashSet<>(usedEmojis));
             this.proximity = proximity;
+        }
+
+        /** The same facts with no customer name in the message's words (0.6.87): the send stays bound to the name. */
+        DeliveryContext withoutName() {
+            return new DeliveryContext("", storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity);
         }
 
         DeliveryContext withPrior(boolean priorMessage, boolean waitUpdate, Set<String> used) {
@@ -268,7 +295,20 @@ final class CustomerMessages {
             "pick up by ", "pickup by ", "pick up from ", "pickup from ", "pick up at ", "pickup at ");
     private static final List<String> HEADING_TO_PICKUP_LABELS = Arrays.asList(
             "arrived at store", "arrived at pickup", "head to store", "navigate to store",
-            "heading to store", "drive to store");
+            "heading to store", "drive to store",
+            // Shown on the way to the store too (0.6.87: Dasher's own directions there list them, as the owner's
+            // report of 13 October 2026 showed), so the pickup leg's, never proof of being at the store.
+            "pickup instructions", "pick-up instructions", "merchant instructions");
+    /**
+     * Dasher's drive to the store (0.6.87): its turn-by-turn directions ("Arriving at", "mph", "Exit", "Heading to
+     * Bubbakoo's Burritos", as the owner's report of 13 October 2026 captured them) or its pickup screen still offering
+     * Arrived at store. Whatever pickup words show beside them, the dasher is not at the store yet.
+     */
+    private static final Set<String> HEADING_TO_STORE_EXACT = new HashSet<>(Arrays.asList(
+            "arrived at store", "arrived at pickup", "arriving at", "arriving soon", "mph", "exit",
+            "head to store", "navigate to store", "heading to store", "drive to store"));
+    private static final List<String> HEADING_TO_STORE_PREFIXES = Arrays.asList(
+            "heading to ", "arriving at ", "navigate to ");
 
     /** Post-arrival pickup/shopping labels proving the dasher is actually at the store. */
     private static final List<String> AT_STORE_PREFIXES = Arrays.asList(
@@ -282,7 +322,7 @@ final class CustomerMessages {
             "take receipt photo", "receipt photo", "verify pickup", "confirm order", "confirm items",
             "picked up order", "mark as picked up", "got order", "pick up order", "pickup order",
             "pick up the order", "grab order", "pickup steps", "pick-up steps", "confirm pickup steps",
-            "pickup instructions", "pick-up instructions", "merchant instructions", "show order to staff",
+            "show order to staff",
             "check in", "check items", "bag sealed", "order ready",
             "waiting for your order", "waiting for order", "while you wait",
             "order still being prepared", "still being prepared",
@@ -705,9 +745,17 @@ final class CustomerMessages {
         return false;
     }
 
-    /** Whether Dasher's screen proves the dasher has arrived at the pickup store (post-arrival controls). */
+    /**
+     * Whether Dasher's screen proves the dasher has arrived at the pickup store (post-arrival controls), never while
+     * it still shows the drive there ({@link #stillHeadingToStore}).
+     */
     static boolean isAtStoreScreen(List<String> labels) {
-        return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES);
+        return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES) && !stillHeadingToStore(labels);
+    }
+
+    /** Whether Dasher still shows the drive to the store: its directions, or Arrived at store still to tap (0.6.87). */
+    static boolean stillHeadingToStore(List<String> labels) {
+        return showsExact(labels, HEADING_TO_STORE_EXACT) || showsAny(labels, null, HEADING_TO_STORE_PREFIXES);
     }
 
     /** Whether Dasher's screen is on the pickup leg (heading to store OR already at store). */
@@ -877,6 +925,9 @@ final class CustomerMessages {
             case ON_THE_WAY:
                 body = composeOnTheWay(c, tone, emojiOn, used, name, store, variant);
                 break;
+            case ARRIVED:
+                body = composeArrived(c, tone, part, emojiOn, used, name, store, variant);
+                break;
             case DROP_OFF:
             default:
                 body = composeDropOff(c, tone, part, emojiOn, used, name, store, variant);
@@ -918,7 +969,9 @@ final class CustomerMessages {
         String atPlace = store.isEmpty() ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
 
-        boolean atStoreNow = c.arrivedAtStore || (c.proximity != null && c.proximity.isAtPickup());
+        // At the store only by Dasher's screen or a precise fix (0.6.87: a coarse fix spans a mile and a half).
+        boolean atStoreNow = c.arrivedAtStore
+                || (c.proximity != null && c.proximity.isAtPickup() && c.proximity.preciseFix);
         String action;
         if (c.shopping) {
             if (c.activelyShopping) {
@@ -973,6 +1026,43 @@ final class CustomerMessages {
 
         if (c.stacked) {
             action = action + " (Batched route)";
+        }
+        return salutation + " " + action;
+    }
+
+    /**
+     * You are at the store (0.6.87): the one message that greets the customer by name, whatever was sent before, so
+     * an earlier hello carried no name. Only what Dasher showed: the store's name, a read item's emoji, shopping.
+     */
+    private static String composeArrived(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
+                                         boolean emojiOn, Set<String> used, String name, String store,
+                                         int variant) {
+        String openerEmoji = takeStageEmoji(emojiOn, used, "👋", "📍");
+        String foodEmoji = takeOrderEmoji(c, emojiOn, used, false);
+        String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
+        String atPlace = store.isEmpty() ? "the store" : store;
+        String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
+        String action;
+        if (c.shopping) {
+            action = tone == CustomerMessageStore.Tone.PROFESSIONAL
+                    ? "I'm at " + atPlace + " to shop your order" + emojiTail + "; I'll message if anything needs a sub."
+                    : "I'm at " + atPlace + " to shop your order" + emojiTail + " — I'll text if anything's out!";
+        } else if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+            action = variant == 0
+                    ? "I've arrived at " + atPlace + " for your order" + emojiTail + "."
+                    : "I'm at " + atPlace + " picking up your order" + emojiTail + ".";
+        } else if (tone == CustomerMessageStore.Tone.CASUAL) {
+            action = variant == 0
+                    ? "Just got to " + atPlace + " for your order" + emojiTail + "!"
+                    : variant == 1
+                    ? "I'm at " + atPlace + " grabbing your order" + emojiTail + "!"
+                    : "Here at " + atPlace + " for your order" + emojiTail + "!";
+        } else {
+            action = variant == 0
+                    ? "I'm at " + atPlace + " picking up your order" + emojiTail + "!"
+                    : variant == 1
+                    ? "Just got to " + atPlace + " for your order" + emojiTail + "!"
+                    : "Here at " + atPlace + " for your order" + emojiTail + "!";
         }
         return salutation + " " + action;
     }
@@ -1216,6 +1306,29 @@ final class CustomerMessages {
 
     // ---- Stateful in-memory delivery lifecycle tracker (scanner thread) ----
 
+    /** What Automate dash steps does next (0.6.87): a message (then directions, or not), or directions alone. */
+    static final class AutoStep {
+        final Stage stage;
+        /** The message to send; null for directions alone. */
+        final Prompt prompt;
+        /** Whether GPS directions open after it (always for directions alone). */
+        final boolean directions;
+
+        private AutoStep(Stage stage, Prompt prompt, boolean directions) {
+            this.stage = stage;
+            this.prompt = prompt;
+            this.directions = directions;
+        }
+
+        static AutoStep message(Prompt prompt, boolean directions) {
+            return new AutoStep(prompt.stage, prompt, directions);
+        }
+
+        static AutoStep directions(Stage stage) {
+            return new AutoStep(stage, null, true);
+        }
+    }
+
     /**
      * Tracks one active delivery's messaging state strictly in memory. Enforces factual grounding (GPS proximity
      * relative to pickup and destination, post-arrival store timing, fresh live ETA, clean per-customer isolation),
@@ -1248,6 +1361,16 @@ final class CustomerMessages {
         private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
         private final EnumSet<Stage> dismissed = EnumSet.noneOf(Stage.class);
         private final Set<String> usedEmojis = new LinkedHashSet<>();
+        /** Whether Automate dash steps is on (0.6.87): its stages go without a card unless it gave up on one. */
+        private boolean automating;
+        /** Stages Automate dash steps has started on this customer's delivery (each at most once). */
+        private final EnumSet<Stage> autoHandled = EnumSet.noneOf(Stage.class);
+        /** Stages it could not send (no name, your touch, no chat): their cards show instead. */
+        private final EnumSet<Stage> autoGaveUp = EnumSet.noneOf(Stage.class);
+        /** Whether the arrival step (leave directions, tap Arrived at store) ran for this pickup. */
+        private boolean arrivalAttempted;
+        /** When each stage first showed for this customer (the hello's and on-my-way's time limit). */
+        private final java.util.EnumMap<Stage, Long> stageFirstSeenAt = new java.util.EnumMap<>(Stage.class);
 
         void onOfferAccepted(String offerStore, Integer stops, boolean isShopping, long uptimeMs) {
             if (!active || detectedStage == Stage.DROP_OFF) startNew(uptimeMs);
@@ -1308,6 +1431,10 @@ final class CustomerMessages {
                     detectedStage = null;
                     usedEmojis.clear();
                     manualStage = null;
+                    autoHandled.clear();
+                    autoGaveUp.clear();
+                    stageFirstSeenAt.clear();
+                    if (pickup) arrivalAttempted = false;
                 }
                 customerFirstName = readCustomer;
             }
@@ -1316,7 +1443,7 @@ final class CustomerMessages {
                 arrivedAtStore = true;
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
             }
-            if (showsAny(labels, ACTIVE_SHOPPING_LABELS, null)) {
+            if (showsAny(labels, ACTIVE_SHOPPING_LABELS, null) && !stillHeadingToStore(labels)) {
                 shopping = true;
                 arrivedAtStore = true;
                 activelyShopping = true;
@@ -1382,6 +1509,7 @@ final class CustomerMessages {
                 if (detectedStage == null || stage.ordinal() >= detectedStage.ordinal()) {
                     if (stage != detectedStage) stageSinceMs = uptimeMs;
                     detectedStage = stage;
+                    if (!stageFirstSeenAt.containsKey(stage)) stageFirstSeenAt.put(stage, uptimeMs);
                 }
             }
             return currentPrompt(uptimeMs, hourOfDay, config, proximity);
@@ -1424,9 +1552,21 @@ final class CustomerMessages {
                 // Promote pickup -> WAITING_UPDATE once actual post-arrival store wait time reaches 5 min.
                 if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
                         && uptimeMs >= atStoreSinceMs && uptimeMs - atStoreSinceMs >= WAIT_PROMPT_MS
-                        && (sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING))) {
+                        && (sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING)
+                                || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED))) {
                     target = Stage.WAITING_UPDATE;
                     detectedStage = Stage.WAITING_UPDATE;
+                }
+                // Automate dash steps (0.6.87) sends the hello, the arrived message and on-my-way itself: their cards
+                // show only once it gave up on one (a stacked delivery's cards show as before: it sends none there).
+                if (automating && !stacked) {
+                    if (target == Stage.GREETING && !leftPickup) {
+                        Stage auto = arrivedAtStore ? Stage.ARRIVED : Stage.GREETING;
+                        if (!autoGaveUp.contains(auto)) return null;
+                        target = auto;
+                    } else if (target == Stage.ON_THE_WAY && !autoGaveUp.contains(Stage.ON_THE_WAY)) {
+                        return null;
+                    }
                 }
                 if (!config.stageEnabled(target) || sent.contains(target) || dismissed.contains(target)) {
                     return null;
@@ -1462,9 +1602,112 @@ final class CustomerMessages {
         }
 
         void dismiss() {
-            Stage target = manualStage != null ? manualStage : detectedStage;
+            dismiss(null);
+        }
+
+        /** Skip on a card: its own stage (the arrived message's card is shown over the pickup stage). */
+        void dismiss(Stage shown) {
+            Stage target = shown != null ? shown : manualStage != null ? manualStage : detectedStage;
             if (target != null) dismissed.add(target);
             manualStage = null;
+        }
+
+        /** Whether Automate dash steps is on; asked again at every delivery screen read. */
+        void setAutomating(boolean on) {
+            automating = on;
+        }
+
+        /**
+         * What Automate dash steps does next on this delivery (0.6.87), or null: once Dasher's stage has stood
+         * {@link #CARD_SETTLE_MS}, a message to send (with GPS directions after it, or none), or directions alone.
+         * Each stage at most once per customer ({@link #markAutoHandled}).
+         *
+         * <ul>
+         *   <li>On the way to the store: a hello without the customer's name, then directions to the store. Not
+         *   when GPS already places you at the store: the arrival step and its message come first.</li>
+         *   <li>Dasher shows you at the store (after the arrival step's tap, or yours): the arrived message, the one
+         *   that names the customer, a moment after.</li>
+         *   <li>Picked up (Dasher's drop-off leg): on-my-way, then directions to the customer; not once GPS places you
+         *   at the customer.</li>
+         * </ul>
+         *
+         * The drop-off is left to you. A stage whose message is off, already sent or skipped, or a stacked delivery
+         * (several customers: messages stay cards there), gets its directions alone.
+         */
+        AutoStep autoStep(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config,
+                          DeliveryLocation.Proximity proximity) {
+            if (!active || !automating || config == null || !config.enabled || manualStage != null) return null;
+            if (proximity != null) lastProximity = proximity;
+            Stage at = detectedStage;
+            if (at == null || settleRemainingMs(uptimeMs) > 0) return null;
+            if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
+                if (arrivedAtStore) {
+                    if (autoHandled.contains(Stage.ARRIVED) || stacked || !config.greeting
+                            || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
+                        return null;
+                    }
+                    // Dasher's at-store screen has stood a moment: its tap may still be drawing.
+                    if (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs < ARRIVED_SETTLE_MS) return null;
+                    return AutoStep.message(buildPrompt(Stage.ARRIVED, snapshot(uptimeMs), config, hourOfDay, 0,
+                            false), false);
+                }
+                if (autoHandled.contains(Stage.GREETING) || late(Stage.GREETING, uptimeMs)) return null;
+                if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
+                if (stacked || !config.greeting || sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING)
+                        || sent.contains(Stage.ARRIVED)) {
+                    return AutoStep.directions(Stage.GREETING);
+                }
+                DeliveryContext context = snapshot(uptimeMs);
+                Prompt named = buildPrompt(Stage.GREETING, context.withoutName(), config, hourOfDay, 0, false);
+                return AutoStep.message(new Prompt(Stage.GREETING, named.badge, named.contextHint, named.message,
+                        named.variantIndex, named.variantCount, false, customerFirstName), true);
+            }
+            if (at == Stage.ON_THE_WAY) {
+                if (autoHandled.contains(Stage.ON_THE_WAY) || late(Stage.ON_THE_WAY, uptimeMs)) return null;
+                if (lastProximity != null && lastProximity.isNearDestination()) return null;
+                if (stacked || !config.onTheWay || sent.contains(Stage.ON_THE_WAY)
+                        || dismissed.contains(Stage.ON_THE_WAY)) {
+                    return AutoStep.directions(Stage.ON_THE_WAY);
+                }
+                DeliveryContext context = snapshot(uptimeMs);
+                // The arrived message named the customer: no name again (only an on-my-way with nothing before it
+                // greets by name, as a card's does).
+                DeliveryContext words = context.hasPriorMessage ? context.withoutName() : context;
+                Prompt built = buildPrompt(Stage.ON_THE_WAY, words, config, hourOfDay, 0, false);
+                return AutoStep.message(new Prompt(Stage.ON_THE_WAY, built.badge, built.contextHint, built.message,
+                        built.variantIndex, built.variantCount, false, customerFirstName), true);
+            }
+            return null;
+        }
+
+        /** Whether {@code stage}'s leg began more than {@link #AUTO_STEP_WITHIN_MS} ago. */
+        private boolean late(Stage stage, long uptimeMs) {
+            Long since = stageFirstSeenAt.get(stage);
+            return since != null && uptimeMs >= since && uptimeMs - since > AUTO_STEP_WITHIN_MS;
+        }
+
+        /** The automation started on {@code stage} (sent or not, it is not started again for this customer). */
+        void markAutoHandled(Stage stage) {
+            if (stage != null) autoHandled.add(stage);
+        }
+
+        /** The automation could not send {@code stage}'s message: its card shows, to send by hand. */
+        void markAutoGaveUp(Stage stage) {
+            if (stage != null) autoGaveUp.add(stage);
+        }
+
+        /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
+        boolean headingToStore() {
+            return active && !arrivedAtStore && !leftPickup
+                    && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE);
+        }
+
+        boolean arrivalAttempted() {
+            return arrivalAttempted;
+        }
+
+        void markArrivalAttempted() {
+            arrivalAttempted = true;
         }
 
         void markSent(Stage stage, String sentText, long uptimeMs) {
@@ -1529,6 +1772,10 @@ final class CustomerMessages {
             sent.clear();
             dismissed.clear();
             usedEmojis.clear();
+            autoHandled.clear();
+            autoGaveUp.clear();
+            stageFirstSeenAt.clear();
+            arrivalAttempted = false;
         }
 
         private void startNew(long uptimeMs) {

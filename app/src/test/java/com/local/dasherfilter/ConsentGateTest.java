@@ -166,7 +166,7 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         int words = 0;
         for (String[] point : Consent.POINTS) words += (point[0] + " " + point[1]).split("\\s+").length;
         assertTrue(words + " words", words <= 420);
-        assertEquals("55 (0.6.84): optional Automate dash steps and recipient-checked customer messages", 55,
+        assertEquals("56 (0.6.87): Automate dash steps sends the customer messages and taps Arrived at store", 56,
                 Consent.VERSION);
         // 0.6.17 (notice 25): what DoorDash's terms say, plainly, and that the app is such a tool.
         String account = point("Your Dasher account.");
@@ -184,8 +184,10 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
                 "briefly turn offer sound down",
                 "keep your unlocked screen on during a dash",
                 "Auto-accept is off unless you turn it on in Settings.",
-                // 0.6.84 (notice 55): Automate dash steps, off unless turned on, taps Directions.
-                "So is Automate dash steps, which taps Dasher's Directions after the picked-up message.",
+                // 0.6.84 (notice 55): Automate dash steps, off unless turned on, taps Directions. 0.6.87 (notice 56):
+                // it also sends the default customer messages and taps Arrived at store by itself.
+                "So is Automate dash steps, which sends your customer messages and taps Dasher's Directions and "
+                        + "Arrived at store by itself.",
                 "Your touch stops it."}) {
             assertTrue(fact, does.contains(fact));
         }
@@ -404,9 +406,10 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         // 49, an accept moves them together by its score; 50, per-measure raises and an accept bar; 51, that bar set
         // up or down to an accept's score; 52, scores and the bar against your best accept; 53, optional customer
         // delivery lifecycle messages; 54, optional GPS awareness relative to pickup and drop-off for customer messages;
-        // 55, optional Automate dash steps and recipient-checked customer messages.
+        // 55, optional Automate dash steps and recipient-checked customer messages; 56, Automate dash steps sends the
+        // customer messages and taps Arrived at store by itself.
         // A phone that accepted 14 (0.5.0) sees it again too.
-        assertEquals(55, Consent.VERSION);
+        assertEquals(56, Consent.VERSION);
         app.getSharedPreferences(Consent.PREFS, android.content.Context.MODE_PRIVATE).edit()
                 .putInt(Consent.ACCEPTED_VERSION, 14).commit();
         assertFalse("the old notice cannot authorize filtering after this update", Consent.accepted(app));

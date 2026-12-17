@@ -1048,6 +1048,16 @@ public final class OfferFilterService extends AccessibilityService {
     private final DeliveryLocation.Tracker deliveryLocation = new DeliveryLocation.Tracker();
     private CustomerMessages.Prompt messagePrompt;
     private CustomerMessageSender.Session messageSend;
+    /**
+     * Automate dash steps' GPS watch on the way to the store (0.6.87): how often the phone's latest fix is looked at
+     * (no read of Dasher), and how long it must place you at the store before the arrival step starts.
+     */
+    private static final long ARRIVAL_CHECK_MS = 3_000L;
+    private static final long ARRIVAL_DWELL_MS = 5_000L;
+    /** When the watch first found you at the store this time (-1: not on its last look). */
+    private long arrivalSeenSince = -1;
+    private boolean dashFlowScheduled;
+    private final Runnable dashFlowTick = this::dashFlowCheck;
     private boolean messageSendTickScheduled;
     private volatile boolean messageSendWatched;
     private volatile long messageSendBeganAt;
@@ -1345,12 +1355,14 @@ public final class OfferFilterService extends AccessibilityService {
         if (stopped || session == null) return;
         long now = SystemClock.uptimeMillis();
         if (session.expired(now)) {
-            if (session.navigating) completeMessageSend(session.navFirstSeenAt >= 0 ? "nav_open" : "nav_deadline");
+            if (session.arriving) completeMessageSend("arrive_deadline");
+            else if (session.navigating) completeMessageSend(session.navFirstSeenAt >= 0 ? "nav_open" : "nav_deadline");
             else if (session.tappedSend) completeMessageSend("return_deadline");
             else cancelMessageSend("deadline", true);
             return;
         }
-        scanNow(now, session.navigating ? "dash flow directions" : "customer message send");
+        scanNow(now, session.arriving ? "dash flow arrival"
+                : session.navigating ? "dash flow directions" : "customer message send");
         // If scanNow returned early (e.g., transient null root during Delivery -> Chat animation), keep polling.
         if (!stopped && messageSend != null && !messageSendTickScheduled) {
             scheduleMessageSendTick(messageSend.navigating
@@ -2307,6 +2319,8 @@ public final class OfferFilterService extends AccessibilityService {
     static final String LAUNCH_OWN_TAP = "own tap";
     /** Dasher's gear on its Finding offers, tapped by the screen reader for an offer Dasher did not draw (0.6.14). */
     static final String LAUNCH_GEAR = "gear tap";
+    /** Automate dash steps' arrival bringing Dasher back over a navigation app (0.6.87). */
+    static final String LAUNCH_DASH_FLOW = "dash flow";
     /** After each start of Dasher, Android's list of windows is logged this long after it ("[launch] split + 5 s"). */
     static final long[] LAUNCH_LOOKS_MS = {5_000, 10_000};
     /**
@@ -3533,7 +3547,7 @@ public final class OfferFilterService extends AccessibilityService {
         Screen seen = screen;
         Rect area = active == this ? seen.area : null;
         // While GPS directions open (dash flow automation), Dasher giving way to a navigation app is the point.
-        if (messageSend != null && !messageSend.navigating) {
+        if (messageSend != null && !messageSend.navigating && !messageSend.arriving) {
             long checkNow = SystemClock.uptimeMillis();
             if (area == null) {
                 if (messageSend.dasherAbsentSince < 0) {
@@ -3577,11 +3591,6 @@ public final class OfferFilterService extends AccessibilityService {
     // ---- Customer delivery lifecycle messages (opt-in, zero-LLM, user-approved per send) ----
 
     /**
-     * Whether Dasher is currently on a delivery screen safe for customer lifecycle messages.
-     * Allows route screens that display their own figures (e.g. "$9.30 this offer" or "12 min"), while strictly
-     * excluding offers, confirmations, active declines, and financial/account screens.
-     */
-    /**
      * Whether Dasher shows turn-by-turn navigation (0.6.85; the owner: "message situational timing needs work"): you are
      * driving, so no message card shows over it. A card due meanwhile waits for the next delivery screen, a stop.
      */
@@ -3591,6 +3600,11 @@ public final class OfferFilterService extends AccessibilityService {
                 || CustomerMessageSender.isInAppNavScreen(labels));
     }
 
+    /**
+     * Whether Dasher is currently on a delivery screen safe for customer lifecycle messages.
+     * Allows route screens that display their own figures (e.g. "$9.30 this offer" or "12 min"), while strictly
+     * excluding offers, confirmations, active declines, and financial/account screens.
+     */
     private boolean isRouteForMessages() {
         if (offerOnScreen || readShowsQuestion || offerDeclining || decliningOffer != null) return false;
         if (scene == DasherScene.ROUTE) return true;
@@ -3633,10 +3647,12 @@ public final class OfferFilterService extends AccessibilityService {
                 service.deliveryLocation.clear();
                 service.messagePrompt = null;
             } else if (service.messageTracker.isActive()) {
+                service.messageTracker.setAutomating(DashAutomationStore.enabled(service));
                 service.messagePrompt = service.messageTracker.currentPrompt(now,
                         CustomerMessages.currentLocalHour(), CustomerMessageStore.load(service),
                         service.deliveryLocation.current(service));
                 service.scheduleMessageCadence(now);
+                service.scheduleDashFlow(now);
             }
             service.syncOverlay();
         });
@@ -3649,6 +3665,8 @@ public final class OfferFilterService extends AccessibilityService {
             if (service.stopped) return;
             service.cancelMessageSend("cleared", false);
             service.scanner.removeCallbacks(service.messageCadenceTick);
+            service.scanner.removeCallbacks(service.dashFlowTick);
+            service.dashFlowScheduled = false;
             service.messageTracker.clear();
             service.deliveryLocation.clear();
             service.messagePrompt = null;
@@ -3676,9 +3694,11 @@ public final class OfferFilterService extends AccessibilityService {
         }
         DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                 () -> scanner.post(this::refreshMessagePromptForGps));
+        messageTracker.setAutomating(DashAutomationStore.enabled(this));
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
         scheduleMessageCadence(now);
+        maybeAutoStep(labels, now);
     }
 
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
@@ -3755,29 +3775,337 @@ public final class OfferFilterService extends AccessibilityService {
                 syncOverlay();
                 return;
             }
-            messageSend = new CustomerMessageSender.Session(
-                    prompt.stage, prompt.message, recipient, config.dasherName, now);
-            messageSend.recipientInitial = routeShown ? CustomerMessages.initialFor(shown, recipient) : "";
-            messageSend.stacked = messageTracker.isStacked();
-            messageSend.wantsDirections = prompt.stage == CustomerMessages.Stage.ON_THE_WAY
-                    && DashAutomationStore.enabled(this);
-            messageSendBeganAt = now;
-            messageSendWatched = true;
-            messagePrompt = null;
-            scanner.removeCallbacks(messageCadenceTick);
-            main.post(syncWatch);
-            DiagnosticLog.log(this, "messages", "customer message approved: stage=" + prompt.stage.name()
-                    + (messageSend.recipientInitial.isEmpty() ? "" : " (last initial shown)")
-                    + (messageSend.stacked ? " (stacked)" : "")
-                    + (messageSend.wantsDirections ? " (then GPS directions)" : ""));
-            syncOverlay();
-            scanner.removeCallbacks(messageSendTick);
-            messageSendTickScheduled = false;
+            // Automate dash steps' stages open directions after their message (0.6.87: the hello and on-my-way).
+            boolean directions = DashAutomationStore.enabled(this)
+                    && (prompt.stage == CustomerMessages.Stage.ON_THE_WAY
+                            || (prompt.stage == CustomerMessages.Stage.GREETING && messageTracker.headingToStore()));
+            startSend(prompt, recipient, routeShown ? CustomerMessages.initialFor(shown, recipient) : "", config,
+                    now, false, directions);
             scanNow(now, "customer message send");
             if (messageSend != null && !messageSendTickScheduled) {
                 scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
             }
         });
+    }
+
+    /**
+     * A send begins: approved on its card, or by Automate dash steps itself ({@code automatic}, 0.6.87). Bound to
+     * {@code recipient}; the reads that follow open the chat, check its title, paste and tap Send.
+     */
+    private void startSend(CustomerMessages.Prompt prompt, String recipient, String initial,
+                           CustomerMessageStore.Config config, long now, boolean automatic, boolean directions) {
+        messageSend = new CustomerMessageSender.Session(
+                prompt.stage, prompt.message, recipient, config.dasherName, now);
+        messageSend.recipientInitial = initial;
+        messageSend.stacked = messageTracker.isStacked();
+        messageSend.automatic = automatic;
+        messageSend.wantsDirections = directions;
+        messageSendBeganAt = now;
+        messageSendWatched = true;
+        messagePrompt = null;
+        scanner.removeCallbacks(messageCadenceTick);
+        main.post(syncWatch);
+        DiagnosticLog.log(this, automatic ? "dashflow" : "messages", (automatic
+                ? "sending the " + prompt.stage.name() + " message by itself" : "customer message approved: stage="
+                        + prompt.stage.name())
+                + (messageSend.recipientInitial.isEmpty() ? "" : " (last initial shown)")
+                + (messageSend.stacked ? " (stacked)" : "")
+                + (messageSend.wantsDirections ? " (then GPS directions)" : ""));
+        syncOverlay();
+        scanner.removeCallbacks(messageSendTick);
+        messageSendTickScheduled = false;
+    }
+
+    // ---- Automate dash steps, end to end (0.6.87) ----
+
+    /**
+     * Whether Automate dash steps may act: its switch and Customer delivery messages on, the current notice accepted
+     * (the owner, 17 December 2026: "let's just go ahead and assume some default messages will be sent if auto steps
+     * is toggled on. so it should be gps aware").
+     */
+    private boolean dashFlowReady() {
+        return !stopped && !scannerFaulted && Consent.accepted(this) && CustomerMessageStore.enabled(this)
+                && DashAutomationStore.enabled(this);
+    }
+
+    /**
+     * After a delivery screen is read: the automation's next step, when one is due ({@link
+     * CustomerMessages.Tracker#autoStep}): a message sent by itself (the hello, the arrived message, on-my-way),
+     * directions after it, or directions alone. Never over an offer, its question, a decline, a chat or inbox, or
+     * with the phone locked; one step at a time.
+     */
+    private void maybeAutoStep(List<String> labels, long now) {
+        if (!dashFlowReady()) return;
+        // Never while Dasher shows turn-by-turn directions: you are driving, and a send would leave them.
+        if (messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null
+                || !phoneReadable() || !isRouteForMessages() || messageCardHeldForDriving()
+                || (labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
+                        || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)))) {
+            scheduleDashFlow(now);
+            return;
+        }
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        messageTracker.setAutomating(true);
+        CustomerMessages.AutoStep step = messageTracker.autoStep(now, CustomerMessages.currentLocalHour(), config,
+                deliveryLocation.current(this));
+        if (step == null) {
+            scheduleDashFlow(now);
+            return;
+        }
+        messageTracker.markAutoHandled(step.stage);
+        if (step.prompt == null) {
+            startDirections(step.stage, now, "the " + step.stage.name() + " step, no message", false);
+            return;
+        }
+        String recipient = step.prompt.recipient;
+        List<String> shown = sceneLabels;
+        boolean routeShown = shown != null && DasherScene.showsRoute(shown)
+                && !CustomerMessageSender.isChatOrInboxScreen(shown);
+        if (recipient.isEmpty() && routeShown && !messageTracker.isStacked()) {
+            recipient = CustomerMessages.soleCustomerFirstName(shown, config.dasherName);
+        }
+        String onScreen = routeShown ? CustomerMessages.soleCustomerFirstName(shown, config.dasherName) : "";
+        boolean stale = !recipient.isEmpty() && !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient);
+        if (recipient.isEmpty() || stale) {
+            // No name to check the chat against, or another customer's screen: nothing is sent; the card waits.
+            messageTracker.markAutoGaveUp(step.stage);
+            DiagnosticLog.log(this, "dashflow", "the " + step.stage.name() + " message was not sent by itself ("
+                    + (stale ? "the customer changed" : "no customer name shown to check the chat against")
+                    + "); its card shows");
+            if (step.directions) {
+                startDirections(step.stage, now, "the " + step.stage.name() + " step, its message left to you", false);
+            } else {
+                messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(), config,
+                        deliveryLocation.current(this));
+                syncOverlay();
+                scheduleDashFlow(now);
+            }
+            return;
+        }
+        startSend(step.prompt, recipient, routeShown ? CustomerMessages.initialFor(shown, recipient) : "", config,
+                now, true, step.directions);
+        // Inside a read: the send's first read comes from its tick.
+        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
+    /** The automation's watch again in {@link #ARRIVAL_CHECK_MS}, while it may have something to do on this delivery. */
+    private void scheduleDashFlow(long now) {
+        if (stopped || !dashFlowReady() || !messageTracker.isActive()) {
+            if (dashFlowScheduled) {
+                scanner.removeCallbacks(dashFlowTick);
+                dashFlowScheduled = false;
+            }
+            arrivalSeenSince = -1;
+            return;
+        }
+        if (dashFlowScheduled) return;
+        dashFlowScheduled = true;
+        scanner.postDelayed(dashFlowTick, ARRIVAL_CHECK_MS);
+    }
+
+    /** Whether the drive to the store is watched by GPS for the arrival step. */
+    private boolean arrivalWatchWanted() {
+        return dashFlowReady() && messageTracker.isActive() && messageTracker.headingToStore()
+                && !messageTracker.arrivalAttempted() && DeliveryLocation.hasPrecisePermission(this);
+    }
+
+    /**
+     * Every {@link #ARRIVAL_CHECK_MS} on a delivery with the automation on: a step whose stage was still settling, and
+     * on the way to the store, the phone's latest fix (nothing of Dasher read): at the store by a fresh precise fix,
+     * not driving past ({@link DeliveryLocation.Proximity#arrivedAtPickup}), for {@link #ARRIVAL_DWELL_MS}, the
+     * arrival step starts.
+     */
+    private void dashFlowCheck() {
+        dashFlowScheduled = false;
+        if (stopped) return;
+        long now = SystemClock.uptimeMillis();
+        if (!dashFlowReady() || !messageTracker.isActive()) {
+            arrivalSeenSince = -1;
+            return;
+        }
+        if (messageSend == null && screen.area != null && isRouteForMessages()) {
+            maybeAutoStep(sceneLabels, now);
+            if (messageSend != null) return;
+        }
+        if (messageSend == null && arrivalWatchWanted()) {
+            DeliveryLocation.Proximity here = deliveryLocation.current(this);
+            if (here.arrivedAtPickup()) {
+                if (arrivalSeenSince < 0) {
+                    arrivalSeenSince = now;
+                } else if (now - arrivalSeenSince >= ARRIVAL_DWELL_MS && phoneReadable()
+                        && !offerOnScreen && !readShowsQuestion && decliningOffer == null) {
+                    startArrival(here, now);
+                    return;
+                }
+            } else {
+                arrivalSeenSince = -1;
+            }
+        }
+        scheduleDashFlow(now);
+    }
+
+    /**
+     * GPS places you at the store: leave the directions and tap Dasher's Arrived at store ({@link #stepArrive}, {@link
+     * #arriveAway}); once Dasher shows you at the store, the arrived message follows as a send of its own. Once per
+     * pickup.
+     */
+    private void startArrival(DeliveryLocation.Proximity here, long now) {
+        messageTracker.markArrivalAttempted();
+        arrivalSeenSince = -1;
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        CustomerMessageSender.Session session = new CustomerMessageSender.Session(CustomerMessages.Stage.ARRIVED, "",
+                messageTracker.customerFirstName(), config.dasherName, now);
+        session.automatic = true;
+        session.startArrive(now);
+        messageSend = session;
+        messageSendBeganAt = now;
+        messageSendWatched = true;
+        scanner.removeCallbacks(messageCadenceTick);
+        main.post(syncWatch);
+        DiagnosticLog.log(this, "dashflow", "at the store by GPS ("
+                + Math.round(here.metersFromPickup) + " m, fix ±" + Math.round(here.fixAccuracyMeters)
+                + " m): leaving directions, then Arrived at store");
+        syncOverlay();
+        scanner.removeCallbacks(messageSendTick);
+        messageSendTickScheduled = false;
+        scanNow(now, "dash flow arrival");
+        if (messageSend != null && !messageSendTickScheduled) {
+            scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);
+        }
+    }
+
+    /**
+     * The arrival step, Dasher read: its at-store screen ends it (the arrived message comes next); its own
+     * turn-by-turn directions are left by their exit control, else Back with Dasher full screen in front ({@link
+     * CustomerMessageSender#MAX_ARRIVE_EXITS} at most); its pickup screen gets a tap on Arrived at store ({@link
+     * CustomerMessageSender#MAX_ARRIVED_TAPS} at most). Any question Dasher asks after the tap is left to you.
+     */
+    private void stepArrive(Scan scan, Look look, long now) {
+        CustomerMessageSender.Session session = messageSend;
+        if (session == null || !session.arriving) return;
+        if (stopped || scannerFaulted || !phoneReadable() || !dashFlowReady()) {
+            completeMessageSend("arrive_unavailable");
+            return;
+        }
+        if (session.expired(now)) {
+            completeMessageSend("arrive_deadline");
+            return;
+        }
+        if (PersonalText.hardAccountScreen(scan.text) || OfferEvidence.isIdle(scan.text)
+                || OfferEvidence.isDashOver(scan.text) || OfferEvidence.isPreDashHome(scan.text)
+                || DasherScene.showsEndDashQuestion(scan.text)) {
+            completeMessageSend("arrive_stopped_screen");
+            return;
+        }
+        if (CustomerMessages.isAtStoreScreen(scan.text)) {
+            DiagnosticLog.log(this, "dashflow", "Dasher shows you at the store (" + session.arrivedTaps
+                    + " tap(s) on Arrived at store, " + session.arriveExits + " way(s) out of directions)");
+            completeMessageSend("arrived");
+            // The step's reads were its own: the delivery's messages learn of the at-store screen now, so the
+            // arrived message follows without waiting for Dasher to change the screen again.
+            if (CustomerMessageStore.enabled(this) && Consent.accepted(this) && !offerOnScreen && !readShowsQuestion
+                    && !DasherScene.showsNewOffer(scan.text) && !DeclineConfirmation.isSurface(scan.text)) {
+                updateMessagePromptFromRoute(scan.text, now);
+            }
+            return;
+        }
+        boolean navUp = scan.chatInput == null && CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        if (navUp) {
+            if (session.arriveExitAt >= 0 && now - session.arriveExitAt < CustomerMessageSender.NAV_SETTLE_MS) {
+                scheduleMessageSendTick(CustomerMessageSender.NAV_SETTLE_MS);
+                return;
+            }
+            if (session.arriveExits >= CustomerMessageSender.MAX_ARRIVE_EXITS) {
+                completeMessageSend("arrive_directions_stayed");
+                return;
+            }
+            String how = null;
+            AccessibilityNodeInfo exit = scan.navExitButton;
+            if (exit != null && exit.isVisibleToUser() && exit.isEnabled() && hasClickAction(exit)
+                    && tapChatControl(exit, now)) {
+                how = "its exit control";
+            } else if (look != null && !look.split && look.dasherActive && performGlobalBackForChat(now)) {
+                how = "Back";
+            }
+            if (how == null) {
+                completeMessageSend("arrive_no_way_out");
+                return;
+            }
+            session.arriveExits++;
+            session.arriveExitAt = now;
+            DiagnosticLog.log(this, "dashflow", "left Dasher's directions (" + how + ")");
+            scheduleMessageSendTick(CustomerMessageSender.NAV_SETTLE_MS);
+            return;
+        }
+        boolean settled = session.arrivedTappedAt < 0
+                || now - session.arrivedTappedAt >= CustomerMessageSender.ARRIVED_TAP_SETTLE_MS;
+        AccessibilityNodeInfo arrived = scan.arrivedButton;
+        if (arrived != null && settled && session.arrivedTaps < CustomerMessageSender.MAX_ARRIVED_TAPS
+                && CustomerMessages.isPickupScreen(scan.text) && !CustomerMessageSender.isChatOrInboxScreen(scan.text)
+                && arrived.isVisibleToUser() && arrived.isEnabled() && hasClickAction(arrived)) {
+            if (!tapChatControl(arrived, now)) {
+                completeMessageSend("arrive_tap_refused");
+                return;
+            }
+            session.arrivedTaps++;
+            session.arrivedTappedAt = now;
+            DiagnosticLog.log(this, "dashflow", "tapped Arrived at store (" + session.arrivedTaps + " of "
+                    + CustomerMessageSender.MAX_ARRIVED_TAPS + ")");
+            scheduleMessageSendTick(CustomerMessageSender.ARRIVED_TAP_SETTLE_MS);
+            return;
+        }
+        if (settled && session.arrivedTaps >= CustomerMessageSender.MAX_ARRIVED_TAPS) {
+            completeMessageSend("arrive_gave_up (Dasher still shows Arrived at store)");
+            return;
+        }
+        scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);
+    }
+
+    /**
+     * The arrival step, Dasher not readable in front: a navigation app (Google Maps, Waze) in front gives way to
+     * Dasher's launcher, as its icon opens it, once; any other app in front ends the step, so Dasher is never pulled
+     * over it. Only the app's package is asked, never its words, and it is never logged.
+     */
+    private void arriveAway(Look look, long now) {
+        CustomerMessageSender.Session session = messageSend;
+        if (session == null || !session.arriving) return;
+        if (session.expired(now)) {
+            completeMessageSend("arrive_deadline");
+            return;
+        }
+        AccessibilityWindowInfo active = look == null ? null : look.activeApp;
+        if (active == null || isOwnWindow(active.getId())) return;
+        AccessibilityNodeInfo root;
+        try {
+            root = look.roots.containsKey(active) ? look.roots.get(active) : windowRoot(active, true);
+        } catch (RuntimeException gone) {
+            root = null;
+        }
+        CharSequence named = root == null ? null : root.getPackageName();
+        if (named == null) return;
+        String pkg = named.toString();
+        if (DasherLaunch.DASHER_PACKAGE.equals(pkg) || getPackageName().equals(pkg)) return;
+        if (!Peek.NAVIGATION.contains(pkg)) {
+            completeMessageSend("arrive_other_app");
+            return;
+        }
+        if (session.dasherOpened || !phoneReadable()) return;
+        Intent dasher = DasherLaunch.launcher(this);
+        if (dasher == null) {
+            completeMessageSend("arrive_no_dasher");
+            return;
+        }
+        dasher.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        session.dasherOpened = true;
+        watchLaunch(LAUNCH_DASH_FLOW);
+        try {
+            startActivity(dasher);
+            DiagnosticLog.log(this, "dashflow", "brought Dasher back over a navigation app");
+        } catch (RuntimeException refused) {
+            DiagnosticLog.log(this, "dashflow", "Android would not bring Dasher back ("
+                    + refused.getClass().getSimpleName() + ")");
+            completeMessageSend("arrive_launch_refused");
+        }
     }
 
     private void onMessageStageCycleRequested() {
@@ -3799,7 +4127,7 @@ public final class OfferFilterService extends AccessibilityService {
         scanner.post(() -> {
             if (stopped) return;
             long now = SystemClock.uptimeMillis();
-            messageTracker.dismiss();
+            messageTracker.dismiss(prompt == null ? null : prompt.stage);
             messagePrompt = null;
             if (prompt != null) {
                 DiagnosticLog.log(this, "messages", "customer message skipped: stage=" + prompt.stage.name());
@@ -4225,6 +4553,10 @@ public final class OfferFilterService extends AccessibilityService {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
         session.dasherAbsentSince = -1;
+        if (session.arriving) {
+            stepArrive(primaryScan, look, now);
+            return;
+        }
         if (session.navigating) {
             stepMessageNav(primaryScan, look, now);
             return;
@@ -4902,10 +5234,19 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Skip on the picked-up message with dash flow automation on: GPS directions open without a message. */
     private void startDirectionsOnly(long now) {
+        startDirections(CustomerMessages.Stage.ON_THE_WAY, now, "the picked-up message was skipped", true);
+    }
+
+    /**
+     * GPS directions open without a message: a skipped card's, or Automate dash steps' when a stage's message is off,
+     * already sent or cannot be sent (0.6.87). {@code readNow} reads Dasher at once (not from inside a read).
+     */
+    private void startDirections(CustomerMessages.Stage stage, long now, String why, boolean readNow) {
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         CustomerMessageSender.Session session = new CustomerMessageSender.Session(
-                CustomerMessages.Stage.ON_THE_WAY, "", messageTracker.customerFirstName(), config.dasherName, now);
+                stage, "", messageTracker.customerFirstName(), config.dasherName, now);
         session.wantsDirections = true;
+        session.automatic = !readNow;
         session.tappedSend = true;
         session.sentAt = now;
         messageSend = session;
@@ -4913,12 +5254,12 @@ public final class OfferFilterService extends AccessibilityService {
         messageSendWatched = true;
         scanner.removeCallbacks(messageCadenceTick);
         main.post(syncWatch);
-        beginNav(session, now, "the picked-up message was skipped");
+        beginNav(session, now, why);
         scanner.removeCallbacks(messageSendTick);
         messageSendTickScheduled = false;
-        scanNow(now, "dash flow directions");
+        if (readNow) scanNow(now, "dash flow directions");
         if (messageSend != null && !messageSendTickScheduled) {
-            scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);
+            scheduleMessageSendTick(readNow ? CustomerMessageSender.NAV_RECHECK_MS : CustomerMessageSender.RECHECK_MS);
         }
     }
 
@@ -5065,9 +5406,11 @@ public final class OfferFilterService extends AccessibilityService {
         messageSendTickScheduled = false;
         scanner.removeCallbacks(messageSendTick);
         main.post(syncWatch);
-        DiagnosticLog.log(this, "messages", "customer message done: " + outcome
+        DiagnosticLog.log(this, session.arriving ? "dashflow" : "messages", (session.arriving
+                ? "arrival step done: " : "customer message done: ") + outcome
                 + " (backSteps=" + session.backSteps + ",exits=" + session.screenExits + ")");
         scheduleMessageCadence(now);
+        scheduleDashFlow(now);
         syncOverlay();
     }
 
@@ -5089,13 +5432,25 @@ public final class OfferFilterService extends AccessibilityService {
         DiagnosticLog.log(this, "messages", "customer message stopped: " + reason
                 + " (navTaps=" + session.navTaps + ",navDepth=" + session.navDepth
                 + ",scrolls=" + session.totalScrolls + ",filled=" + session.filledText
-                + ",openedChat=" + session.openedChatNav + ")");
+                + ",openedChat=" + session.openedChatNav + ")" + (session.automatic ? " (automatic)" : ""));
+        // Automate dash steps' message, not sent: its card waits to send by hand (0.6.87), and when its step opens
+        // directions, they still open from the delivery screen, unless you, an offer or another screen stopped it.
+        boolean thenDirections = false;
+        if (session.automatic) {
+            messageTracker.markAutoGaveUp(session.stage);
+            boolean yours = reason.startsWith("user") || reason.startsWith("offer") || reason.startsWith("left_dasher")
+                    || reason.startsWith("disabled") || reason.startsWith("cleared") || reason.startsWith("route_ended")
+                    || reason.startsWith("unavailable") || reason.startsWith("account") || reason.startsWith("superseded");
+            thenDirections = session.wantsDirections && !yours && !session.openedChatNav && session.navDepth == 0
+                    && !session.filledText;
+        }
         // Never leave clipboard text behind or mark sent on Send failure; keep prompt available on route screens.
         if (isRouteForMessages() && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
             messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
                     CustomerMessageStore.load(this), deliveryLocation.current(this));
         }
         scheduleMessageCadence(now);
+        scheduleDashFlow(now);
         if (notify) {
             String toastText = reason.startsWith("no_chat_button")
                     ? "Couldn't find Dasher's chat button."
@@ -5123,6 +5478,9 @@ public final class OfferFilterService extends AccessibilityService {
                     ? "Not sent: couldn't confirm " + whose(session) + " chat."
                     : "Couldn't finish sending in chat.";
             onMain(() -> Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show());
+        }
+        if (thenDirections && dashFlowReady() && phoneReadable() && isRouteForMessages()) {
+            startDirections(session.stage, now, "the " + session.stage.name() + " step, its message not sent", false);
         }
         syncOverlay();
     }
@@ -9418,6 +9776,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             // Dash flow automation: Dasher's Directions may have opened a navigation app in front.
             if (messageSend != null && messageSend.navigating) noteNavAway(look, now);
+            else if (messageSend != null && messageSend.arriving) arriveAway(look, now);
             cancelAutoAccept(true, "target_window_unreadable");
             if (declineError.pending()) handBack(HandBack.NOT_TAPPED, "Dasher left the foreground during error recovery", now);
             if (declineState.hasPendingConfirmation(now)) noteLook("question not read: Dasher's window is unavailable");
@@ -11513,7 +11872,7 @@ public final class OfferFilterService extends AccessibilityService {
         long started = System.nanoTime();
         CustomerMessageSender.Session send = messageSend;
         boolean collectBack = send != null && (send.returning || send.lastNavWasBridge);
-        boolean collectDirections = send != null && (send.returning || send.navigating);
+        boolean collectDirections = send != null && (send.returning || send.navigating || send.arriving);
         int displayHeight = send == null ? 0 : display().height();
         Scan scan = Scan.of(root, maxNodes, stop, pruneMaps(), send != null,
                 send == null ? "" : send.recipient,
@@ -12547,6 +12906,8 @@ public final class OfferFilterService extends AccessibilityService {
         int navExitPriority;
         String navExitKey = "";
         AccessibilityNodeInfo directionsButton;
+        /** Dasher's Arrived at store, while Automate dash steps' arrival step runs (0.6.87). */
+        AccessibilityNodeInfo arrivedButton;
         AccessibilityNodeInfo chatInput;
         int chatInputScore;
         boolean chatInputLooksLikeComposer;
@@ -12826,6 +13187,10 @@ public final class OfferFilterService extends AccessibilityService {
                     if (collectDirections && directionsButton == null
                             && CustomerMessageSender.isDirectionsButton(node)) {
                         directionsButton = chatClickTarget(node);
+                    }
+                    if (collectDirections && arrivedButton == null
+                            && CustomerMessageSender.isArrivedAtStoreButton(node)) {
+                        arrivedButton = chatClickTarget(node);
                     }
                     if (collectChatBack && chatBackButton == null
                             && CustomerMessageSender.isChatBackButton(node, chatDisplayHeight)) {

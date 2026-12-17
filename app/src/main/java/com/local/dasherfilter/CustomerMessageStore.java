@@ -66,6 +66,8 @@ final class CustomerMessageStore {
                 case WAITING_UPDATE: return waitingUpdate;
                 case ON_THE_WAY: return onTheWay;
                 case DROP_OFF: return dropOff;
+                // The arrived message (Automate dash steps, 0.6.87) is a greeting: the Greeting stage's switch.
+                case ARRIVED: return greeting;
                 default: return false;
             }
         }

@@ -80,6 +80,20 @@ final class CustomerMessageSender {
     static final int MAX_DIRECTIONS_TAPS = 3;
     /** Dash flow automation: a delivery screen showing no Directions this long, directions never up, ends the step. */
     static final long NAV_NO_DIRECTIONS_MS = 8_000L;
+    /**
+     * Automate dash steps' arrival (0.6.87; the owner: "when i arrive at the restaurant it should automatically exit
+     * the gps and proceed through the 'arrived at restaurant' button"): the whole time given to leaving directions and
+     * tapping Dasher's Arrived at store.
+     */
+    static final long ARRIVE_PHASE_MS = 40_000L;
+    /** Taps on Arrived at store at most, and how long Dasher is given to show you at the store after one. */
+    static final int MAX_ARRIVED_TAPS = 2;
+    static final long ARRIVED_TAP_SETTLE_MS = 2_500L;
+    /** Ways out of Dasher's own directions tried at most (its exit control, else Back). */
+    static final int MAX_ARRIVE_EXITS = 2;
+    /** Dasher's own words on the button you tap once at the store (reports since 0.6.73), exact. */
+    private static final Set<String> ARRIVED_AT_STORE_EXACT = new HashSet<>(Arrays.asList(
+            "arrived at store", "arrived at pickup"));
 
     /** Direct chat-opening button or collapsed composer trigger labels (rank 3 — highest priority). */
     private static final Set<String> CHAT_OPEN_DIRECT_EXACT = new HashSet<>(Arrays.asList(
@@ -270,6 +284,23 @@ final class CustomerMessageSender {
         int verifyBackouts;
         /** Whether the delivery was stacked when the send began (several customers possible). */
         boolean stacked;
+        /**
+         * Automate dash steps (0.6.87): sent without a tap of yours. A stop before Send leaves its card to send by hand;
+         * your touch stops it as it stops one you approved.
+         */
+        boolean automatic;
+        /**
+         * Automate dash steps' arrival: no message, but leaving directions (Dasher's own: its exit control or Back;
+         * a navigation app in front: Dasher's launcher, once) and tapping Arrived at store, until Dasher shows you at
+         * the store. The arrived message then goes as a send of its own.
+         */
+        boolean arriving;
+        long arriveDeadlineAt = -1;
+        int arrivedTaps;
+        long arrivedTappedAt = -1;
+        int arriveExits;
+        long arriveExitAt = -1;
+        boolean dasherOpened;
         /** Dash flow automation: after this message (the picked-up one), open GPS directions. */
         boolean wantsDirections;
         /** Dash flow automation: opening GPS directions (after the send's return, or a skipped message). */
@@ -347,6 +378,19 @@ final class CustomerMessageSender {
             titleWaitLogged = false;
         }
 
+        /** Automate dash steps' arrival: leave directions and tap Arrived at store, nothing to send. */
+        void startArrive(long now) {
+            arriving = true;
+            tappedSend = true;
+            sentAt = now;
+            arriveDeadlineAt = now + ARRIVE_PHASE_MS;
+            arrivedTaps = 0;
+            arrivedTappedAt = -1;
+            arriveExits = 0;
+            arriveExitAt = -1;
+            dasherOpened = false;
+        }
+
         /** Dash flow automation: open GPS directions now (nothing to send, or the send's return is done). */
         void startNav(long now) {
             returning = false;
@@ -385,6 +429,7 @@ final class CustomerMessageSender {
         }
 
         boolean expired(long now) {
+            if (arriving) return arriveDeadlineAt > 0 && now >= arriveDeadlineAt;
             if (navigating) return navDeadlineAt > 0 && now >= navDeadlineAt;
             return returning ? (returnDeadlineAt > 0 && now >= returnDeadlineAt) : (now >= deadlineAt);
         }
@@ -817,6 +862,16 @@ final class CustomerMessageSender {
      * Matches Dasher's "Directions" / "Navigate" button on the delivery screen, used strictly during post-send return
      * to resume in-app navigation when the user started Send from an in-app navigation screen.
      */
+    /**
+     * Dasher's Arrived at store (0.6.87): a control whose own words are exactly that (or "Arrived at pickup"),
+     * visible and enabled, never a text box. Automate dash steps taps it once GPS places you at the store.
+     */
+    static boolean isArrivedAtStoreButton(AccessibilityNodeInfo node) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
+        String label = combinedLowerText(node).replaceAll("[.!…]+$", "").trim();
+        return ARRIVED_AT_STORE_EXACT.contains(label) || ARRIVED_AT_STORE_EXACT.contains(primarySegment(label));
+    }
+
     static boolean isDirectionsButton(AccessibilityNodeInfo node) {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         String label = combinedLowerText(node);

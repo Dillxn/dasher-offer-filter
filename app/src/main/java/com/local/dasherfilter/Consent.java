@@ -120,7 +120,11 @@ final class Consent {
     // you send or skip the picked-up message and keeps GPS directions open; a customer message is pasted and sent only
     // in a chat tied to the customer it was written for (the owner, 16 December 2026: "it just sent the message to
     // the wrong person"; "continue to automate the dash app process by clicking onto the gps nav").
-    static final int VERSION = 55;
+    // 56 (0.6.87): Automate dash steps sends the default customer messages by itself (a hello on accept, the arrived
+    // message that names the customer, on-my-way after the pickup) and, by GPS at the store, leaves directions and taps
+    // Dasher's Arrived at store (the owner, 17 December 2026: "let's just go ahead and assume some default messages
+    // will be sent if auto steps is toggled on. so it should be gps aware").
+    static final int VERSION = 56;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
@@ -145,8 +149,8 @@ final class Consent {
                 + "(\"Are you sure you want to decline this offer?\"). Any other question it leaves to you and pauses. "
                 + "It may also go Back after a Dasher error, tap Dasher's ⚙ once to bring up a missing offer, briefly "
                 + "turn offer sound down and keep your unlocked screen on during a dash. Auto-accept is off unless you "
-                + "turn it on in Settings. So is Automate dash steps, which taps Dasher's Directions after the "
-                + "picked-up message. Your touch stops it."},
+                + "turn it on in Settings. So is Automate dash steps, which sends your customer messages and taps "
+                + "Dasher's Directions and Arrived at store by itself. Your touch stops it."},
         {"On by default.", "Autopilot puts pay first. Scores are a percent of your best accept, the best offer "
                 + "you accepted. Its bar moves from " + FilterStore.BAR_MIN + "% to " + FilterStore.BAR_MAX + "% of "
                 + "that, lower for an acceptance-rate goal or after you accept an offer below it. Each offer you accept "

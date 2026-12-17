@@ -46,6 +46,11 @@ final class BundledNotes {
     static final String AUTOMATE_DASH_STEPS = "New in Settings, off unless you turn it on: Automate dash steps. After you "
             + "send or skip the picked-up message, it taps Dasher's Directions and keeps GPS directions open, without "
             + "pressing Back. Your touch stops it.";
+    /** 0.6.87: Automate dash steps runs a delivery end to end (notice 56 and the 0.6.87 card). */
+    static final String DASH_STEPS_END_TO_END = "With Automate dash steps on, your default messages now go by "
+            + "themselves: a hello as you accept, then directions to the store; at the store by GPS it leaves the "
+            + "directions, taps Arrived at store and sends the arrived message, the one with the customer's name; after "
+            + "pickup, \"On my way\" and directions. The drop-off stays yours; your touch stops any step.";
     /** How a line still to be written starts. */
     static final String PLACEHOLDER = "[DOCS PACKAGE:";
 
@@ -333,6 +338,9 @@ final class BundledNotes {
         // the dash app process by clicking onto the gps nav ... the dash process automation part should be toggle
         // able in settings").
         notice(55, RECIPIENT_CHECKED, AUTOMATE_DASH_STEPS);
+        // 0.6.87 (the owner, 17 December 2026: "let's just go ahead and assume some default messages will be sent if
+        // auto steps is toggled on. so it should be gps aware").
+        notice(56, DASH_STEPS_END_TO_END);
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -619,6 +627,12 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        // 0.6.87 (the owner, 17 December 2026: "when i accept an order it should automatically send the acknowledgement
+        // message and then get me into the gps navigation. when i arrive at the restaurant it should automatically exit
+        // the gps and proceed through the 'arrived at restaurant' button and then send the arrived message").
+        release("0.6.87", DASH_STEPS_END_TO_END, "Dasher's own directions to the store, which list its pickup "
+                + "instructions, no longer count as being at the store, so the store wait and \"On my way\" no longer "
+                + "come early.");
         // 0.6.86 (the owner, 16 December 2026: "my map is sparse and takes up a lot of real estate. maybe we should zoom
         // by cluster? or the whole homepage could use a rethink. the graph and atlas are the stars"; "we also need to
         // simplify the settings screen substantially").

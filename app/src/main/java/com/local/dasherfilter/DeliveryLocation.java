@@ -34,6 +34,9 @@ final class DeliveryLocation {
     static final float PRECISE_ACCURACY_METERS = 120f;
     /** Maximum accuracy (meters) usable even for coarse multi-mile checks. */
     static final float MAX_USABLE_ACCURACY_METERS = 1_500f;
+    /** Automate dash steps' arrival (0.6.87): the oldest fix it acts on, and the fastest speed counted as arriving. */
+    static final long ARRIVAL_FIX_MS = 30_000L;
+    static final float ARRIVAL_SPEED_MPS = 4.5f;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
     static final double MAX_GEOCODE_DISTANCE_METERS = 80_000.0;
     /** Half-width in degrees (~50 km) of the local bounding box biasing Geocoder lookups near the driver. */
@@ -68,12 +71,21 @@ final class DeliveryLocation {
         final double lon;
         final float accuracyMeters;
         final boolean precise;
+        /** How old the fix was when read, and the speed it reported (NaN when it reported none). */
+        final long ageMs;
+        final float speedMps;
 
         Fix(double lat, double lon, float accuracyMeters, boolean precise) {
+            this(lat, lon, accuracyMeters, precise, 0L, Float.NaN);
+        }
+
+        Fix(double lat, double lon, float accuracyMeters, boolean precise, long ageMs, float speedMps) {
             this.lat = lat;
             this.lon = lon;
             this.accuracyMeters = Math.max(0f, accuracyMeters);
             this.precise = precise;
+            this.ageMs = Math.max(0L, ageMs);
+            this.speedMps = speedMps;
         }
     }
 
@@ -93,6 +105,9 @@ final class DeliveryLocation {
         final boolean pickupKnown;
         final boolean destinationKnown;
         final boolean destinationGeocoding;
+        /** The fix's age when read and the speed it reported (NaN: none, or no fix), for the arrival step. */
+        long fixAgeMs;
+        float speedMps = Float.NaN;
 
         Proximity(boolean hasPermission, boolean precisePermission, boolean hasFix, boolean preciseFix,
                   float fixAccuracyMeters, double metersFromPickup, double metersToDestination,
@@ -131,6 +146,16 @@ final class DeliveryLocation {
             return true;
         }
 
+        /**
+         * Automate dash steps' arrival (0.6.87): {@link #isAtPickup()} by a precise fix at most
+         * {@link #ARRIVAL_FIX_MS} old that, when it reports a speed, is no faster than {@link #ARRIVAL_SPEED_MPS}
+         * (a car passing the store is not arriving at it).
+         */
+        boolean arrivedAtPickup() {
+            if (!isAtPickup() || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
+            return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
+        }
+
         /** True when GPS positively confirms the driver has physically moved away from the pickup store. */
         boolean hasLeftPickup() {
             return hasFix && pickupKnown && Double.isFinite(metersFromPickup)
@@ -165,7 +190,8 @@ final class DeliveryLocation {
                 return "Approx GPS";
             }
             if (!hasFix) return backgroundPermission ? "Waiting for GPS" : "Allow GPS all the time";
-            if (stage == CustomerMessages.Stage.GREETING || stage == CustomerMessages.Stage.WAITING_UPDATE) {
+            if (stage == CustomerMessages.Stage.GREETING || stage == CustomerMessages.Stage.WAITING_UPDATE
+                    || stage == CustomerMessages.Stage.ARRIVED) {
                 if (isAtPickup()) return "At pickup (GPS)";
                 if (pickupKnown && Double.isFinite(metersFromPickup)) {
                     return formatDistance(metersFromPickup) + " to pickup";
@@ -294,7 +320,8 @@ final class DeliveryLocation {
         if (best == null) return null;
         float acc = best.hasAccuracy() ? best.getAccuracy() : 500f;
         boolean fixPrecise = precisePerm && best.hasAccuracy() && acc <= PRECISE_ACCURACY_METERS;
-        return new Fix(best.getLatitude(), best.getLongitude(), acc, fixPrecise);
+        return new Fix(best.getLatitude(), best.getLongitude(), acc, fixPrecise, bestAge,
+                best.hasSpeed() ? best.getSpeed() : Float.NaN);
     }
 
     /** Great-circle distance in meters between two WGS-84 coordinates. */
@@ -484,9 +511,14 @@ final class DeliveryLocation {
             double toDest = (fix != null && hasDest)
                     ? distanceMeters(fix.lat, fix.lon, destLat, destLon) : Double.NaN;
             boolean geocodingDest = !hasDest && !pendingDestGeocode.isEmpty();
-            return new Proximity(anyPerm, precisePerm, bgPerm, fix != null, fix != null && fix.precise,
+            Proximity shown = new Proximity(anyPerm, precisePerm, bgPerm, fix != null, fix != null && fix.precise,
                     fix == null ? 0f : fix.accuracyMeters, fromPickup, toDest,
                     hasPickup, hasDest, geocodingDest);
+            if (fix != null) {
+                shown.fixAgeMs = fix.ageMs;
+                shown.speedMps = fix.speedMps;
+            }
+            return shown;
         }
 
         private void requestGeocode(Context context, String address, boolean forPickup, Fix bias,

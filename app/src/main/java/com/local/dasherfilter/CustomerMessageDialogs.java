@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextWatcher;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -77,12 +78,18 @@ final class CustomerMessageDialogs {
 
         TextView previewHeader = ui.text("Live preview (sample Taco Bell order for Sam)", 13, ui.inkSecondary, true);
         TextView previewGreeting = ui.text("", 13, ui.ink, false);
+        // Automate dash steps (0.6.87) sends the hello without a name and an arrived message that names the customer.
+        boolean automating = DashAutomationStore.enabled(activity);
+        TextView previewArrived = ui.text("", 13, ui.ink, false);
+        previewArrived.setVisibility(automating ? View.VISIBLE : View.GONE);
         TextView previewOnWay = ui.text("", 13, ui.ink, false);
         TextView previewDropOff = ui.text("", 13, ui.ink, false);
 
         Switch greetingToggle = ui.toggle(body, "Greeting",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.GREETING));
-        greetingToggle.setText(ui.twoLines("Greeting", "When heading to pickup, at the store, or shopping"));
+        greetingToggle.setText(ui.twoLines("Greeting", automating
+                ? "A hello as you accept, and the arrived message at the store"
+                : "When heading to pickup, at the store, or shopping"));
 
         Switch waitToggle = ui.toggle(body, "Store wait update",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE));
@@ -137,14 +144,21 @@ final class CustomerMessageDialogs {
             CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
             int hour = CustomerMessages.currentLocalHour();
             java.util.Set<String> used = new java.util.LinkedHashSet<>();
-            String greeting = CustomerMessages.compose(CustomerMessages.Stage.GREETING, sample, cfg, hour, 0);
+            String greeting = CustomerMessages.compose(CustomerMessages.Stage.GREETING,
+                    automating ? sample.withoutName() : sample, cfg, hour, 0);
             used.addAll(FoodEmoji.extractEmojis(greeting));
             CustomerMessages.DeliveryContext afterGreeting = sample.withPrior(true, false, used);
+            if (automating) {
+                String arrived = CustomerMessages.compose(CustomerMessages.Stage.ARRIVED, afterGreeting, cfg, hour, 0);
+                used.addAll(FoodEmoji.extractEmojis(arrived));
+                afterGreeting = sample.withPrior(true, false, used).withoutName();
+                previewArrived.setText(cfg.greeting ? "At the store: " + arrived : "At the store: (off)");
+            }
             String onWay = CustomerMessages.compose(CustomerMessages.Stage.ON_THE_WAY, afterGreeting, cfg, hour, 0);
             used.addAll(FoodEmoji.extractEmojis(onWay));
             CustomerMessages.DeliveryContext afterOnWay = sample.withPrior(true, false, used);
             String dropOff = CustomerMessages.compose(CustomerMessages.Stage.DROP_OFF, afterOnWay, cfg, hour, 0);
-            previewGreeting.setText("Greeting: " + greeting);
+            previewGreeting.setText((automating ? "Hello as you accept: " : "Greeting: ") + greeting);
             previewOnWay.setText("On the way: " + onWay);
             previewDropOff.setText("Drop-off: " + dropOff);
         };
@@ -179,9 +193,11 @@ final class CustomerMessageDialogs {
         previewBox.setPadding(boxPad, boxPad, boxPad, boxPad);
         previewBox.addView(previewHeader);
         previewGreeting.setPadding(0, ui.dp(6), 0, ui.dp(4));
+        previewArrived.setPadding(0, ui.dp(4), 0, ui.dp(4));
         previewOnWay.setPadding(0, ui.dp(4), 0, ui.dp(4));
         previewDropOff.setPadding(0, ui.dp(4), 0, 0);
         previewBox.addView(previewGreeting);
+        previewBox.addView(previewArrived);
         previewBox.addView(previewOnWay);
         previewBox.addView(previewDropOff);
         LinearLayout.LayoutParams boxParams = Ui.matchWidth();

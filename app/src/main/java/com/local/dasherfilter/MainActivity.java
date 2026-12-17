@@ -125,18 +125,28 @@ public final class MainActivity extends Activity implements Updater.Busy {
             + "only if you accept that risk.";
     /**
      * Settings' dash flow automation switch (0.6.84; the owner, 16 December 2026: "the dash process automation part
-     * should be toggle able in settings"): off until its confirmation is accepted. Its one step so far opens Dasher's
-     * GPS directions after the picked-up message is sent or skipped (OfferFilterService.stepMessageNav).
+     * should be toggle able in settings"): off until its confirmation is accepted. From 0.6.87 (the owner, 17 December
+     * 2026: "let's just go ahead and assume some default messages will be sent if auto steps is toggled on. so it
+     * should be gps aware") it runs the dash steps end to end: the hello and directions after you accept, Arrived at
+     * store and the arrived message when GPS places you at the store, on-my-way and directions after the pickup
+     * (OfferFilterService.maybeAutoStep, stepArrive, stepMessageNav).
      */
     static final String DASH_AUTOMATION_SWITCH = "Automate dash steps";
-    static final String DASH_AUTOMATION_LINE = "After the picked-up message, opens GPS directions";
+    static final String DASH_AUTOMATION_LINE = "Sends your default messages and opens GPS directions by itself";
     static final String DASH_AUTOMATION_NEEDS_MESSAGES = "Works with Customer delivery messages on";
     static final String DASH_AUTOMATION_TITLE = "Automate dash steps?";
-    static final String DASH_AUTOMATION_MESSAGE = "When you tap Send or Skip on the picked-up message, "
-            + AppName.NAME + " goes back to Dasher's delivery screen (out of the chat, after a send), taps Directions "
-            + "and keeps GPS directions open, tapping Directions again (3 taps at most in 45 seconds) if Dasher drops "
-            + "back to the delivery screen. It never presses Back once directions are open, and your touch or an "
-            + "incoming offer stops it.\n\nIt taps on Dasher's screen for you, and the app can misread a screen. "
+    static final String DASH_AUTOMATION_MESSAGE = AppName.NAME + " then runs these dash steps for you and sends "
+            + "your default messages without a tap:\n\n"
+            + "• You accept an order: a hello (no name) goes to the customer, then Dasher's GPS directions to the "
+            + "store open.\n"
+            + "• GPS shows you at the store: it leaves the directions (Dasher's own, or brings Dasher back over Maps "
+            + "or Waze), taps Dasher's Arrived at store, then sends the arrived message, the one with the customer's "
+            + "first name.\n"
+            + "• You confirm the pickup: \"On my way\" goes, then directions to the customer open.\n\n"
+            + "The drop-off is yours, and so is a stacked delivery's messages: they stay cards. A message goes only "
+            + "into a chat whose title names the customer; one it can't send waits on its card. Your touch, an "
+            + "offer, or another app in front stops a step, and nothing is sent while Dasher shows directions.\n\n"
+            + "It taps on Dasher's screen and messages customers for you, and the app can misread a screen or GPS. "
             + "Turn this on only if you accept that.";
     /**
      * Clear history's confirmation: the spec's words, with the unsent automatic diagnostics it also clears (the
@@ -2012,6 +2022,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
             if (!on) {
                 DashAutomationStore.setEnabled(this, false);
                 DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
+                OfferFilterService.customerMessagesConfigChanged();
                 return;
             }
             // The switch stays off until the confirmation is explicitly accepted.
@@ -2024,6 +2035,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
                         DashAutomationStore.setEnabled(this, true);
                         dashAutomationToggle.setChecked(true);
                         DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
+                        OfferFilterService.customerMessagesConfigChanged();
                         refreshSettings();
                     }));
         });
