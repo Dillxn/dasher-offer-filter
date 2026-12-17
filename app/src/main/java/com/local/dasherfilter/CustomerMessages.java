@@ -51,6 +51,12 @@ final class CustomerMessages {
      * are. They are then left out, and the next step goes as usual.
      */
     static final long AUTO_STEP_WITHIN_MS = 3 * 60_000L;
+    /**
+     * Arrival steps per pickup at most, and the wait after one Dasher did not take before the next may run (0.6.88:
+     * 0.6.87 ran one, and one that came early left you without directions for the rest of the drive).
+     */
+    static final int MAX_ARRIVAL_ATTEMPTS = 2;
+    static final long ARRIVAL_RETRY_MS = 90_000L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -547,10 +553,35 @@ final class CustomerMessages {
         return trimmed;
     }
 
+    /** Dasher's heading over a pickup's store, in a label of its own ("Pickup from" over "Bubbakoo's Burritos"). */
+    private static final Set<String> STORE_HEADINGS = new HashSet<>(Arrays.asList(
+            "pickup from", "pick up from", "pickup at", "pick up at"));
+
     static String extractStoreName(List<String> labels, String fallbackStore, String customerFirstName) {
         if (labels != null) {
             String fromOffer = StoreName.read(labels);
             if (!fromOffer.isEmpty() && !looksLikeCustomer(fromOffer, customerFirstName)) return fromOffer;
+            // The pickup screen's heading and its store in the next label (0.6.88: as the owner's report of 13 October
+            // 2026 showed it; a stacked delivery's second store is read so).
+            String before = "";
+            for (String rawLabel : labels) {
+                String raw = cleanLabel(rawLabel);
+                String lower = raw.toLowerCase(Locale.US).replaceAll("[.!?…:]+$", "").trim();
+                if (STORE_HEADINGS.contains(before)) {
+                    String candidate = raw.replaceAll("[.!?…]+$", "").trim();
+                    String candidateLower = candidate.toLowerCase(Locale.US);
+                    if (candidate.length() >= 2 && candidate.length() <= StoreName.MOST_CHARS
+                            && !Character.isDigit(candidate.charAt(0))
+                            && !NON_STORE_DESTINATIONS.contains(candidateLower)
+                            && !candidateLower.startsWith("store ")
+                            && !looksLikeCustomer(candidate, customerFirstName)
+                            && !PersonalText.mask(candidate).contains(PersonalText.ADDRESS)
+                            && !PersonalText.mask(candidate).contains(PersonalText.NAME)) {
+                        return candidate;
+                    }
+                }
+                before = lower;
+            }
             for (String rawLabel : labels) {
                 String raw = cleanLabel(rawLabel);
                 Matcher prefixed = STORE_PREFIX.matcher(raw);
@@ -756,6 +787,109 @@ final class CustomerMessages {
     /** Whether Dasher still shows the drive to the store: its directions, or Arrived at store still to tap (0.6.87). */
     static boolean stillHeadingToStore(List<String> labels) {
         return showsExact(labels, HEADING_TO_STORE_EXACT) || showsAny(labels, null, HEADING_TO_STORE_PREFIXES);
+    }
+
+    /** Dasher's control for arriving at a store, lower case (a pickup still to mark arrived). */
+    private static final Set<String> ARRIVE_CONTROL_LABELS = new HashSet<>(Arrays.asList(
+            "arrived at store", "arrived at pickup"));
+
+    /** Whether Dasher's screen offers its Arrived at store (or pickup) control. */
+    static boolean showsArriveControl(List<String> labels) {
+        return showsExact(labels, ARRIVE_CONTROL_LABELS);
+    }
+
+    /**
+     * Whether two reads of a store's name are the same store (0.6.88): case, punctuation and a place in parentheses
+     * ("Bubbakoo's Burritos (Oakley)", as Dasher's directions name it) aside, or one the start of the other.
+     */
+    static boolean sameStore(String a, String b) {
+        String x = storeKey(a);
+        String y = storeKey(b);
+        if (x.isEmpty() || y.isEmpty()) return x.equals(y);
+        return x.equals(y) || x.startsWith(y + " ") || y.startsWith(x + " ");
+    }
+
+    private static String storeKey(String name) {
+        if (name == null) return "";
+        return name.toLowerCase(Locale.US).replaceAll("\\([^)]*\\)", " ").replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim().replaceAll(" +", " ");
+    }
+
+    /** Headings Dasher puts over its customer ("Delivery for" over "Customer"), lower case, ending marks off. */
+    private static final Set<String> HIDDEN_NAME_HEADINGS = new HashSet<>(Arrays.asList(
+            "delivery for", "deliver to", "order for"));
+
+    /** Whether {@code lower} is a heading Dasher puts over its customer's name or its word for them. */
+    static boolean isHiddenNameHeading(String lower) {
+        return lower != null && HIDDEN_NAME_HEADINGS.contains(lower);
+    }
+
+    /** Whether {@code lower} is the heading and Dasher's word "Customer" in one label ("delivery for customer"). */
+    static boolean isHiddenNameRow(String lower) {
+        if (lower == null || !lower.endsWith(" customer")) return false;
+        return HIDDEN_NAME_HEADINGS.contains(lower.substring(0, lower.length() - " customer".length()).trim());
+    }
+
+    /**
+     * Whether Dasher shows its word "Customer" where the customer's name goes (0.6.88): "Delivery for" over "Customer",
+     * as the owner's report of 13 October 2026 showed on the way to the store; the name shows once you are at it.
+     */
+    static boolean namesHidden(List<String> labels) {
+        return hiddenNameRows(labels) > 0;
+    }
+
+    /** How many customer rows show Dasher's word "Customer" in place of a name: two or more are a stacked pickup. */
+    static int hiddenNameRows(List<String> labels) {
+        if (labels == null) return 0;
+        int rows = 0;
+        String before = "";
+        for (String rawLabel : labels) {
+            String lower = cleanLower(rawLabel).replaceAll("[.!?…:]+$", "").trim();
+            if (isHiddenNameRow(lower) || (lower.equals("customer") && isHiddenNameHeading(before))) rows++;
+            before = lower;
+        }
+        return rows;
+    }
+
+    /**
+     * The store Dasher's own directions to a pickup head to (0.6.88; the owner: "floating tab should say restaurant
+     * name when in gps view going to restaurant"), or "": the screen must be Dasher's turn-by-turn directions on the
+     * pickup leg ("Pick up by", "Pickup instructions"). {@code known}, the store read on the pickup screen, is shown
+     * when the directions name no store, or name the same one; else "Heading to X", or the label after "Arriving at".
+     * Never an address, a time or a person's name.
+     */
+    static String pickupNavStore(List<String> labels, String known) {
+        if (labels == null || labels.isEmpty()) return "";
+        if (!CustomerMessageSender.isInAppNavScreen(labels) && !DasherScene.showsNavigation(labels)) return "";
+        if (!showsAny(labels, HEADING_TO_PICKUP_LABELS, HEADING_TO_PICKUP_PREFIXES)) return "";
+        if (isActiveDropoffLeg(labels)) return "";
+        String fromNav = "";
+        String before = "";
+        for (String rawLabel : labels) {
+            String raw = cleanLabel(rawLabel);
+            String lower = raw.toLowerCase(Locale.US);
+            String candidate = "";
+            if (lower.startsWith("heading to ")) candidate = raw.substring("heading to ".length());
+            else if (before.equals("arriving at")) candidate = raw;
+            before = lower.replaceAll("[.!?…:]+$", "").trim();
+            candidate = candidate.replaceAll("[.!?…]+$", "").trim();
+            if (navStoreName(candidate)) {
+                fromNav = candidate;
+                if (lower.startsWith("heading to ")) break;
+            }
+        }
+        String store = known == null ? "" : known.trim();
+        if (!store.isEmpty() && (fromNav.isEmpty() || sameStore(store, fromNav))) return store;
+        return fromNav;
+    }
+
+    private static boolean navStoreName(String candidate) {
+        if (candidate == null || candidate.length() < 2 || candidate.length() > StoreName.MOST_CHARS) return false;
+        if (Character.isDigit(candidate.charAt(0)) || candidate.startsWith("--")) return false;
+        String lower = candidate.toLowerCase(Locale.US);
+        if (lower.equals("store") || lower.startsWith("store ") || NON_STORE_DESTINATIONS.contains(lower)) return false;
+        String masked = PersonalText.mask(candidate);
+        return !masked.contains(PersonalText.ADDRESS) && !masked.contains(PersonalText.NAME);
     }
 
     /** Whether Dasher's screen is on the pickup leg (heading to store OR already at store). */
@@ -1367,10 +1501,90 @@ final class CustomerMessages {
         private final EnumSet<Stage> autoHandled = EnumSet.noneOf(Stage.class);
         /** Stages it could not send (no name, your touch, no chat): their cards show instead. */
         private final EnumSet<Stage> autoGaveUp = EnumSet.noneOf(Stage.class);
-        /** Whether the arrival step (leave directions, tap Arrived at store) ran for this pickup. */
-        private boolean arrivalAttempted;
+        /**
+         * Arrival steps (leave directions, tap Arrived at store) run for this pickup: a second only after one Dasher did
+         * not take, {@link #ARRIVAL_RETRY_MS} later (0.6.88), {@link #MAX_ARRIVAL_ATTEMPTS} at most.
+         */
+        private int arrivalAttempts;
+        /** When the last arrival step ended without Dasher's at-store screen (-1: none). */
+        private long arrivalMissedAt = -1;
         /** When each stage first showed for this customer (the hello's and on-my-way's time limit). */
         private final java.util.EnumMap<Stage, Long> stageFirstSeenAt = new java.util.EnumMap<>(Stage.class);
+        /** Whether Dasher showed "Customer" in place of this delivery's customer's name (0.6.88). */
+        private boolean namesHidden;
+        /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
+        private boolean lastScreenAtStore;
+        /**
+         * A stacked delivery's pickups (0.6.88; the owner: "it's also struggling with multi stop dashes"): the store of
+         * the pickup under way, as first read on its own screen; how many pickups came before it; and whether it is
+         * the same store's next order (you are there already: nothing to open).
+         */
+        private String legStore = "";
+        private int pickupLeg;
+        private boolean legSameStore;
+        /**
+         * A stacked delivery's other customers, by first name in lower case (0.6.88): what each was sent, skipped and
+         * shown, and their store and order, kept while Dasher shows another customer's stop, so a customer named again
+         * picks up where they were (no message twice, the name only once). In memory only, gone with the delivery.
+         */
+        private final java.util.LinkedHashMap<String, Conversation> conversations = new java.util.LinkedHashMap<>();
+
+        private static final class Conversation {
+            final EnumSet<Stage> sent;
+            final EnumSet<Stage> dismissed;
+            final EnumSet<Stage> autoHandled;
+            final EnumSet<Stage> autoGaveUp;
+            final java.util.EnumMap<Stage, Long> firstSeen;
+            final Set<String> emojis;
+            final String store;
+            final List<String> items;
+            final DropoffStyle style;
+
+            Conversation(Tracker t) {
+                sent = t.sent.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.sent);
+                dismissed = t.dismissed.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.dismissed);
+                autoHandled = t.autoHandled.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.autoHandled);
+                autoGaveUp = t.autoGaveUp.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.autoGaveUp);
+                firstSeen = new java.util.EnumMap<>(t.stageFirstSeenAt);
+                emojis = new LinkedHashSet<>(t.usedEmojis);
+                store = t.storeName;
+                items = new ArrayList<>(t.foodItems);
+                style = t.dropoffStyle;
+            }
+        }
+
+        /** Keeps the current customer's conversation for when Dasher names them again in this delivery. */
+        private void saveConversation() {
+            if (customerFirstName.isEmpty()) return;
+            String key = customerFirstName.toLowerCase(Locale.US);
+            conversations.remove(key);
+            conversations.put(key, new Conversation(this));
+            while (conversations.size() > 6) conversations.remove(conversations.keySet().iterator().next());
+        }
+
+        /**
+         * The newly named customer's conversation, when Dasher named them before in this delivery; on a pickup screen,
+         * a customer with no store of their own takes the pickup's.
+         */
+        private void restoreConversation(boolean pickup) {
+            Conversation saved = conversations.remove(customerFirstName.toLowerCase(Locale.US));
+            if (saved != null) {
+                sent.addAll(saved.sent);
+                dismissed.addAll(saved.dismissed);
+                autoHandled.addAll(saved.autoHandled);
+                autoGaveUp.addAll(saved.autoGaveUp);
+                for (java.util.Map.Entry<Stage, Long> one : saved.firstSeen.entrySet()) {
+                    stageFirstSeenAt.putIfAbsent(one.getKey(), one.getValue());
+                }
+                usedEmojis.addAll(saved.emojis);
+                if (storeName.isEmpty()) storeName = saved.store;
+                if (foodItems.isEmpty()) foodItems.addAll(saved.items);
+                if (dropoffStyle == DropoffStyle.UNKNOWN) dropoffStyle = saved.style;
+            }
+            if (pickup && storeName.isEmpty()) storeName = legStore;
+        }
+        /** The one name the hello's chat showed when Dasher hid the customer's (0.6.88), lower case; "" for none. */
+        private String namelessChatName = "";
 
         void onOfferAccepted(String offerStore, Integer stops, boolean isShopping, long uptimeMs) {
             if (!active || detectedStage == Stage.DROP_OFF) startNew(uptimeMs);
@@ -1395,24 +1609,43 @@ final class CustomerMessages {
 
             boolean atStore = isAtStoreScreen(labels);
             boolean pickup = atStore || isPickupScreen(labels);
+            lastScreenAtStore = atStore;
             // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
-            // skipped the "Finding offers" screen in between.
-            if (pickup && completedDropOff()) {
+            // skipped the "Finding offers" screen in between. So is one hiding its customer's name after the drop-off
+            // leg of a delivery whose customer was named (0.6.88): never that customer's.
+            boolean hidden = pickup && !atStore && CustomerMessages.namesHidden(labels);
+            if (pickup && (completedDropOff() || (hidden && !stacked && !customerFirstName.isEmpty()
+                    && (leftPickup || detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF)))) {
                 startNew(uptimeMs);
                 lastProximity = proximity;
             }
+            if (hidden) namesHidden = true;
 
-            if (showsAny(labels, STACKED_MARKERS, null)) stacked = true;
+            if (showsAny(labels, STACKED_MARKERS, null) || hiddenNameRows(labels) >= 2) stacked = true;
             if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
+
+            // A stacked delivery's next pickup (0.6.88): after this delivery was at a store, Dasher heads to one again:
+            // another store, or on several orders the same store's next one still to mark arrived. That pickup is
+            // tracked afresh: its directions, its arrival and its wait. Its customer, once named, is their own.
+            if (pickup && !atStore && arrivedAtStore) {
+                String screenStore = extractStoreName(labels, "", customerFirstName);
+                boolean otherStore = !screenStore.isEmpty() && !legStore.isEmpty() && !sameStore(screenStore, legStore);
+                boolean sameStoreNext = !otherStore && stacked && showsArriveControl(labels);
+                if (otherStore || sameStoreNext) {
+                    startPickupLeg(otherStore ? screenStore : legStore, sameStoreNext);
+                }
+            }
 
             // Only a screen naming one customer can say who the customer is (0.6.84: a list of tasks or a stacked
             // pickup naming several, or the Dasher's own name, no longer switches the conversation to someone else).
             String readCustomer = pickup || DasherScene.showsRoute(labels)
                     ? soleCustomerFirstName(labels, config.dasherName) : "";
-            if (!readCustomer.isEmpty()) {
+            if (!readCustomer.isEmpty() && !customerFirstName.equalsIgnoreCase(readCustomer)) {
                 // Switching to a different customer (stacked or back-to-back) clears all per-customer facts so the
                 // prior customer's store name, food items, drop-off style, ETA, stages, and emojis never leak over.
-                if (!customerFirstName.isEmpty() && !customerFirstName.equalsIgnoreCase(readCustomer)) {
+                // On a stacked delivery they are kept for that customer's next stop (0.6.88).
+                if (!customerFirstName.isEmpty()) {
+                    saveConversation();
                     sent.clear();
                     dismissed.clear();
                     foodItems.clear();
@@ -1434,9 +1667,13 @@ final class CustomerMessages {
                     autoHandled.clear();
                     autoGaveUp.clear();
                     stageFirstSeenAt.clear();
-                    if (pickup) arrivalAttempted = false;
+                    if (pickup) {
+                        arrivalAttempts = 0;
+                        arrivalMissedAt = -1;
+                    }
                 }
                 customerFirstName = readCustomer;
+                restoreConversation(pickup);
             }
 
             if (atStore) {
@@ -1468,6 +1705,7 @@ final class CustomerMessages {
             if (pickup || !leftPickup) {
                 String readStore = extractStoreName(labels, storeName, customerFirstName);
                 if (!readStore.isEmpty()) storeName = readStore;
+                if (pickup && legStore.isEmpty() && !readStore.isEmpty()) legStore = readStore;
             }
 
             for (String item : extractFoodItems(labels, storeName, customerFirstName, atStore || activelyShopping)) {
@@ -1516,6 +1754,63 @@ final class CustomerMessages {
         }
 
         /**
+         * A stacked delivery's next pickup begins (0.6.88): at {@code store}, or the same store's next order
+         * ({@code sameStore}). Its arrival is due again (directions to it too, unless it is the store you are at); what
+         * was read at the last store's counter (its wait, its items) is not this pickup's. Messages already sent stay
+         * sent: a customer named at this store is switched to, with their own, when Dasher names them.
+         */
+        private void startPickupLeg(String store, boolean sameStore) {
+            pickupLeg++;
+            legSameStore = sameStore;
+            legStore = store == null ? "" : store;
+            stacked = true;
+            arrivedAtStore = false;
+            atStoreSinceMs = -1;
+            activelyShopping = false;
+            leftPickup = false;
+            arrivalAttempts = 0;
+            arrivalMissedAt = -1;
+            storeSaysNotReady = false;
+            storeSaysBusy = false;
+            if (!sameStore) {
+                // Another store's order is not the last store's customer's until Dasher names them: that customer's
+                // conversation is kept for their own stop, and this pickup starts with none.
+                saveConversation();
+                customerFirstName = "";
+                sent.clear();
+                dismissed.clear();
+                autoHandled.clear();
+                autoGaveUp.clear();
+                stageFirstSeenAt.clear();
+                usedEmojis.clear();
+                foodItems.clear();
+                storeName = legStore;
+                dropoffStyle = DropoffStyle.UNKNOWN;
+                etaText = "";
+                etaSeenAt = -1;
+                namesHidden = false;
+                namelessChatName = "";
+            } else {
+                autoHandled.remove(Stage.GREETING);
+                autoGaveUp.remove(Stage.GREETING);
+                stageFirstSeenAt.remove(Stage.GREETING);
+                stageFirstSeenAt.remove(Stage.WAITING_UPDATE);
+            }
+            detectedStage = null;
+            manualStage = null;
+        }
+
+        /** How many pickups of this delivery came before the one under way (0 on a single pickup). */
+        int pickupLeg() {
+            return pickupLeg;
+        }
+
+        /** Whether the pickup under way is the same store's next order (a stacked pickup at the store you are at). */
+        boolean pickupLegSameStore() {
+            return pickupLeg > 0 && legSameStore;
+        }
+
+        /**
          * Milliseconds until a 5-minute actual at-store wait prompt should be re-checked, or -1 if none is pending.
          */
         long nextTimerDelayMs(long uptimeMs, CustomerMessageStore.Config config) {
@@ -1557,9 +1852,12 @@ final class CustomerMessages {
                     target = Stage.WAITING_UPDATE;
                     detectedStage = Stage.WAITING_UPDATE;
                 }
+                // A stacked delivery's card with no customer named could never be sent (0.6.88): none shows.
+                if (stacked && customerFirstName.isEmpty()) return null;
                 // Automate dash steps (0.6.87) sends the hello, the arrived message and on-my-way itself: their cards
-                // show only once it gave up on one (a stacked delivery's cards show as before: it sends none there).
-                if (automating && !stacked) {
+                // show only once it gave up on one; on a stacked delivery too (0.6.88), where it sends them to the
+                // customer the screen names alone.
+                if (automating) {
                     if (target == Stage.GREETING && !leftPickup) {
                         Stage auto = arrivedAtStore ? Stage.ARRIVED : Stage.GREETING;
                         if (!autoGaveUp.contains(auto)) return null;
@@ -1632,7 +1930,9 @@ final class CustomerMessages {
          * </ul>
          *
          * The drop-off is left to you. A stage whose message is off, already sent or skipped, or a stacked delivery
-         * (several customers: messages stay cards there), gets its directions alone.
+         * with no customer named (several customers: none can be told apart), gets its directions alone. On a stacked
+         * delivery (0.6.88) each pickup is its own leg: directions to the next store, and its arrival; the same store's
+         * next order opens nothing.
          */
         AutoStep autoStep(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config,
                           DeliveryLocation.Proximity proximity) {
@@ -1642,19 +1942,23 @@ final class CustomerMessages {
             if (at == null || settleRemainingMs(uptimeMs) > 0) return null;
             if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
                 if (arrivedAtStore) {
-                    if (autoHandled.contains(Stage.ARRIVED) || stacked || !config.greeting
-                            || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
+                    if (autoHandled.contains(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
+                            || !config.greeting || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
                         return null;
                     }
-                    // Dasher's at-store screen has stood a moment: its tap may still be drawing.
+                    // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
+                    // (0.6.88): a stacked delivery's next customer, named on their drop-off screen, never gets it.
+                    if (!lastScreenAtStore) return null;
                     if (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs < ARRIVED_SETTLE_MS) return null;
                     return AutoStep.message(buildPrompt(Stage.ARRIVED, snapshot(uptimeMs), config, hourOfDay, 0,
                             false), false);
                 }
                 if (autoHandled.contains(Stage.GREETING) || late(Stage.GREETING, uptimeMs)) return null;
                 if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
-                if (stacked || !config.greeting || sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING)
-                        || sent.contains(Stage.ARRIVED)) {
+                // The same store's next order: you are at it; its arrival step alone may follow.
+                if (pickupLegSameStore()) return null;
+                if ((stacked && customerFirstName.isEmpty()) || !config.greeting || sent.contains(Stage.GREETING)
+                        || dismissed.contains(Stage.GREETING) || sent.contains(Stage.ARRIVED)) {
                     return AutoStep.directions(Stage.GREETING);
                 }
                 DeliveryContext context = snapshot(uptimeMs);
@@ -1665,7 +1969,7 @@ final class CustomerMessages {
             if (at == Stage.ON_THE_WAY) {
                 if (autoHandled.contains(Stage.ON_THE_WAY) || late(Stage.ON_THE_WAY, uptimeMs)) return null;
                 if (lastProximity != null && lastProximity.isNearDestination()) return null;
-                if (stacked || !config.onTheWay || sent.contains(Stage.ON_THE_WAY)
+                if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || sent.contains(Stage.ON_THE_WAY)
                         || dismissed.contains(Stage.ON_THE_WAY)) {
                     return AutoStep.directions(Stage.ON_THE_WAY);
                 }
@@ -1696,18 +2000,41 @@ final class CustomerMessages {
             if (stage != null) autoGaveUp.add(stage);
         }
 
+        /**
+         * The screen went off before {@code stage}'s message was sent (0.6.88): it is due again once the phone is back,
+         * as if never started.
+         */
+        void unmarkAutoHandled(Stage stage) {
+            if (stage != null) autoHandled.remove(stage);
+        }
+
         /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
         boolean headingToStore() {
             return active && !arrivedAtStore && !leftPickup
                     && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE);
         }
 
+        /** Whether no more arrival steps run for this pickup. */
         boolean arrivalAttempted() {
-            return arrivalAttempted;
+            return arrivalAttempts >= MAX_ARRIVAL_ATTEMPTS;
+        }
+
+        /** Whether the last arrival step, one Dasher did not take, ended less than {@link #ARRIVAL_RETRY_MS} ago. */
+        boolean arrivalWaiting(long uptimeMs) {
+            return arrivalMissedAt >= 0 && uptimeMs >= arrivalMissedAt && uptimeMs - arrivalMissedAt < ARRIVAL_RETRY_MS;
         }
 
         void markArrivalAttempted() {
-            arrivalAttempted = true;
+            arrivalAttempts++;
+        }
+
+        /**
+         * An arrival step ended without Dasher's at-store screen; {@code unused} when it never acted on Dasher (the
+         * screen went off first), so it does not count.
+         */
+        void arrivalMissed(long uptimeMs, boolean unused) {
+            arrivalMissedAt = unused ? -1 : uptimeMs;
+            if (unused && arrivalAttempts > 0) arrivalAttempts--;
         }
 
         void markSent(Stage stage, String sentText, long uptimeMs) {
@@ -1723,6 +2050,60 @@ final class CustomerMessages {
 
         String customerFirstName() {
             return customerFirstName;
+        }
+
+        /** Whether Dasher hides this delivery's customer's name for now ("Delivery for Customer"), none read yet. */
+        boolean namesHidden() {
+            return namesHidden && customerFirstName.isEmpty();
+        }
+
+        /** The hello's chat, opened with no name to check (0.6.88), showed this one person ("" for none). */
+        void noteNamelessChat(String name) {
+            namelessChatName = name == null ? "" : name.trim().toLowerCase(Locale.US);
+        }
+
+        /**
+         * Whether the hello's chat, opened while Dasher hid the name, named someone other than the customer Dasher
+         * names now (0.6.88): asked once, then forgotten.
+         */
+        boolean takeNamelessChatMismatch() {
+            if (namelessChatName.isEmpty() || customerFirstName.isEmpty()) return false;
+            boolean mismatch = !namelessChatName.equalsIgnoreCase(customerFirstName);
+            namelessChatName = "";
+            return mismatch;
+        }
+
+        /** Whether {@code stage}'s message went for this customer. */
+        boolean sentStage(Stage stage) {
+            return stage != null && sent.contains(stage);
+        }
+
+        /**
+         * Whether the delivery is still where {@code stage}'s message belongs (0.6.88: a send held while the screen was
+         * off goes only if it is): the hello on the way to the store, the arrived message and the wait update at it,
+         * on-my-way after pickup and short of the door, the drop-off message at it.
+         */
+        boolean stillCurrent(Stage stage) {
+            if (!active || stage == null) return false;
+            switch (stage) {
+                case GREETING:
+                    return !leftPickup && !arrivedAtStore;
+                case ARRIVED:
+                case WAITING_UPDATE:
+                    return !leftPickup && arrivedAtStore;
+                case ON_THE_WAY:
+                    return leftPickup && detectedStage != Stage.DROP_OFF
+                            && (lastProximity == null || !lastProximity.isNearDestination());
+                case DROP_OFF:
+                    return detectedStage == Stage.DROP_OFF;
+                default:
+                    return false;
+            }
+        }
+
+        /** The store this delivery picks up from, as read (pickup screens, or the accepted offer), else "". */
+        String storeName() {
+            return storeName;
         }
 
         boolean hasLeftPickup() {
@@ -1775,7 +2156,15 @@ final class CustomerMessages {
             autoHandled.clear();
             autoGaveUp.clear();
             stageFirstSeenAt.clear();
-            arrivalAttempted = false;
+            arrivalAttempts = 0;
+            arrivalMissedAt = -1;
+            namesHidden = false;
+            namelessChatName = "";
+            legStore = "";
+            pickupLeg = 0;
+            legSameStore = false;
+            lastScreenAtStore = false;
+            conversations.clear();
         }
 
         private void startNew(long uptimeMs) {

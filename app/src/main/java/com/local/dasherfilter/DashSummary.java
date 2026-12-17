@@ -455,6 +455,23 @@ final class DashSummary {
         });
     }
 
+    /**
+     * An Automate dash steps or customer message step's outcome (0.6.88), in the app's fixed words ("hello: sent",
+     * "arrival: not offered (Dasher shows no Arrived at store)"): counted, and when it is a problem, kept with the log
+     * lines around it. Digits are masked and it is cut at 80 characters; it never carries a name, a message or a place.
+     */
+    static void dashStep(Context context, String outcome, boolean problem) {
+        if (!collecting(context) || outcome == null) return;
+        String category = DIGITS.matcher(outcome).replaceAll("#");
+        if (category.length() > 80) category = category.substring(0, 80);
+        String kept = category;
+        long at = System.currentTimeMillis();
+        record(context, at, model -> {
+            increment(model, "steps", kept);
+            if (problem) anomaly(model, at, "dash step: " + kept, null);
+        });
+    }
+
     /** An armed automatic Accept not sent, by its fixed reason category. */
     static void notSent(Context context, String reason) {
         if (!collecting(context)) return;
@@ -769,7 +786,8 @@ final class DashSummary {
                 .append("Screen-read errors: ").append(join(group(model, "scanErrors"))).append('\n')
                 .append("Notification errors: ").append(join(group(model, "notificationErrors"))).append('\n')
                 .append("Window layout (share of observed time): ").append(shares(model)).append('\n')
-                .append("Peek: ").append(join(group(model, "peek"))).append('\n');
+                .append("Peek: ").append(join(group(model, "peek"))).append('\n')
+                .append("Dash steps: ").append(join(group(model, "steps"))).append('\n');
         return out.toString();
     }
 

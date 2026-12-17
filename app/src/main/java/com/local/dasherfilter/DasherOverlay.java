@@ -87,6 +87,10 @@ final class DasherOverlay implements DasherTab.Listener {
     private DasherGuide guide;
     private BackToMapChip chip;
     private ScoreTag scoreTag;
+    /** The store Dasher's directions head to, beside the tab on the way to a pickup (0.6.88). */
+    private StoreTag storeTag;
+    /** What the store tag names ("" for none): set before each sync. */
+    private String pickupStore = "";
     private MessagePromptCard messageCard;
     /** Current customer delivery lifecycle message suggestion, or null when none should show. */
     private CustomerMessages.Prompt messagePrompt;
@@ -197,6 +201,14 @@ final class DasherOverlay implements DasherTab.Listener {
         messageListener = listener;
     }
 
+    /**
+     * The store Dasher's own directions head to on the way to a pickup ("" for none), shown beside the tab from the
+     * next sync (0.6.88).
+     */
+    void setPickupStore(String store) {
+        pickupStore = store == null ? "" : store.trim();
+    }
+
     /** Opens a manual customer message prompt when the tucked tab is tapped during a delivery (main thread). */
     void setOpenMessagePrompt(Runnable tap) {
         openMessagePrompt = tap;
@@ -270,6 +282,7 @@ final class DasherOverlay implements DasherTab.Listener {
             }
         }
         syncScore();
+        syncStoreTag();
         syncGuide();
         syncChip();
         syncMessageCard();
@@ -486,6 +499,7 @@ final class DasherOverlay implements DasherTab.Listener {
         if (tab == null || suspended) return;
         dragging = true;
         hideScore();
+        hideStoreTag();
         hideGuide();
         hideChip();
         hideMessageCard();
@@ -512,6 +526,7 @@ final class DasherOverlay implements DasherTab.Listener {
         boolean right = params.x + ui().dp(DasherTab.WIDTH_DP) / 2 > area.centerX();
         remember(right, clamp(params.y, minTop(), maxTop()));
         layoutTab();
+        syncStoreTag();
         syncGuide();
         syncChip();
         syncMessageCard();
@@ -527,6 +542,7 @@ final class DasherOverlay implements DasherTab.Listener {
         else if (next == top) return false;
         remember(right, next);
         layoutTab();
+        syncStoreTag();
         syncGuide();
         syncChip();
         syncMessageCard();
@@ -707,6 +723,64 @@ final class DasherOverlay implements DasherTab.Listener {
         remove(view);
     }
 
+    // ---- The store tag (0.6.88) ----
+
+    /**
+     * Beside the tab's shown part, level with its middle, as the score tag is: the store Dasher's directions head to.
+     * Never with the score tag (an offer comes first), beside Offer Filter's own half, nor while the tab is moved or
+     * away; never wider than Dasher's window leaves beside the tab.
+     */
+    StoreTag storeTag() {
+        return storeTag;
+    }
+
+    private void syncStoreTag() {
+        boolean wanted = !pickupStore.isEmpty() && scoreTag == null && tab != null
+                && tab.getVisibility() == android.view.View.VISIBLE && scene != DasherScene.OFFER
+                && !oursBeside && !suspended && !dragging && !area.isEmpty();
+        if (!wanted) {
+            hideStoreTag();
+            return;
+        }
+        Ui ui = ui();
+        int beside = ui.dp(DasherTab.shownDp(tab.look()) + SCORE_GAP_DP);
+        int widest = Math.max(ui.dp(96), area.width() - beside - ui.dp(16));
+        if (storeTag == null) {
+            StoreTag view = new StoreTag(service, ui);
+            view.show(pickupStore, widest);
+            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT, ui.dp(StoreTag.HEIGHT_DP),
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            params.gravity = Gravity.TOP | Gravity.START;
+            try {
+                service.getSystemService(WindowManager.class).addView(view, params);
+                storeTag = view;
+            } catch (RuntimeException refused) {
+                DiagnosticLog.log(service, "accessibility", "store tag unavailable: "
+                        + refused.getClass().getSimpleName());
+                return;
+            }
+        } else {
+            storeTag.show(pickupStore, widest);
+            storeTag.setVisibility(android.view.View.VISIBLE);
+        }
+        storeTag.measure(0, 0);
+        int width = storeTag.getMeasuredWidth();
+        int x = tab.onRight() ? Math.max(area.left, area.right - beside - width) : area.left + beside;
+        int y = tabTop() + (ui.dp(DasherTab.HEIGHT_DP) - ui.dp(StoreTag.HEIGHT_DP)) / 2;
+        place(storeTag, x, y, WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void hideStoreTag() {
+        if (storeTag == null) return;
+        StoreTag view = storeTag;
+        storeTag = null;
+        remove(view);
+    }
+
     // ---- The guide ----
 
     private void syncGuide() {
@@ -850,6 +924,7 @@ final class DasherOverlay implements DasherTab.Listener {
         // The score tag goes out of sight with the tab, its window kept: over Dasher's question, which comes in a new
         // window, the declined offer's score comes back with the next read, without its window going and coming.
         if (scoreTag != null) scoreTag.setVisibility(android.view.View.INVISIBLE);
+        if (storeTag != null) storeTag.setVisibility(android.view.View.INVISIBLE);
         hideGuide();
         hideChip();
         hideMessageCard();
@@ -861,6 +936,7 @@ final class DasherOverlay implements DasherTab.Listener {
         main.removeCallbacks(tagAgain);
         hideTab();
         hideScore();
+        hideStoreTag();
         hideGuide();
         hideChip();
         hideMessageCard();

@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 17 December 2026 · for {app} 0.6.87
+            Beta terms, effective 17 December 2026 · for {app} 0.6.88
 
             ## What {app} is
 
@@ -95,23 +95,40 @@ final class LegalTexts {
             an in-flight send at once.
             - Automate dash steps (from 0.6.84) is optional, starts off and asks you to confirm in Settings; it \
             works only with Customer delivery messages on. From 0.6.87, while it is on, the app sends your default \
-            customer messages by itself, without a tap, and moves a single delivery through Dasher's steps: after \
-            you accept, a hello that does not name the customer, then Dasher's Directions to the store; when your \
-            phone's precise GPS places you at the store (a fix at most 30 seconds old, not moving faster than about \
-            10 mph, for 5 seconds), it leaves Dasher's own directions (by their exit control, or Back with Dasher \
-            full screen) or brings Dasher back in front of Google Maps or Waze, taps Dasher's Arrived at store \
-            (twice at most) and leaves any question Dasher then asks to you; once Dasher shows you at the store, by \
-            its tap or yours, the arrived message, the one message that names the customer; after you confirm the \
-            pickup, "On my way", then Directions to the customer. The hello and "On my way" go only within three \
-            minutes of their leg starting. A message goes only into a chat whose own title names the customer, \
-            never while Dasher shows turn-by-turn directions, and one it cannot send waits on its card for you. The \
-            store-wait and drop-off messages stay cards for you to send, and so do all of a stacked delivery's \
-            messages (its directions and arrival still open and tap by themselves). Directions open as from 0.6.84: \
-            if Dasher drops back to the delivery screen, it taps Directions again, three taps at most within 45 \
-            seconds, and once they are open it never presses Back. Your touch, an incoming offer or another app in \
-            front stops a step. It taps on Dasher's screen and messages customers for you, and it can misread a \
-            screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
-            Settings to send every message yourself.
+            customer messages by itself, without a tap, and moves a delivery through Dasher's steps: after you \
+            accept, a hello that does not name the customer, then Dasher's Directions to the store; when your \
+            phone's precise GPS places you at the store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 \
+            metres, within 80 metres of the store, nearly stopped, under about 3 mph, in one spot for 20 seconds, \
+            and not while Dasher's own directions still count down 0.15 miles or more), it leaves Dasher's own \
+            directions (by their exit control, or Back with Dasher full screen) or brings Dasher back in front of \
+            Google Maps or Waze, taps Dasher's Arrived at store (twice at most; from 0.6.88 it first scrolls that \
+            control into view if it is below the fold) and leaves any question Dasher then asks to you; if Dasher's \
+            pickup screen offers no Arrived at store, the step stops and the directions it left open again, and one \
+            more try may follow 90 seconds later; once Dasher shows you at the store, by its tap or yours, the \
+            arrived message, the one message that names the customer; after you confirm the pickup, "On my way", \
+            then Directions to the customer. The hello and "On my way" go only within three minutes of their leg \
+            starting. A message goes only into a chat whose own title names the customer, never while Dasher shows \
+            turn-by-turn directions, and one it cannot send waits on its card for you. From 0.6.88, while Dasher \
+            shows its word "Customer" in place of the name (as it does on the way to the store), the hello goes \
+            instead into the chat opened from the delivery screen's own Customer row, only when that chat's title \
+            is "Customer" or names one person who is not one of the customers of your dash so far, never on a \
+            stacked delivery; if that chat's person turns out not to be the customer Dasher names later, no hello \
+            goes without a name for the rest of the dash. From 0.6.88, on a stacked delivery each pickup is a step \
+            of its own (directions to each store, and its arrival; nothing opens for the same store's next order), \
+            and the arrived message and "On my way" go by themselves to the customer Dasher's screen names alone at \
+            that stop; no hello goes on a stacked delivery, and a card that could not be sent is not shown. The \
+            store-wait and drop-off messages stay cards for you to send. From 0.6.88, if the screen goes off or the \
+            phone locks during a step, nothing is read or tapped until you unlock it (the app never wakes or \
+            unlocks your phone); once it is unlocked and you have not touched it for 2 seconds, with Dasher's \
+            delivery screen in front, the step goes on: a message you approved is sent as approved if its stage is \
+            still current (within 10 minutes), an automatic step is decided again from what Dasher shows, and \
+            directions it was about to open open (within 3 minutes). Directions open as from 0.6.84: if Dasher \
+            drops back to the delivery screen, it taps Directions again, three taps at most within 45 seconds, and \
+            once they are open it never presses Back. Your touch, an incoming offer or another app in front stops a \
+            step. It taps on Dasher's screen and messages customers for you, and it can misread a screen or a GPS \
+            fix: a message or an Arrived at store tap you did not want is possible. Turn it off in Settings to send \
+            every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the \
+            floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -333,7 +350,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 17 December 2026 · for {app} 0.6.87
+            Beta privacy policy, effective 17 December 2026 · for {app} 0.6.88
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -355,16 +372,23 @@ final class LegalTexts {
             names, checked against the chat's own title as when you tap Send. From 0.6.87, with Automate dash steps \
             on, the app also looks at your phone's latest GPS fix every few seconds on the way to the store (its \
             position, accuracy, age and speed, in memory only) to tell when you have arrived; the log notes that \
-            arrival with its distance from the store in metres and the fix's accuracy, never coordinates or an \
-            address. To enter the message you approved, the app puts that exact text on Android's clipboard for a \
-            moment and pastes it into Dasher's chat (from 0.6.82), clearing the clipboard right after the send or \
-            when it stops. From 0.6.84, while sending, it also reads the names Dasher shows on its chat and \
-            Messages screens, in memory only, to check that the message goes to the customer it was written for. \
-            Customer names, items, addresses, coordinates and message text are cleared when the delivery ends, the \
-            customer switches, you turn the switch off, you clear history or screen reading stops, and are never \
-            written to storage, logs, history or reports; only your own preferences (on/off, tone, enabled stages, \
-            emoji toggle and optional sign-off first name, and from 0.6.84 the Automate dash steps switch) are \
-            saved on the phone, and logs note only fixed-word stage and step events, never a name.
+            arrival with its distance from the store in metres and the fix's accuracy (from 0.6.88 also how long \
+            you stood still there and your speed), never coordinates or an address. From 0.6.88, for a hello sent \
+            while Dasher shows "Customer" in place of the name, the app keeps the first names of your dash's \
+            customers in memory for up to 8 hours, never written, so that hello never goes into a chat naming one \
+            of them, and the one name that hello's chat showed until Dasher names the customer. To enter the \
+            message you approved, the app puts that exact text on Android's clipboard for a moment and pastes it \
+            into Dasher's chat (from 0.6.82), clearing the clipboard right after the send or when it stops. From \
+            0.6.84, while sending, it also reads the names Dasher shows on its chat and Messages screens, in memory \
+            only, to check that the message goes to the customer it was written for. Customer names, items, \
+            addresses, coordinates and message text are cleared when the delivery ends, the customer switches (from \
+            0.6.88, on a stacked delivery each customer's are kept, in memory, until the delivery ends, so no \
+            message goes to them twice), you turn the switch off, you clear history or screen reading stops (from \
+            0.6.88, a message you approved that the screen going off stopped is kept in memory for at most 10 \
+            minutes, to send once the phone is unlocked), and are never written to storage, logs, history or \
+            reports; only your own preferences (on/off, tone, enabled stages, emoji toggle and optional sign-off \
+            first name, and from 0.6.84 the Automate dash steps switch) are saved on the phone, and logs note only \
+            fixed-word stage and step events, never a name.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \
@@ -393,7 +417,9 @@ final class LegalTexts {
             would do, and taps nothing; turning {app} off in Android's Accessibility settings stops all reading of \
             Dasher's screen. Map views it recognizes inside Dasher's screens are skipped, not read, except while it \
             checks a failed decline or an automatic Accept, or when a map's own label shows a sign of an offer; \
-            whether Dasher's maps are recognized depends on how Dasher draws them.
+            whether Dasher's maps are recognized depends on how Dasher draws them. From 0.6.88, while Dasher's own \
+            directions head to a pickup, the store's name as Dasher shows it there is drawn beside the filter tab \
+            over Dasher; it is not kept.
             - On Dasher's decline question ("Are you sure you want to decline this offer?"), whether the decline is \
             the app's or yours and whether Autopilot is on or off: the acceptance-rate percentage Dasher shows, and \
             whether Dasher says declining that offer does not lower your acceptance rate. See Autopilot and your \
@@ -858,17 +884,20 @@ final class LegalTexts {
             best accept's share of your minimums, a percent; counts of offers by result, action and outcome; \
             unreadable offers; declines still showing, by stage; decline-error recoveries; automatic accepts not \
             sent, and why; the types of screen-read and notification errors with the place in the app's code where \
-            they happened; how Dasher's window was laid out; what Peek did, by fixed category; that dash's \
-            decisions, with times counted from the dash's start; masked log lines only around those problems (from \
-            0.6.48 copied, on the phone, with that dash's counts once each problem's moment has passed, so they are \
-            not lost as the log rotates; they go when the summary is sent or discarded, or you clear history); any \
-            recent stop summary; and the offer timing study's rows for that dash. Never coordinates, place names, \
-            or an install or device identifier. From 0.6.56 it also sends one about a minute and a half after an \
-            offer whose pay was not read (on Dasher's screen, or seen only in Dasher's notification), and from \
-            0.6.63 after an offer you accepted that did not set your minimums when it should have, covering the \
-            dash so far with the masked log lines around such offers, at most one every ten minutes; the summary at \
-            the dash's end then covers the rest. At most twelve a day (three before 0.6.56). Turning it off \
-            discards summaries not yet sent and the timing study's data.
+            they happened; how Dasher's window was laid out; what Peek did, by fixed category; from 0.6.88, what \
+            Automate dash steps and customer messages did, in fixed words (a step sent, not sent and why, held \
+            while the screen was off, a stacked delivery's next pickup), never a name, a message or a place; that \
+            dash's decisions, with times counted from the dash's start; masked log lines only around those problems \
+            (from 0.6.88, also around a dash step that went wrong) (from 0.6.48 copied, on the phone, with that \
+            dash's counts once each problem's moment has passed, so they are not lost as the log rotates; they go \
+            when the summary is sent or discarded, or you clear history); any recent stop summary; and the offer \
+            timing study's rows for that dash. Never coordinates, place names, or an install or device identifier. \
+            From 0.6.56 it also sends one about a minute and a half after an offer whose pay was not read (on \
+            Dasher's screen, or seen only in Dasher's notification), and from 0.6.63 after an offer you accepted \
+            that did not set your minimums when it should have, covering the dash so far with the masked log lines \
+            around such offers, at most one every ten minutes; the summary at the dash's end then covers the rest. \
+            At most twelve a day (three before 0.6.56). Turning it off discards summaries not yet sent and the \
+            timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

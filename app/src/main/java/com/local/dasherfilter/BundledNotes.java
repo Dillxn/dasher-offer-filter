@@ -51,6 +51,13 @@ final class BundledNotes {
             + "themselves: a hello as you accept, then directions to the store; at the store by GPS it leaves the "
             + "directions, taps Arrived at store and sends the arrived message, the one with the customer's name; after "
             + "pickup, \"On my way\" and directions. The drop-off stays yours; your touch stops any step.";
+    /** 0.6.88: the owner's dash on 0.6.87, fixed (notice 57 and the 0.6.88 card). */
+    static final String DASH_STEPS_FIXED = "Automate dash steps now sends the hello even while Dasher shows "
+            + "\"Customer\" in place of the name, waits until you are parked at the store before leaving directions, and "
+            + "goes on once you unlock your phone if the screen went off mid-step.";
+    /** 0.6.88: stacked deliveries (notice 57 and the 0.6.88 card). */
+    static final String DASH_STEPS_STACKED = "On a stacked delivery each store gets its own directions and arrival, "
+            + "and each customer gets the arrived message and \"On my way\" at their own stop, by name only once.";
     /** How a line still to be written starts. */
     static final String PLACEHOLDER = "[DOCS PACKAGE:";
 
@@ -341,6 +348,9 @@ final class BundledNotes {
         // 0.6.87 (the owner, 17 December 2026: "let's just go ahead and assume some default messages will be sent if
         // auto steps is toggled on. so it should be gps aware").
         notice(56, DASH_STEPS_END_TO_END);
+        // 0.6.88 (the owner, 17 December 2026: "it skipped acknowledge message and went straight to gps"; "it's also
+        // struggling with multi stop dashes").
+        notice(57, DASH_STEPS_FIXED, DASH_STEPS_STACKED);
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -630,6 +640,12 @@ final class BundledNotes {
         // 0.6.87 (the owner, 17 December 2026: "when i accept an order it should automatically send the acknowledgement
         // message and then get me into the gps navigation. when i arrive at the restaurant it should automatically exit
         // the gps and proceed through the 'arrived at restaurant' button and then send the arrived message").
+        // 0.6.88 (the owner, 17 December 2026, after a dash on 0.6.87: "it skipped acknowledge message and went straight
+        // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
+        // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
+        // stop dashes").
+        release("0.6.88", DASH_STEPS_FIXED, DASH_STEPS_STACKED, "While Dasher's directions head to a pickup, the "
+                + "floating tab shows the store's name beside it.");
         release("0.6.87", DASH_STEPS_END_TO_END, "Dasher's own directions to the store, which list its pickup "
                 + "instructions, no longer count as being at the store, so the store wait and \"On my way\" no longer "
                 + "come early.");

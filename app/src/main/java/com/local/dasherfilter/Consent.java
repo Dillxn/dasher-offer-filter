@@ -124,7 +124,13 @@ final class Consent {
     // message that names the customer, on-my-way after the pickup) and, by GPS at the store, leaves directions and taps
     // Dasher's Arrived at store (the owner, 17 December 2026: "let's just go ahead and assume some default messages
     // will be sent if auto steps is toggled on. so it should be gps aware").
-    static final int VERSION = 56;
+    // 57 (0.6.88): Automate dash steps on a stacked delivery (each pickup a step; the arrived message and on-my-way to
+    // the customer the screen names alone), a hello by the delivery's own Customer row while Dasher hides the name, a
+    // step the screen going off stopped goes on once the phone is unlocked, and the summary after a dash says what
+    // the steps did, in fixed words (the owner, 17 December 2026: "it skipped acknowledge message and went straight
+    // to gps"; "i think I turned off the screen. can it work like that?"; "it's also struggling with multi stop
+    // dashes"). The Terms and Privacy say it; the notice's words are unchanged.
+    static final int VERSION = 57;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

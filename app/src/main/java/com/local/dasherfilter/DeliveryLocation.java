@@ -35,8 +35,15 @@ final class DeliveryLocation {
     /** Maximum accuracy (meters) usable even for coarse multi-mile checks. */
     static final float MAX_USABLE_ACCURACY_METERS = 1_500f;
     /** Automate dash steps' arrival (0.6.87): the oldest fix it acts on, and the fastest speed counted as arriving. */
-    static final long ARRIVAL_FIX_MS = 30_000L;
-    static final float ARRIVAL_SPEED_MPS = 4.5f;
+    /**
+     * Automate dash steps' arrival (0.6.88, tightened after the owner's dash on 0.6.87: "ended gps before I arrived at
+     * restaurant"; 0.6.87 took any fix within 150 m below 4.5 m/s, so slow traffic near the store was an arrival): a
+     * precise fix at most this old, this accurate, this close to the store's pin and this slow (parked, not creeping).
+     */
+    static final long ARRIVAL_FIX_MS = 15_000L;
+    static final float ARRIVAL_SPEED_MPS = 1.2f;
+    static final float ARRIVAL_ACCURACY_METERS = 35f;
+    static final double ARRIVAL_RADIUS_METERS = 80.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
     static final double MAX_GEOCODE_DISTANCE_METERS = 80_000.0;
     /** Half-width in degrees (~50 km) of the local bounding box biasing Geocoder lookups near the driver. */
@@ -147,12 +154,15 @@ final class DeliveryLocation {
         }
 
         /**
-         * Automate dash steps' arrival (0.6.87): {@link #isAtPickup()} by a precise fix at most
-         * {@link #ARRIVAL_FIX_MS} old that, when it reports a speed, is no faster than {@link #ARRIVAL_SPEED_MPS}
-         * (a car passing the store is not arriving at it).
+         * Automate dash steps' arrival (0.6.88): {@link #isAtPickup()}, and closer: a precise fix at most
+         * {@link #ARRIVAL_FIX_MS} old and {@link #ARRIVAL_ACCURACY_METERS} accurate, within
+         * {@link #ARRIVAL_RADIUS_METERS} of the store's pin, that, when it reports a speed, is no faster than
+         * {@link #ARRIVAL_SPEED_MPS} (a car passing or creeping past the store is not arriving at it). The service also
+         * asks for it to hold, in one place, for its dwell.
          */
         boolean arrivedAtPickup() {
             if (!isAtPickup() || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
+            if (fixAccuracyMeters > ARRIVAL_ACCURACY_METERS || metersFromPickup > ARRIVAL_RADIUS_METERS) return false;
             return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
         }
 

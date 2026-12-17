@@ -91,6 +91,11 @@ final class CustomerMessageSender {
     static final long ARRIVED_TAP_SETTLE_MS = 2_500L;
     /** Ways out of Dasher's own directions tried at most (its exit control, else Back). */
     static final int MAX_ARRIVE_EXITS = 2;
+    /**
+     * Dasher's pickup screen showing this long with no Arrived at store to tap (0.6.88): Dasher does not place you at
+     * the store yet, so the arrival step ends and the directions it left come back.
+     */
+    static final long ARRIVED_LOOK_MS = 3_000L;
     /** Dasher's own words on the button you tap once at the store (reports since 0.6.73), exact. */
     private static final Set<String> ARRIVED_AT_STORE_EXACT = new HashSet<>(Arrays.asList(
             "arrived at store", "arrived at pickup"));
@@ -264,6 +269,18 @@ final class CustomerMessageSender {
          * titled with the same first name and another initial is someone else's (0.6.85). In memory only.
          */
         String recipientInitial = "";
+        /**
+         * The hello before the store, where Dasher shows "Delivery for Customer" in place of the name (0.6.88; the
+         * owner: "it skipped acknowledge message and went straight to gps"): no name to check the chat against. Its chat
+         * is opened only by a chat control in that "Customer" row of the delivery screen, never an inbox row, a thread
+         * or another screen, and its own title must be Dasher's word "Customer", or one person, none of the customers
+         * named earlier in the dash ({@link #earlier}). In memory only.
+         */
+        boolean nameless;
+        /** First names of this dash's earlier customers, lower case (a nameless chat naming one is theirs). */
+        java.util.Set<String> earlier = java.util.Collections.emptySet();
+        /** The hello with no name logged what the delivery screen offered it, once a send. */
+        boolean namelessNoted;
         /** When this chat's title first read as the recipient's (-1: not on the last read). */
         long titleOkSince = -1;
         /** When this chat's title first read as naming someone else (-1: not on the last read). */
@@ -301,6 +318,10 @@ final class CustomerMessageSender {
         int arriveExits;
         long arriveExitAt = -1;
         boolean dasherOpened;
+        /** Since when Dasher's pickup screen has shown with no Arrived at store to tap (-1: not on the last read). */
+        long arrivePickupSince = -1;
+        /** The arrival step brought Dasher's Arrived at store into view once, when it was below the fold (0.6.88). */
+        boolean arriveRevealTried;
         /** Dash flow automation: after this message (the picked-up one), open GPS directions. */
         boolean wantsDirections;
         /** Dash flow automation: opening GPS directions (after the send's return, or a skipped message). */
@@ -380,6 +401,7 @@ final class CustomerMessageSender {
 
         /** Automate dash steps' arrival: leave directions and tap Arrived at store, nothing to send. */
         void startArrive(long now) {
+            arriveRevealTried = false;
             arriving = true;
             tappedSend = true;
             sentAt = now;
@@ -389,6 +411,7 @@ final class CustomerMessageSender {
             arriveExits = 0;
             arriveExitAt = -1;
             dasherOpened = false;
+            arrivePickupSince = -1;
         }
 
         /** Dash flow automation: open GPS directions now (nothing to send, or the send's return is done). */
@@ -604,18 +627,50 @@ final class CustomerMessageSender {
         final boolean bare;
         final int top;
         final int bottom;
+        /**
+         * Dasher's word "Customer" where a name would be (0.6.88: before the store Dasher shows no name): no one's name,
+         * only where a hello whose customer Dasher hides may find its chat's title.
+         */
+        final boolean placeholder;
 
         ChatName(String name, String initial, boolean bare, int top, int bottom) {
+            this(name, initial, bare, top, bottom, false);
+        }
+
+        private ChatName(String name, String initial, boolean bare, int top, int bottom, boolean placeholder) {
             this.name = name;
             this.initial = initial;
             this.bare = bare;
             this.top = top;
             this.bottom = bottom;
+            this.placeholder = placeholder;
         }
 
         ChatName at(int top, int bottom) {
-            return new ChatName(name, initial, bare, top, bottom);
+            return new ChatName(name, initial, bare, top, bottom, placeholder);
         }
+
+        static ChatName placeholderAt(int top, int bottom) {
+            return new ChatName("", "", false, top, bottom, true);
+        }
+    }
+
+    /**
+     * Whether a label is Dasher's word for the customer in place of a name (0.6.88): "Customer" alone, or as one part of
+     * a short header ("Customer · Order 2"), or "Chat with Customer". Never a control's words ("Call customer").
+     */
+    static boolean isCustomerPlaceholderLabel(String raw) {
+        if (raw == null) return false;
+        String label = raw.trim();
+        if (label.isEmpty() || label.length() > 32) return false;
+        String whole = label.toLowerCase(Locale.US).replaceAll("[.!?…:]+$", "").trim();
+        if (whole.equals("customer") || whole.equals("chat with customer") || whole.equals("your customer")) {
+            return true;
+        }
+        for (String segment : LABEL_SEGMENTS.split(label)) {
+            if (segment.trim().replaceAll("[.!?…:]+$", "").equalsIgnoreCase("customer")) return true;
+        }
+        return false;
     }
 
     /**
