@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "16 December 2026";
+    static final String TERMS_EFFECTIVE = "17 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.6.85";
+    static final String TERMS_VERSION = "0.6.86";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -86,8 +86,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "16 December 2026";
-    static final String PRIVACY_VERSION = "0.6.84";
+    static final String PRIVACY_EFFECTIVE = "17 December 2026";
+    static final String PRIVACY_VERSION = "0.6.86";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {
@@ -224,7 +224,7 @@ public final class LegalTextsTest {
                 "**Share anonymous diagnostics** is off unless you turn it on",
                 "Offer Filter stopped unexpectedly last time",
                 "Where feedback goes.", "Export diagnostics", "Place names.", "Navigation, only when you tap it.",
-                "Help, only when you tap it in Settings", "Tips.", "24-hour retention window",
+                "The setup guide, only when you tap it in Feedback & help", "Tips.", "24-hour retention window",
                 "rounded to about half a kilometre", "masked"}) {
             assertTrue(flow, privacy.contains(flow));
         }
@@ -482,7 +482,7 @@ public final class LegalTextsTest {
         assertTrue(terms.contains(contact));
         assertTrue(privacy.contains("Unlike feedback, email is not anonymous"));
         assertTrue(privacy.contains("Send everything else as anonymous feedback."));
-        assertTrue(privacy.contains("Use **Feedback** in Settings"));
+        assertTrue(privacy.contains("Use **Feedback & help** in Settings"));
         // Ohio law, and every limit the law allows kept.
         assertTrue(terms.contains("## Governing law\n\nThese terms are governed by the laws of the State of Ohio, "
                 + "United States."));

@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 16 December 2026 · for {app} 0.6.85
+            Beta terms, effective 17 December 2026 · for {app} 0.6.86
 
             ## What {app} is
 
@@ -250,8 +250,8 @@ final class LegalTexts {
             - It updates itself from its public signed update feed without requiring an account. An update it finds \
             by itself during a dash waits until the dash ends; if nothing of a dash is seen for 8 hours while \
             Dasher is not in front and the screen is off, it installs then, after checking the update again.
-            - Use Feedback in Settings to send general feedback or choose a recent offer; Send feedback on an \
-            offer's ticket opens the same screen with that offer selected. Feedback and offer reports are \
+            - Use Feedback & help in Settings to send general feedback or choose a recent offer; Send feedback on \
+            an offer's ticket opens the same screen with that offer selected. Feedback and offer reports are \
             accountless and are sent only when you tap Send. Masked diagnostics go only with Share anonymous \
             diagnostics (off by default) turned on: after each dash and with the feedback you send. From 0.6.34 \
             that one switch covers every diagnostic, the offer timing study included, and the update turns it off \
@@ -310,7 +310,7 @@ final class LegalTexts {
             ## Contact
 
             For privacy, data-deletion and security requests only, email privacy@offerfilter.org. Send everything \
-            else through Feedback in the app's Settings.
+            else through Feedback & help in the app's Settings.
 
             ## Stopping
 
@@ -321,7 +321,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 16 December 2026 · for {app} 0.6.84
+            Beta privacy policy, effective 17 December 2026 · for {app} 0.6.86
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -799,11 +799,11 @@ final class LegalTexts {
 
             ## What leaves the phone, and when
 
-            **Feedback** in Settings is the single reporting screen. Under **About**, choose General feedback or a \
-            recent offer. **Send feedback** on an offer's ticket opens the same screen with that offer selected; \
-            setup and stop notices also open it. The preview, Send action, submission status and last ten \
-            references are shared. Each selection keeps the scope below. **Export diagnostics** is an optional \
-            diagnostic export inside this screen and does not submit the feedback draft.
+            **Feedback & help** in Settings is the single reporting screen. Under **About**, choose General \
+            feedback or a recent offer. **Send feedback** on an offer's ticket opens the same screen with that \
+            offer selected; setup and stop notices also open it. The preview, Send action, submission status and \
+            last ten references are shared. Each selection keeps the scope below. **Export diagnostics** is an \
+            optional diagnostic export inside this screen and does not submit the feedback draft.
 
             - Update checks. The app asks its public update server (dash-offer-filter-build.onrender.com, hosted by \
             Render) for the latest version and downloads it. No account is required. These requests carry ordinary \
@@ -932,8 +932,9 @@ final class LegalTexts {
             hand a search phrase to the map provider. A Back to map tap opens your navigation app the way its own \
             icon does. The receiving app or website handles the request under its own privacy practices; these \
             actions do not upload your offer history or establish your arrival.
-            - Help, only when you tap it in Settings: your browser opens the install and setup page on \
-            offerfilter.org, and that website receives the ordinary information any web request carries.
+            - The setup guide, only when you tap it in Feedback & help (Help in Settings before 0.6.86): your \
+            browser opens the install and setup page on offerfilter.org, and that website receives the ordinary \
+            information any web request carries.
             - The Jesus Loves You signature at the end of Settings, only when you tap it: your browser opens \
             jesuslovesyou.xyz, and that website receives the ordinary information any web request carries. The app \
             sends nothing with the tap.
@@ -973,15 +974,15 @@ final class LegalTexts {
             100% again (your best accept from 0.6.68; before, exactly your minimums). The acceptance-rate reading \
             is kept whether or not Autopilot is on; Clear history removes it. Autopilot never writes your minimums; \
             with acceptance learning on, an offer you accept yourself sets them, with Undo.
-            - Clear history (Settings) removes the decisions, both logs and the latest states, the observed-wait \
-            records, the offer map and cached place names, the temporary restart/error records above, stop \
-            summaries, the current dash's problem counts and after-dash summaries not yet sent, plus Autopilot's \
-            acceptance-rate reading, its working figures, its last-change note, the note of its last growth and its \
-            other notes, the learner deduplication record and the Undo of your minimums. Raised saved minima remain \
-            settings. Lookups and wait-record writes already in progress cannot restore cleared history. Feedback \
-            and offer reports you sent and that still wait to go stay until they are sent or 7 days pass. Your \
-            rules, Autopilot's settings and the app's last status line (which can show the last offer's figures \
-            until the next status replaces it) remain.
+            - Clear history (Settings → History & places, from 0.6.86) removes the decisions, both logs and the \
+            latest states, the observed-wait records, the offer map and cached place names, the temporary \
+            restart/error records above, stop summaries, the current dash's problem counts and after-dash summaries \
+            not yet sent, plus Autopilot's acceptance-rate reading, its working figures, its last-change note, the \
+            note of its last growth and its other notes, the learner deduplication record and the Undo of your \
+            minimums. Raised saved minima remain settings. Lookups and wait-record writes already in progress \
+            cannot restore cleared history. Feedback and offer reports you sent and that still wait to go stay \
+            until they are sent or 7 days pass. Your rules, Autopilot's settings and the app's last status line \
+            (which can show the last offer's figures until the next status replaces it) remain.
             - Feedback and offer reports leave only after you tap Send. With **Share anonymous diagnostics** off, \
             general feedback sends only your words, the category and the app's version; a selected offer or the \
             report offered after a stop keeps its disclosed scope above.
@@ -996,10 +997,10 @@ final class LegalTexts {
 
             ## Help and privacy contact
 
-            Use **Feedback** in Settings, or the feedback form on offerfilter.org, for non-sensitive feedback \
-            without creating an account. Do not type customer, payment, account or other sensitive details. If you \
-            need to refer to an earlier submission, keep the short reference shown after it is accepted; Settings' \
-            feedback dialog lists the last ten.
+            Use **Feedback & help** in Settings, or the feedback form on offerfilter.org, for non-sensitive \
+            feedback without creating an account. Do not type customer, payment, account or other sensitive \
+            details. If you need to refer to an earlier submission, keep the short reference shown after it is \
+            accepted; Settings' feedback dialog lists the last ten.
 
             For privacy, data-deletion and security requests only, email privacy@offerfilter.org. Unlike feedback, \
             email is not anonymous: the developer sees your address and uses it only to answer you. Your message \

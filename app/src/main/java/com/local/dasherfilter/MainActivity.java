@@ -325,6 +325,10 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private AreaMap.Cell shownArea;
     private String shownAreas = "";
     private double[] areaHere;
+    /** What Places shows, for the full map it opens (0.6.86). */
+    private List<AreaMap.Cell> areaCells = java.util.Collections.emptyList();
+    private java.util.Map<String, String> areaNames = java.util.Collections.emptyMap();
+    private String areaHereName;
     private boolean pickedArea;
 
     // Settings page: only what is set nowhere else, one row each.
@@ -1806,6 +1810,8 @@ public final class MainActivity extends Activity implements Updater.Busy {
             pickedArea = true;
             showArea(cell);
         });
+        // Places zooms to one place (0.6.86); its corner control opens every square.
+        areaMap.setOnExpand(this::openFullMap);
         areaMap.setOnClickListener(tapped -> {
             if (!AreaMap.enabled(this)) {
                 AreaMap.setEnabled(this, true);
@@ -3264,14 +3270,22 @@ public final class MainActivity extends Activity implements Updater.Busy {
         areaHere = here;
         areaMap.show(shownCells, here);
         List<AreaMap.Cell> ranked = AreaMap.ranked(shownCells);
-        // Place names from the phone's lookup: where you are, and near the best three.
+        // Place names from the phone's lookup: where you are, near the best three, and the best square of each of the
+        // first six places, which wait at Places' edge by name (0.6.86).
         java.util.Map<String, String> names = new java.util.HashMap<>();
-        for (int i = 0; i < Math.min(3, ranked.size()); i++) {
-            String name = Places.name(this, ranked.get(i).latitude(), ranked.get(i).longitude());
-            if (name != null) names.put(AreaMapView.key(ranked.get(i)), name);
+        List<AreaMap.Cell> named = new java.util.ArrayList<>(ranked.subList(0, Math.min(3, ranked.size())));
+        named.addAll(areaMap.placeBests(6));
+        for (AreaMap.Cell cell : named) {
+            String key = AreaMapView.key(cell);
+            if (names.containsKey(key)) continue;
+            String name = Places.name(this, cell.latitude(), cell.longitude());
+            if (name != null) names.put(key, name);
         }
         String hereName = here == null ? null : Places.name(this, here[0], here[1]);
         areaMap.setNames(names, hereName);
+        areaCells = shownCells;
+        areaNames = names;
+        areaHereName = hereName;
         // No signpost from 0.6.6: the map names the best area itself.
         // Until a square is picked, the best one is shown, following it as the ranking changes.
         if (!pickedArea && !ranked.isEmpty()) areaMap.select(ranked.get(0));
@@ -3333,6 +3347,48 @@ public final class MainActivity extends Activity implements Updater.Busy {
         areaMap.setSelectedSaid("Selected: " + spoken + ". Average " + DecisionLog.money(cell.averagePayCents())
                 + ", last " + when(cell.lastAt) + ". Tap it again to open it in Maps.");
         areaMap.invalidate();
+    }
+
+    /**
+     * The full offer map (0.6.86): every square and you, as the strip under the radar showed before Places zoomed to
+     * one place, with what it means under it. A tap picks a square on both (the homepage's Places follows), and the
+     * named square's second tap opens it in Maps, as on the homepage.
+     */
+    private void openFullMap() {
+        if (areaCells.isEmpty() && areaHere == null) return;
+        AreaMapView full = new AreaMapView(this, ui);
+        full.setWhole(true);
+        full.show(areaCells, areaHere);
+        full.setNames(areaNames, areaHereName);
+        full.setEmptyMessage("Offers will pin here");
+        full.select(areaMap.selected());
+        full.setOnSelect(cell -> {
+            if (shownArea != null && shownArea.row == cell.row && shownArea.col == cell.col) {
+                openArea();
+                return;
+            }
+            pickedArea = true;
+            areaMap.select(cell);
+            full.select(cell);
+            showArea(cell);
+        });
+        int tall = Math.max(ui.dp(220), Math.round(getResources().getDisplayMetrics().heightPixels * 0.5f));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(full, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, tall));
+        TextView about = new TextView(this);
+        about.setText(AreaMapView.HELP);
+        about.setTextSize(14);
+        about.setTextColor(ui.ink);
+        about.setLineSpacing(0, 1.15f);
+        about.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4));
+        box.addView(about);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        OwnWindowTouches.show(new AlertDialog.Builder(this)
+                .setTitle("Offer map")
+                .setView(scroll)
+                .setPositiveButton("Done", null));
     }
 
     private void openArea() {

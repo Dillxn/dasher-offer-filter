@@ -26,8 +26,13 @@ import java.util.Locale;
 /**
  * The offer areas drawn as a strip under the homepage's radar and skyline, north up, with no map tiles: each square
  * where offers came in is gilded deeper the better its pay per mile. Squares with too few offers to rank are dashed
- * outlines. A dot marks where the phone is now; a scale bar and a small "N ↑" give distance and direction. The view
- * always holds both you and the best square. The land (its grid and squares) runs to every edge of the view, under the
+ * outlines. A dot marks where the phone is now; a scale bar and a small "N ↑" give distance and direction. On the
+ * homepage it is Places (0.6.86, the owner: "my map is sparse and takes up a lot of real estate. maybe we should zoom
+ * by cluster?"): squares within {@link #CLUSTER_GAP} squares of each other are one place, and the view zooms to the
+ * selected square's place (the best until another is picked), with you and your home place when they fit at a
+ * readable scale; every other place, and you when you are off the view, wait at its edge as a pill with how far they
+ * are ("‹ Hunt Rd · 14 mi"), whose tap selects it. Its corner control opens the full map ({@link #setWhole}), which
+ * holds every square and you, as the strip did before. The land (its grid and squares) runs to every edge of the view, under the
  * key's "N ↑" and ⓘ too, and fades out toward every edge, with no frame round it, so a square the edge cuts through
  * dissolves into the scene's ground (0.6.21, the owner: "remove its container's outline and just let the map fade out
  * at the edges"); the scale, the key and the name stay crisp above it. The best square and the dot are still placed
@@ -46,10 +51,12 @@ final class AreaMapView extends View {
     }
 
     private static final double MILES_PER_DEGREE_LATITUDE = 69.05;
+    /** The smallest square the full map draws to hold every square and you. */
+    private static final int WHOLE_LEAST_DP = 8;
     private static final int GOLD = 0xFFD39B2A;
     static final int EXPLAIN_ATLAS = 0x01030001;
     static final String NORTH = "N ↑";
-    private static final String HELP = "Each square is the approximate area your phone was in when standalone "
+    static final String HELP = "Each square is the approximate area your phone was in when standalone "
             + "offers arrived, including declined offers. These are receiving areas, not pickups, final stops "
             + "or Dasher hotspots.\n\n"
             + "Gold: deeper gold means higher offered pay per mile among your ranked areas. The rate is total "
@@ -57,8 +64,10 @@ final class AreaMapView extends View {
             + "The named square is the best ranked area until you tap another. At least " + AreaMap.MIN_OFFERS
             + " offers with pay and miles are needed before ranking, so one offer cannot put an area first. "
             + "Dashed squares need more measured offers.\n\n"
-            + "You: the phone’s latest available location. The map always shows both you and the best area. "
-            + "North is up and the scale shows straight-line distance.\n\n"
+            + "You: the phone’s latest available location. On the homepage, Places zooms to the selected area's "
+            + "place (squares within two squares of each other), with you when both fit; other places wait at its "
+            + "edge with how far they are from you. This full map shows them all. North is up and the scale shows "
+            + "straight-line distance.\n\n"
             + "Tap a square for its name and rate. Tap the named square again to open it in Maps. "
             + "This is recorded offer history, not earnings or a prediction of future offers.";
 
@@ -125,6 +134,20 @@ final class AreaMapView extends View {
     private java.util.Map<String, String> names = Collections.emptyMap();
     private String hereName;
     private String emptyMessage = "Offers you see will be pinned here";
+    /** Squares this close (in squares, diagonals too) or closer belong to one place (0.6.86). */
+    static final int CLUSTER_GAP = 2;
+    /** At most this many other places wait at the strip's edge. */
+    static final int EDGE_MOST = 3;
+    /** The full map (0.6.86): everything fitted, as the strip was before; the homepage's strip zooms to one place. */
+    private boolean whole;
+    /** The squares grouped into places, worked out as they are shown, best first. */
+    private List<Cluster> clusters = Collections.emptyList();
+    /** The places (and you) waiting at the strip's edge as last drawn: their pills, and what a tap on each picks. */
+    private final List<RectF> edgePills = new ArrayList<>();
+    private final List<AreaMap.Cell> edgeTargets = new ArrayList<>();
+    private final List<String> edgeWords = new ArrayList<>();
+    /** What the ⤢ control does: opens the full map. */
+    private Runnable onExpand;
     /** A drag (0.6.22): the finger it follows and where its pull counts from, in this view's pixels. */
     private final int touchSlop;
     private int dragFinger;
@@ -212,9 +235,172 @@ final class AreaMapView extends View {
         this.onSelect = onSelect;
     }
 
+    /** The full map: every square fitted, with no zoom to a place (0.6.86). */
+    void setWhole(boolean whole) {
+        this.whole = whole;
+        invalidate();
+    }
+
+    /** What the ⤢ control (and its screen-reader action) opens: the full map. */
+    void setOnExpand(Runnable onExpand) {
+        this.onExpand = onExpand;
+    }
+
+    /** The squares shown now (for the full map). */
+    List<AreaMap.Cell> cells() {
+        return new ArrayList<>(cells);
+    }
+
+    /** The best square of each of the first {@code most} places, best place first, for their names. */
+    List<AreaMap.Cell> placeBests(int most) {
+        List<AreaMap.Cell> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(most, clusters.size()); i++) out.add(clusters.get(i).best);
+        return out;
+    }
+
+    /** The words of the places (and you) waiting at the strip's edge as last drawn, left to right in drawing order. */
+    List<String> edgeWords() {
+        return new ArrayList<>(edgeWords);
+    }
+
+    /**
+     * A place (0.6.86): squares within {@link #CLUSTER_GAP} squares of each other, diagonals included, as one, with its
+     * bounds, its offers, and its best ranked square (else the square with the most offers).
+     */
+    static final class Cluster {
+        final List<AreaMap.Cell> cells = new ArrayList<>();
+        int minRow = Integer.MAX_VALUE;
+        int maxRow = Integer.MIN_VALUE;
+        int minCol = Integer.MAX_VALUE;
+        int maxCol = Integer.MIN_VALUE;
+        int offers;
+        AreaMap.Cell best;
+        /** The best square's rank, 1 for the best of all; 0 when none of its squares is ranked. */
+        int bestRank;
+
+        void add(AreaMap.Cell cell) {
+            cells.add(cell);
+            minRow = Math.min(minRow, cell.row);
+            maxRow = Math.max(maxRow, cell.row);
+            minCol = Math.min(minCol, cell.col);
+            maxCol = Math.max(maxCol, cell.col);
+            offers += cell.offers;
+        }
+
+        boolean holds(AreaMap.Cell cell) {
+            if (cell == null) return false;
+            for (AreaMap.Cell mine : cells) if (mine.row == cell.row && mine.col == cell.col) return true;
+            return false;
+        }
+
+        double latitude() {
+            return (minRow + maxRow + 1) / 2.0 * AreaMap.CELL_DEGREES;
+        }
+
+        double longitude() {
+            return (minCol + maxCol + 1) / 2.0 * AreaMap.CELL_DEGREES;
+        }
+    }
+
+    /**
+     * The squares as places, deterministic: grouped by {@link #CLUSTER_GAP}; ordered by their best square's rank (ranked
+     * places first), then by offers, then from the south-west.
+     */
+    static List<Cluster> clusters(List<AreaMap.Cell> cells, List<AreaMap.Cell> ranked) {
+        List<AreaMap.Cell> sorted = new ArrayList<>(cells);
+        sorted.sort((a, b) -> a.row != b.row ? Integer.compare(a.row, b.row) : Integer.compare(a.col, b.col));
+        int n = sorted.size();
+        int[] parent = new int[n];
+        for (int i = 0; i < n; i++) parent[i] = i;
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                AreaMap.Cell a = sorted.get(i);
+                AreaMap.Cell b = sorted.get(j);
+                if (b.row - a.row > CLUSTER_GAP) break;
+                if (Math.abs(b.col - a.col) <= CLUSTER_GAP) {
+                    int ra = root(parent, i);
+                    int rb = root(parent, j);
+                    if (ra != rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+                }
+            }
+        }
+        java.util.Map<String, Integer> rankOf = new java.util.HashMap<>();
+        for (int i = 0; i < ranked.size(); i++) rankOf.put(key(ranked.get(i)), i + 1);
+        java.util.Map<Integer, Cluster> byRoot = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            Cluster cluster = byRoot.get(root(parent, i));
+            if (cluster == null) {
+                cluster = new Cluster();
+                byRoot.put(root(parent, i), cluster);
+            }
+            cluster.add(sorted.get(i));
+        }
+        List<Cluster> out = new ArrayList<>(byRoot.values());
+        for (Cluster cluster : out) {
+            for (AreaMap.Cell cell : cluster.cells) {
+                Integer rank = rankOf.get(key(cell));
+                if (rank != null && (cluster.bestRank == 0 || rank < cluster.bestRank)) {
+                    cluster.bestRank = rank;
+                    cluster.best = cell;
+                }
+            }
+            if (cluster.best == null) {
+                for (AreaMap.Cell cell : cluster.cells) {
+                    if (cluster.best == null || cell.offers > cluster.best.offers) cluster.best = cell;
+                }
+            }
+        }
+        out.sort((a, b) -> {
+            boolean ar = a.bestRank > 0;
+            boolean br = b.bestRank > 0;
+            if (ar != br) return ar ? -1 : 1;
+            if (ar && a.bestRank != b.bestRank) return Integer.compare(a.bestRank, b.bestRank);
+            if (a.offers != b.offers) return Integer.compare(b.offers, a.offers);
+            if (a.minRow != b.minRow) return Integer.compare(a.minRow, b.minRow);
+            return Integer.compare(a.minCol, b.minCol);
+        });
+        return out;
+    }
+
+    private static int root(int[] parent, int i) {
+        while (parent[i] != i) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
+    }
+
+    /** The place holding the square the map names (the selected one, else the best); else the first place. */
+    private Cluster focusCluster() {
+        AreaMap.Cell named = named();
+        for (Cluster cluster : clusters) if (cluster.holds(named)) return cluster;
+        Cluster home = homeCluster();
+        if (home != null) return home;
+        return clusters.isEmpty() ? null : clusters.get(0);
+    }
+
+    /** The place you are in or beside (within three squares of one of its squares); null away from every place. */
+    private Cluster homeCluster() {
+        if (here == null) return null;
+        double squashHere = Math.cos(Math.toRadians(here[0]));
+        Cluster nearest = null;
+        double nearestDegrees = 3 * AreaMap.CELL_DEGREES;
+        for (Cluster cluster : clusters) {
+            for (AreaMap.Cell cell : cluster.cells) {
+                double degrees = Math.hypot(cell.latitude() - here[0], (cell.longitude() - here[1]) * squashHere);
+                if (degrees <= nearestDegrees) {
+                    nearestDegrees = degrees;
+                    nearest = cluster;
+                }
+            }
+        }
+        return nearest;
+    }
+
     void show(List<AreaMap.Cell> cells, double[] here) {
         this.cells = new ArrayList<>(cells);
         this.ranked = AreaMap.ranked(this.cells);
+        this.clusters = clusters(this.cells, this.ranked);
         this.here = here;
         if (selected != null) selected = find(selected.row, selected.col);
         setContentDescription(describe());
@@ -323,6 +509,24 @@ final class AreaMapView extends View {
         width = mapWidth(width, height);
         float keyHeight = keyHeight();
         height = Math.max(ui.dp(34), height - keyHeight);
+        // Squares stay big enough to read and tap. A slightly smaller square in a very short map can keep both your dot
+        // and the named square visible there; normal maps keep their 34 dp minimum.
+        double readable = Math.min(ui.dp(34), Math.max(ui.dp(24), height - ui.dp(22))) / AreaMap.CELL_DEGREES;
+        // The full map's job is every square at once (0.6.86): its squares may shrink to WHOLE_LEAST_DP, a tap still
+        // taking the nearest within 28 dp.
+        if (whole) projectAll(width, height, ui.dp(WHOLE_LEAST_DP) / AreaMap.CELL_DEGREES);
+        else projectPlace(width, height, readable);
+        top += keyHeight / scale;
+        // Dragged (0.6.22), the land and all on it go with the finger.
+        left -= pullX / scale;
+        top += pullY / scale;
+    }
+
+    /**
+     * The full map: every square and you, fitted; where that would make squares too small to read, centred between
+     * you and the best square at the size that holds both (0.6.8), else on you or the best square.
+     */
+    private void projectAll(float width, float height, double readable) {
         double minLat = Double.MAX_VALUE;
         double maxLat = -Double.MAX_VALUE;
         double minLng = Double.MAX_VALUE;
@@ -339,33 +543,13 @@ final class AreaMapView extends View {
             minLng = Math.min(minLng, here[1]);
             maxLng = Math.max(maxLng, here[1]);
         }
-        double margin = AreaMap.CELL_DEGREES * 0.6;
-        minLat -= margin;
-        maxLat += margin;
-        minLng -= margin;
-        maxLng += margin;
-        squash = Math.cos(Math.toRadians((minLat + maxLat) / 2));
-        double spanX = (maxLng - minLng) * squash;
-        double spanY = maxLat - minLat;
-        double pad = ui.dp(16);
-        scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
-        // A lone square is not blown up to fill the map.
-        scale = Math.min(scale, ui.dp(70) / AreaMap.CELL_DEGREES);
-        left = minLng * squash - (width / scale - spanX) / 2;
-        top = maxLat + (height / scale - spanY) / 2;
-        // Squares stay big enough to read and tap: in a short strip of ground, the map centres on where you are
-        // (else on the best square) and lets far squares fall outside it.
-        // A slightly smaller square in a very short map can keep both your dot and a
-        // nearby #1 badge visible there; normal maps keep their 34 dp minimum.
-        double readable = Math.min(ui.dp(34), Math.max(ui.dp(24), height - ui.dp(22))) / AreaMap.CELL_DEGREES;
+        fit(minLat, maxLat, minLng, maxLng, width, height);
         if (scale < readable) {
             scale = readable;
             AreaMap.Cell focus = ranked.isEmpty() ? cells.get(0) : ranked.get(0);
             double latitude = here != null ? here[0] : focus.latitude();
             double longitude = here != null ? here[1] : focus.longitude();
             if (here != null && !ranked.isEmpty()) {
-                // 0.6.8: the view always holds both you and the best square (the owner's mockup), smaller squares if
-                // that is what it takes, centred between them.
                 double half = AreaMap.CELL_DEGREES * 0.6;
                 double edge = ui.dp(6);
                 double spanBothX = (Math.abs(focus.longitude() - here[1]) + 2 * half) * squash;
@@ -378,10 +562,66 @@ final class AreaMapView extends View {
             left = longitude * squash - width / scale / 2;
             top = latitude + height / scale / 2;
         }
-        top += keyHeight / scale;
-        // Dragged (0.6.22), the land and all on it go with the finger.
-        left -= pullX / scale;
-        top += pullY / scale;
+    }
+
+    /**
+     * The homepage's strip (0.6.86; the owner: "my map is sparse and takes up a lot of real estate. maybe we should
+     * zoom by cluster?"): zoomed to the place of the square it names (the best, until another is picked), with the
+     * place you are in and you when all of that still reads, else with you, else that place alone; a place too big to
+     * read whole is centred on the named square at the readable size. Every other place waits at the edge
+     * ({@link #drawEdges}).
+     */
+    private void projectPlace(float width, float height, double readable) {
+        Cluster focus = focusCluster();
+        Cluster home = homeCluster();
+        for (int option = 0; option < 3 && focus != null; option++) {
+            if (option == 0 && (home == null || home == focus)) continue;
+            if (option == 1 && here == null) continue;
+            double minLat = focus.minRow * AreaMap.CELL_DEGREES;
+            double maxLat = (focus.maxRow + 1) * AreaMap.CELL_DEGREES;
+            double minLng = focus.minCol * AreaMap.CELL_DEGREES;
+            double maxLng = (focus.maxCol + 1) * AreaMap.CELL_DEGREES;
+            if (option == 0) {
+                minLat = Math.min(minLat, home.minRow * AreaMap.CELL_DEGREES);
+                maxLat = Math.max(maxLat, (home.maxRow + 1) * AreaMap.CELL_DEGREES);
+                minLng = Math.min(minLng, home.minCol * AreaMap.CELL_DEGREES);
+                maxLng = Math.max(maxLng, (home.maxCol + 1) * AreaMap.CELL_DEGREES);
+            }
+            if (option < 2 && here != null) {
+                minLat = Math.min(minLat, here[0]);
+                maxLat = Math.max(maxLat, here[0]);
+                minLng = Math.min(minLng, here[1]);
+                maxLng = Math.max(maxLng, here[1]);
+            }
+            fit(minLat, maxLat, minLng, maxLng, width, height);
+            if (scale >= readable) return;
+        }
+        AreaMap.Cell middle = named();
+        if (middle == null) middle = focus != null ? focus.best : cells.get(0);
+        squash = Math.cos(Math.toRadians(middle.latitude()));
+        scale = readable;
+        left = middle.longitude() * squash - width / scale / 2;
+        top = middle.latitude() + height / scale / 2;
+    }
+
+    /**
+     * {@link #scale}, {@link #left} and {@link #top} for a box from {@code minLat} to {@code maxLat} and {@code minLng} to
+     * {@code maxLng}, a little past each edge, centred in the land; a lone square is not blown up to fill it.
+     */
+    private void fit(double minLat, double maxLat, double minLng, double maxLng, float width, float height) {
+        double margin = AreaMap.CELL_DEGREES * 0.6;
+        minLat -= margin;
+        maxLat += margin;
+        minLng -= margin;
+        maxLng += margin;
+        squash = Math.cos(Math.toRadians((minLat + maxLat) / 2));
+        double spanX = (maxLng - minLng) * squash;
+        double spanY = maxLat - minLat;
+        double pad = ui.dp(16);
+        scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
+        scale = Math.min(scale, ui.dp(70) / AreaMap.CELL_DEGREES);
+        left = minLng * squash - (width / scale - spanX) / 2;
+        top = maxLat + (height / scale - spanY) / 2;
     }
 
     private float keyHeight() {
@@ -411,6 +651,14 @@ final class AreaMapView extends View {
         float inset = ui.dp(2);
         out.set(x(cell.col * AreaMap.CELL_DEGREES) + inset, y((cell.row + 1) * AreaMap.CELL_DEGREES) + inset,
                 x((cell.col + 1) * AreaMap.CELL_DEGREES) - inset, y(cell.row * AreaMap.CELL_DEGREES) - inset);
+        // On the full map (0.6.86) a square drawn smaller than WHOLE_LEAST_DP keeps that size round its centre, so a
+        // far single offer is still a square, not a speck.
+        float least = ui.dp(WHOLE_LEAST_DP);
+        if (out.width() < least || out.height() < least) {
+            float cx = out.centerX(), cy = out.centerY();
+            float half = Math.max(least, Math.max(out.width(), out.height())) / 2;
+            out.set(cx - half, cy - half, cx + half, cy + half);
+        }
     }
 
     /** Actual plotted geometry, shared with the drawing and selection checks. */
@@ -454,6 +702,9 @@ final class AreaMapView extends View {
         // No paper: the squares lie on the scene's own ground.
         rect.set(0, 0, width, height);
         if (cells.isEmpty()) {
+            edgePills.clear();
+            edgeTargets.clear();
+            edgeWords.clear();
             settlePull();
             int fields = canvas.saveLayer(0, 0, width, height, null);
             drawEmptyFields(canvas, width, height);
@@ -489,7 +740,7 @@ final class AreaMapView extends View {
             } else {
                 line.setColor(brown());
                 line.setStrokeWidth(Math.max(1, ui.dp(1.5f)));
-                line.setPathEffect(unrankedDash);
+                line.setPathEffect(rect.width() < ui.dp(16) ? null : unrankedDash);
                 line.setColor(brown());
                 canvas.drawRoundRect(rect, corner, corner, line);
                 line.setPathEffect(null);
@@ -508,6 +759,7 @@ final class AreaMapView extends View {
         canvas.restoreToCount(land);
         AreaMap.Cell named = named();
         if (named != null) drawName(canvas, named);
+        drawEdges(canvas, landWidth, height);
         drawScale(canvas, height);
         drawKey(canvas, width);
         if (here != null) Motion.next(this);
@@ -582,24 +834,154 @@ final class AreaMapView extends View {
         return words == null ? 0 : words.getPaint().getTextSize();
     }
 
-    /** "N ↑" for north; the full key is one tap away on the ⓘ, outside Settings. */
+    /**
+     * "PLACES" at the left of the key's row on the homepage (0.6.86), "N ↑" for north, and at the top right the ⤢ that
+     * opens the full map with its key (the ⓘ before 0.6.86, which opened the key alone; the full map has none).
+     */
     private void drawKey(Canvas canvas, float width) {
         keyText.setColor(brown());
         keyText.setTextAlign(Paint.Align.LEFT);
         keyText.setTypeface(Ui.MEDIUM);
+        if (!whole) {
+            keyText.setTextSize(Math.min(ui.sp(10), ui.dp(13)));
+            keyText.setLetterSpacing(0.08f);
+            canvas.drawText("PLACES", ui.dp(8), ui.dp(15), keyText);
+            keyText.setLetterSpacing(0);
+        }
         keyText.setTextSize(Math.min(ui.sp(11), ui.dp(14)));
         // "N ↑" beside the ⓘ at the top right (0.6.8, the owner's mockup).
         keyText.setTextAlign(Paint.Align.RIGHT);
         canvas.drawText(NORTH, width - ui.dp(42), ui.dp(17), keyText);
         keyText.setTextAlign(Paint.Align.LEFT);
 
+        if (whole) return;
         float cx = width - ui.dp(25), cy = ui.dp(13);
         line.setColor(brown());
+        line.setStrokeWidth(Math.max(1, ui.dp(1.5f)));
+        if (onExpand != null) {
+            // Four corners pointing out: open the full map.
+            float half = ui.dp(6.5f);
+            float arm = ui.dp(4);
+            line.setStrokeCap(Paint.Cap.ROUND);
+            for (int corner = 0; corner < 4; corner++) {
+                float sx = corner % 2 == 0 ? -1 : 1;
+                float sy = corner < 2 ? -1 : 1;
+                float x0 = cx + sx * half;
+                float y0 = cy + sy * half;
+                canvas.drawLine(x0, y0, x0 - sx * arm, y0, line);
+                canvas.drawLine(x0, y0, x0, y0 - sy * arm, line);
+            }
+            line.setStrokeCap(Paint.Cap.BUTT);
+            return;
+        }
         line.setStrokeWidth(Math.max(1, ui.dp(1)));
         canvas.drawCircle(cx, cy, ui.dp(7), line);
         text.setColor(brown());
         text.setTextSize(ui.dp(10));
         canvas.drawText("i", cx, cy + ui.dp(3.5f), text);
+    }
+
+    /**
+     * The places outside the strip (0.6.86), each a pill at the edge toward it ("‹ Mason · 14 mi", "Hunt Rd · 3.2 mi
+     * ›"), with how far it is from you where the phone's place is known; and you, when the strip's place leaves you
+     * out. At most {@link #EDGE_MOST} places, best first; none over another, the name or the scale. A tap on a place's
+     * pill picks its best square, and the strip zooms to that place.
+     */
+    private void drawEdges(Canvas canvas, float landWidth, float height) {
+        edgePills.clear();
+        edgeTargets.clear();
+        edgeWords.clear();
+        if (whole) return;
+        float top = keyHeight();
+        float middleX = landWidth / 2;
+        float middleY = (top + height) / 2;
+        AreaMap.Cell named = named();
+        if (here != null) {
+            float hx = x(here[1]);
+            float hy = y(here[0]);
+            if (hx < 0 || hx > landWidth || hy < top || hy > height) {
+                Cluster home = homeCluster();
+                double[] way = named == null ? null : AreaMap.offset(here, named);
+                String words = way == null ? "You" : "You · " + miles(way[0]);
+                placeEdge(canvas, hx, hy, words, home == null ? null : home.best, true, landWidth, top, height,
+                        middleX, middleY);
+            }
+        }
+        int shown = 0;
+        for (Cluster cluster : clusters) {
+            if (shown >= EDGE_MOST) break;
+            if (inView(cluster, landWidth, top, height)) continue;
+            String name = names.get(key(cluster.best));
+            String what = name != null ? name : cluster.best.ranked() ? cluster.best.perMile()
+                    : cluster.offers + (cluster.offers == 1 ? " offer" : " offers");
+            double[] way = AreaMap.offset(here, cluster.best);
+            String words = way == null ? what : what + " · " + miles(way[0]);
+            if (placeEdge(canvas, x(cluster.longitude()), y(cluster.latitude()), words, cluster.best, false,
+                    landWidth, top, height, middleX, middleY)) {
+                shown++;
+            }
+        }
+    }
+
+    /** "0.4 mi", "3.2 mi", "14 mi". */
+    private static String miles(double miles) {
+        return miles < 10 ? String.format(Locale.US, "%.1f mi", miles) : String.format(Locale.US, "%.0f mi", miles);
+    }
+
+    /** Whether any of the place's squares is in the land now. */
+    private boolean inView(Cluster cluster, float landWidth, float top, float height) {
+        for (AreaMap.Cell cell : cluster.cells) {
+            cellBounds(cell, rect);
+            if (rect.right > 0 && rect.left < landWidth && rect.bottom > top && rect.top < height) return true;
+        }
+        return false;
+    }
+
+    /**
+     * One pill at the land's edge where the line from its middle toward ({@code tx}, {@code ty}) meets it, its arrow
+     * pointing on; false (nothing drawn) where it would cover another pill, the name or the scale.
+     */
+    private boolean placeEdge(Canvas canvas, float tx, float ty, String words, AreaMap.Cell target, boolean you,
+                              float landWidth, float top, float height, float middleX, float middleY) {
+        float dx = tx - middleX;
+        float dy = ty - middleY;
+        boolean across = Math.abs(dx) >= Math.abs(dy);
+        String arrowed = across ? (dx < 0 ? "‹ " + words : words + " ›") : (dy < 0 ? "↑ " + words : "↓ " + words);
+        labelText.setFakeBoldText(false);
+        labelText.setTextAlign(Paint.Align.CENTER);
+        labelText.setTextSize(Math.min(ui.sp(12), ui.dp(15)));
+        CharSequence shown = Ui.fit(labelText, arrowed, Math.max(ui.dp(60), Math.min(ui.dp(170), landWidth * 0.6f)),
+                0.85f);
+        float halfWidth = labelText.measureText(shown, 0, shown.length()) / 2 + ui.dp(7);
+        float halfHeight = labelText.getTextSize() * 0.75f;
+        float edge = ui.dp(4);
+        float l = edge + halfWidth;
+        float r = landWidth - edge - halfWidth;
+        float t = top + edge + halfHeight;
+        float b = height - edge - halfHeight;
+        if (l > r || t > b) return false;
+        float sx = dx > 0 ? (r - middleX) / dx : dx < 0 ? (l - middleX) / dx : Float.MAX_VALUE;
+        float sy = dy > 0 ? (b - middleY) / dy : dy < 0 ? (t - middleY) / dy : Float.MAX_VALUE;
+        float s = Math.max(0, Math.min(sx, sy));
+        float cx = Math.max(l, Math.min(r, middleX + dx * s));
+        float cy = Math.max(t, Math.min(b, middleY + dy * s));
+        RectF box = new RectF(cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight);
+        for (RectF other : edgePills) if (RectF.intersects(other, box)) return false;
+        for (int i = 0; i < namesShown; i++) if (RectF.intersects(namePills[i], box)) return false;
+        labelObstacle.set(ui.dp(12), height - ui.dp(38), ui.dp(22) + landWidth / 3, height - ui.dp(14));
+        if (RectF.intersects(labelObstacle, box)) return false;
+        fill.setColor(ui.dark ? 0xE014171C : 0xF0FFFFFF);
+        canvas.drawRoundRect(box, halfHeight, halfHeight, fill);
+        line.setPathEffect(null);
+        line.setStrokeWidth(Math.max(1, ui.dp(1)));
+        line.setColor(you ? ui.accent : brown());
+        canvas.drawRoundRect(box, halfHeight, halfHeight, line);
+        labelText.setColor(you ? ui.link : ui.dark ? 0xFFF3E6C8 : 0xFF3A2A18);
+        canvas.drawText(shown, 0, shown.length(), cx, cy + labelText.getTextSize() / 3, labelText);
+        edgePills.add(box);
+        edgeTargets.add(target);
+        edgeWords.add(shown.toString());
+        return true;
     }
 
     /** Shared by the visible info target and the screen-reader action. */
@@ -615,15 +997,23 @@ final class AreaMapView extends View {
 
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
-        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(EXPLAIN_ATLAS, "Explain offer map"));
+        if (whole) return;
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(EXPLAIN_ATLAS,
+                onExpand != null ? "Open the full offer map" : "Explain offer map"));
     }
 
     @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
-        if (action == EXPLAIN_ATLAS) {
-            explainAtlas();
+        if (action == EXPLAIN_ATLAS && !whole) {
+            expandOrExplain();
             return true;
         }
         return super.performAccessibilityAction(action, arguments);
+    }
+
+    /** The top-right control: the full map where one is wired (the homepage), else the key alone. */
+    private void expandOrExplain() {
+        if (onExpand != null) onExpand.run();
+        else explainAtlas();
     }
 
     /** A few faint field boundaries, so the ground still reads as land before any offer is mapped. */
@@ -732,6 +1122,8 @@ final class AreaMapView extends View {
         line.setColor((brown() & 0x00FFFFFF) | (ui.dark ? 0x1C000000 : 0x26000000));
         line.setStrokeWidth(Math.max(1, ui.dp(1)));
         double step = AreaMap.CELL_DEGREES;
+        // Zoomed out (the full map, 0.6.86), a line every five squares, so the land still reads as land.
+        if (step * scale < ui.dp(10)) step *= 5;
         if (step * scale < ui.dp(10)) return;
         double firstLng = Math.floor((left / squash) / step) * step;
         for (double lng = firstLng; x(lng) <= width; lng += step) canvas.drawLine(x(lng), 0, x(lng), height, line);
@@ -946,17 +1338,28 @@ final class AreaMapView extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (drag(event)) return true;
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            helpPressed = helpBounds().contains(event.getX(), event.getY());
+            helpPressed = !whole && helpBounds().contains(event.getX(), event.getY());
             if (helpPressed) return true;
         }
         if (helpPressed) {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 helpPressed = false;
-                if (helpBounds().contains(event.getX(), event.getY())) explainAtlas();
+                if (helpBounds().contains(event.getX(), event.getY())) expandOrExplain();
             } else if (event.getAction() == MotionEvent.ACTION_CANCEL) {
                 helpPressed = false;
             }
             return true;
+        }
+        // A place waiting at the edge (0.6.86): its best square is picked, and the strip zooms to it.
+        if (event.getAction() == MotionEvent.ACTION_UP) {
+            for (int i = 0; i < edgePills.size(); i++) {
+                RectF reach = new RectF(edgePills.get(i));
+                reach.inset(-ui.dp(6), -ui.dp(8));
+                if (!reach.contains(event.getX(), event.getY())) continue;
+                AreaMap.Cell target = edgeTargets.get(i);
+                if (target != null) pick(target);
+                return true;
+            }
         }
         // The land runs to every edge (0.6.21): a square drawn anywhere but under the ⓘ (taken above) can be tapped.
         if (event.getAction() == MotionEvent.ACTION_UP && !cells.isEmpty()

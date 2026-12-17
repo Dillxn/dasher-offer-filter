@@ -619,6 +619,15 @@ final class BundledNotes {
                 + "Autopilot's bar. The chart's Mins line shows where your minimums stand.");
         // 0.6.69 (the owner, 25 November 2026: "we should track pay per active hour average over a rolling window and
         // graph it's change over time over our tree graph").
+        // 0.6.86 (the owner, 16 December 2026: "my map is sparse and takes up a lot of real estate. maybe we should zoom
+        // by cluster? or the whole homepage could use a rethink. the graph and atlas are the stars"; "we also need to
+        // simplify the settings screen substantially").
+        release("0.6.86", "A new homepage: the skyline runs the full width with your pay per active hour by time of "
+                        + "day above it, and beside the radar, how recent offers would do under your minimums now.",
+                "Places replaces the big map: it zooms to where your offers came in, other places wait at its edge "
+                        + "with how far they are, and its corner opens the full map.",
+                "Settings is shorter, in four groups. Customer messages and History & places have their own pages, "
+                        + "Help is in Feedback & help, and updates are on the version line.");
         // 0.6.85 (the owner, 16 December 2026: "the message just tried to send to the wrong person"; "message
         // situational timing needs work").
         release("0.6.85", CHAT_TITLE_CHECKED, CARDS_WAIT);
