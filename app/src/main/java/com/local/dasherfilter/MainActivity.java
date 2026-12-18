@@ -132,22 +132,25 @@ public final class MainActivity extends Activity implements Updater.Busy {
      * (OfferFilterService.maybeAutoStep, stepArrive, stepMessageNav).
      */
     static final String DASH_AUTOMATION_SWITCH = "Automate dash steps";
-    static final String DASH_AUTOMATION_LINE = "Sends your default messages and opens GPS directions by itself";
-    static final String DASH_AUTOMATION_NEEDS_MESSAGES = "Works with Customer delivery messages on";
+    static final String DASH_AUTOMATION_LINE = "Opens GPS directions and taps Arrived at store by itself";
+    static final String DASH_AUTO_SEND_SWITCH = "Send messages automatically";
+    static final String DASH_AUTO_SEND_LINE = "The order acknowledgement, arrived and On my way messages, by "
+            + "themselves (style and stages in Customer messages)";
     static final String DASH_AUTOMATION_TITLE = "Automate dash steps?";
-    static final String DASH_AUTOMATION_MESSAGE = AppName.NAME + " then runs these dash steps for you and sends "
-            + "your default messages without a tap:\n\n"
-            + "• You accept an order: a hello (no name) goes to the customer, then Dasher's GPS directions to the "
-            + "store open.\n"
+    static final String DASH_AUTOMATION_MESSAGE = AppName.NAME + " then runs these dash steps for you:\n\n"
+            + "• You accept an order: Dasher's GPS directions to the store open (after the order acknowledgement, "
+            + "when Send messages automatically is on).\n"
             + "• GPS shows you at the store: it leaves the directions (Dasher's own, or brings Dasher back over Maps "
-            + "or Waze), taps Dasher's Arrived at store, then sends the arrived message, the one with the customer's "
-            + "first name.\n"
-            + "• You confirm the pickup: \"On my way\" goes, then directions to the customer open.\n\n"
-            + "The drop-off is yours, and so is a stacked delivery's messages: they stay cards. A message goes only "
-            + "into a chat whose title names the customer; one it can't send waits on its card. Your touch, an "
-            + "offer, or another app in front stops a step, and nothing is sent while Dasher shows directions.\n\n"
-            + "It taps on Dasher's screen and messages customers for you, and the app can misread a screen or GPS. "
-            + "Turn this on only if you accept that.";
+            + "or Waze) and taps Dasher's Arrived at store (then the arrived message, the one with the customer's "
+            + "first name, when messages are on).\n"
+            + "• You confirm the pickup: directions to the customer open (after \"On my way\", when messages are "
+            + "on).\n\n"
+            + "Send messages automatically, just below this switch, is on unless you turn it off. A message goes "
+            + "only into a chat whose title names the customer; one it can't send waits on its card. The drop-off is "
+            + "yours. Your touch, an offer, or another app in front stops a step, and nothing is sent while Dasher "
+            + "shows directions.\n\n"
+            + "It taps on Dasher's screen (and with messages on, messages customers) for you, and the app can misread "
+            + "a screen or GPS. Turn this on only if you accept that.";
     /**
      * Clear history's confirmation: the spec's words, with the unsent automatic diagnostics it also clears (the
      * anonymous-feedback package's addition) kept in the list, and both things of Autopilot's it forgets named: the
@@ -359,6 +362,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Button historyRow;
     private Button customerMessagesRow;
     private Switch dashAutomationToggle;
+    private Switch dashAutoSendToggle;
     /** The version line at Settings' end: where updates stand, and a tap checks (0.6.86; the Updates row before). */
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
@@ -684,7 +688,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
             }
         } else if (requestCode == BACKGROUND_LOCATION_REQUEST) {
             LocationRationale.answered(this, granted);
-            if (granted && CustomerMessageStore.enabled(this)) {
+            if (granted && CustomerMessageStore.tracking(this)) {
                 OfferFilterService.customerMessagesConfigChanged();
             }
         } else if (requestCode == PRECISE_LOCATION_REQUEST) {
@@ -1917,7 +1921,47 @@ public final class MainActivity extends Activity implements Updater.Busy {
                     }));
         });
 
-        // Customer messages: one row; its switch, style and stages and Automate dash steps are on its own page.
+        // Automate dash steps (0.6.84; its own feature from 0.6.92): off until its own confirmation, with or without
+        // Customer delivery messages; whether its steps send messages is its own switch just below.
+        dashAutomationToggle = ui.toggle(dashing, DASH_AUTOMATION_SWITCH, DashAutomationStore.enabled(this));
+        dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
+        dashAutomationToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == DashAutomationStore.enabled(this)) return;
+            if (!on) {
+                DashAutomationStore.setEnabled(this, false);
+                DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
+                OfferFilterService.customerMessagesConfigChanged();
+                refreshSettings();
+                return;
+            }
+            // The switch stays off until the confirmation is explicitly accepted.
+            dashAutomationToggle.setChecked(false);
+            OwnWindowTouches.show(new AlertDialog.Builder(this)
+                    .setTitle(DASH_AUTOMATION_TITLE)
+                    .setMessage(DASH_AUTOMATION_MESSAGE)
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Turn on", (dialog, which) -> {
+                        DashAutomationStore.setEnabled(this, true);
+                        dashAutomationToggle.setChecked(true);
+                        DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
+                        OfferFilterService.customerMessagesConfigChanged();
+                        if (!DeliveryLocation.hasReadyLocation(this)) askForPreciseLocation();
+                        refreshSettings();
+                    }));
+        });
+        dashAutoSendToggle = ui.toggle(dashing, DASH_AUTO_SEND_SWITCH, DashAutomationStore.sendsMessages(this));
+        dashAutoSendToggle.setText(ui.twoLines(DASH_AUTO_SEND_SWITCH, DASH_AUTO_SEND_LINE));
+        dashAutoSendToggle.setPadding(ui.dp(24), dashAutoSendToggle.getPaddingTop(),
+                dashAutoSendToggle.getPaddingRight(), dashAutoSendToggle.getPaddingBottom());
+        dashAutoSendToggle.setVisibility(DashAutomationStore.enabled(this) ? View.VISIBLE : View.GONE);
+        dashAutoSendToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == DashAutomationStore.sendsMessages(this)) return;
+            DashAutomationStore.setSendsMessages(this, on);
+            DiagnosticLog.log(this, "dashflow", "dash steps' messages turned " + (on ? "on" : "off") + " in Settings");
+            OfferFilterService.customerMessagesConfigChanged();
+        });
+
+        // Customer messages: one row; its switch, style and stages are on its own page.
         LinearLayout messages = section(body, MESSAGES_GROUP, false);
         messagesRow = ui.listRow(messages, CustomerMessageDialogs.SWITCH_TITLE, () -> showSettingsPage(messagesPage));
 
@@ -2014,31 +2058,6 @@ public final class MainActivity extends Activity implements Updater.Busy {
         customerMessagesRow = ui.listRow(body, CustomerMessageDialogs.CUSTOMIZE_ROW,
                 () -> CustomerMessageDialogs.showCustomize(this, ui, this::refreshSettings, this::askForPreciseLocation));
         ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
-        // Dash flow automation (0.6.84): off until its own confirmation; it starts from the message card's tap.
-        dashAutomationToggle = ui.toggle(body, DASH_AUTOMATION_SWITCH, DashAutomationStore.enabled(this));
-        dashAutomationToggle.setText(ui.twoLines(DASH_AUTOMATION_SWITCH, dashAutomationLine()));
-        dashAutomationToggle.setOnCheckedChangeListener((view, on) -> {
-            if (on == DashAutomationStore.enabled(this)) return;
-            if (!on) {
-                DashAutomationStore.setEnabled(this, false);
-                DiagnosticLog.log(this, "dashflow", "dash flow automation turned off in Settings");
-                OfferFilterService.customerMessagesConfigChanged();
-                return;
-            }
-            // The switch stays off until the confirmation is explicitly accepted.
-            dashAutomationToggle.setChecked(false);
-            OwnWindowTouches.show(new AlertDialog.Builder(this)
-                    .setTitle(DASH_AUTOMATION_TITLE)
-                    .setMessage(DASH_AUTOMATION_MESSAGE)
-                    .setNegativeButton("Not now", null)
-                    .setPositiveButton("Turn on", (dialog, which) -> {
-                        DashAutomationStore.setEnabled(this, true);
-                        dashAutomationToggle.setChecked(true);
-                        DiagnosticLog.log(this, "dashflow", "dash flow automation explicitly turned on in Settings");
-                        OfferFilterService.customerMessagesConfigChanged();
-                        refreshSettings();
-                    }));
-        });
         ground(page, 170);
     }
 
@@ -2436,7 +2455,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (messagesRow != null) {
             ui.setRow(messagesRow, CustomerMessageDialogs.SWITCH_TITLE, !messagesOn ? "Off"
                     : "On · " + CustomerMessageStore.summary(this)
-                            + (DashAutomationStore.enabled(this) ? " · dash steps automated" : ""));
+                            );
         }
         if (messagesGps != null) {
             boolean precise = preciseLocationAllowed.get();
@@ -2446,7 +2465,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
             } else if (!always) {
                 messagesGps.problem("Customer messages need GPS all the time");
             }
-            messagesGps.update(!messagesOn || (precise && always));
+            messagesGps.update(!(messagesOn || DashAutomationStore.enabled(this)) || (precise && always));
         }
         if (customerMessagesRow != null) {
             ui.setRow(customerMessagesRow, CustomerMessageDialogs.CUSTOMIZE_ROW, CustomerMessageStore.summary(this));
@@ -2454,6 +2473,11 @@ public final class MainActivity extends Activity implements Updater.Busy {
         if (dashAutomationToggle != null) {
             boolean automate = DashAutomationStore.enabled(this);
             if (dashAutomationToggle.isChecked() != automate) dashAutomationToggle.setChecked(automate);
+            if (dashAutoSendToggle != null) {
+                dashAutoSendToggle.setVisibility(automate ? View.VISIBLE : View.GONE);
+                boolean sends = DashAutomationStore.sendsMessages(this);
+                if (dashAutoSendToggle.isChecked() != sends) dashAutoSendToggle.setChecked(sends);
+            }
             String line = dashAutomationLine();
             if (!line.equals(shownAutomationLine)) {
                 shownAutomationLine = line;
@@ -2467,7 +2491,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
 
     /** The automation switch's line: what it does, or that it needs customer messages on to do anything. */
     private String dashAutomationLine() {
-        return CustomerMessageStore.enabled(this) ? DASH_AUTOMATION_LINE : DASH_AUTOMATION_NEEDS_MESSAGES;
+        return DASH_AUTOMATION_LINE;
     }
 
     /** A submission changed (sent, waiting, refused): Settings' line follows, if the page is up. */

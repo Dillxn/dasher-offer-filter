@@ -53,9 +53,23 @@ final class CustomerMessageStore {
          * Greeting switch is the pickup message that uses the customer's name.
          */
         final boolean acknowledge;
+        /** Customer delivery messages' own switch: its cards, sent by your tap (0.6.92). */
+        final boolean cards;
+        /** Automate dash steps with its Send messages switch on: the steps' messages go by themselves (0.6.92). */
+        final boolean autoSend;
 
         Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
                boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge) {
+            this(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff, acknowledge,
+                    enabled, false);
+        }
+
+        /**
+         * @param enabled whether the delivery is followed at all: Customer delivery messages or Automate dash steps on
+         */
+        Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
+               boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge,
+               boolean cards, boolean autoSend) {
             this.enabled = enabled;
             this.tone = tone == null ? Tone.FRIENDLY : tone;
             this.includeEmoji = includeEmoji;
@@ -65,6 +79,8 @@ final class CustomerMessageStore {
             this.onTheWay = onTheWay;
             this.dropOff = dropOff;
             this.acknowledge = acknowledge;
+            this.cards = cards;
+            this.autoSend = autoSend;
         }
 
         boolean stageEnabled(CustomerMessages.Stage stage) {
@@ -93,6 +109,14 @@ final class CustomerMessageStore {
 
     static boolean enabled(Context context) {
         return prefs(context).getBoolean(ENABLED, false);
+    }
+
+    /**
+     * Whether a delivery is followed (its stage, store and customer read in memory): Customer delivery messages or
+     * Automate dash steps on (0.6.92: the steps run without the messages' cards).
+     */
+    static boolean tracking(Context context) {
+        return enabled(context) || DashAutomationStore.enabled(context);
     }
 
     static void setEnabled(Context context, boolean on) {
@@ -143,8 +167,10 @@ final class CustomerMessageStore {
 
     static Config load(Context context) {
         SharedPreferences p = prefs(context);
+        boolean cards = p.getBoolean(ENABLED, false);
+        boolean automation = DashAutomationStore.enabled(context);
         return new Config(
-                p.getBoolean(ENABLED, false),
+                cards || automation,
                 Tone.fromName(p.getString(TONE, Tone.FRIENDLY.name())),
                 p.getBoolean(EMOJI, true),
                 p.getString(DASHER_NAME, ""),
@@ -152,7 +178,9 @@ final class CustomerMessageStore {
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.WAITING_UPDATE.name(), true),
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.ON_THE_WAY.name(), true),
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.DROP_OFF.name(), true),
-                p.getBoolean(ACKNOWLEDGE, true));
+                p.getBoolean(ACKNOWLEDGE, true),
+                cards,
+                automation && DashAutomationStore.sendsMessages(context));
     }
 
     static String summary(Context context) {

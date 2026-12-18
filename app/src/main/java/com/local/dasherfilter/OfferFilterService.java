@@ -1429,7 +1429,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** Re-checks whether a cadence cooldown or 5-min store-wait prompt is ready on a static delivery screen. */
     private final Runnable messageCadenceTick = () -> {
         if (stopped || messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null) return;
-        if (!CustomerMessageStore.enabled(this) || !Consent.accepted(this) || !messageTracker.isActive()) return;
+        if (!CustomerMessageStore.tracking(this) || !Consent.accepted(this) || !messageTracker.isActive()) return;
         if (!isRouteForMessages()) return;
         long now = SystemClock.uptimeMillis();
         CustomerMessages.Prompt next = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
@@ -3637,7 +3637,7 @@ public final class OfferFilterService extends AccessibilityService {
         int score = scene == DasherScene.OFFER ? offerScore : -1;
         boolean chip = area != null && backToMapShows(seen);
         CustomerMessages.Prompt prompt = (area != null && isRouteForMessages() && messageSend == null
-                && !messageCardHeldForDriving() && CustomerMessageStore.enabled(this) && Consent.accepted(this))
+                && !messageCardHeldForDriving() && CustomerMessageStore.tracking(this) && Consent.accepted(this))
                 ? messagePrompt : null;
         // The store Dasher's own directions head to on the way to a pickup, beside the tab (0.6.88).
         String pickupStore = area != null && scene != DasherScene.OFFER ? pickupNavStore() : "";
@@ -3669,7 +3669,7 @@ public final class OfferFilterService extends AccessibilityService {
     private String pickupNavStore() {
         List<String> labels = sceneLabels;
         if (labels == null || offerOnScreen || readShowsQuestion) return "";
-        String known = CustomerMessageStore.enabled(this) && messageTracker.headingToStore()
+        String known = CustomerMessageStore.tracking(this) && messageTracker.headingToStore()
                 ? messageTracker.storeName() : "";
         return CustomerMessages.pickupNavStore(labels, known);
     }
@@ -3704,7 +3704,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void scheduleMessageCadence(long now) {
         scanner.removeCallbacks(messageCadenceTick);
         if (stopped || messageSend != null || !messageTracker.isActive()
-                || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)) {
+                || !CustomerMessageStore.tracking(this) || !Consent.accepted(this)) {
             return;
         }
         long delay = messagePrompt == null
@@ -3726,7 +3726,7 @@ public final class OfferFilterService extends AccessibilityService {
         service.scanner.post(() -> {
             if (service.stopped) return;
             long now = SystemClock.uptimeMillis();
-            if (!CustomerMessageStore.enabled(service)) {
+            if (!CustomerMessageStore.tracking(service)) {
                 service.cancelMessageSend("disabled", false);
                 service.endHeld();
                 service.earlierCustomers.clear();
@@ -3854,7 +3854,7 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
     private void refreshMessagePromptForGps() {
-        if (stopped || messageSend != null || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)
+        if (stopped || messageSend != null || !CustomerMessageStore.tracking(this) || !Consent.accepted(this)
                 || !messageTracker.isActive() || !isRouteForMessages()) {
             return;
         }
@@ -3867,9 +3867,9 @@ public final class OfferFilterService extends AccessibilityService {
 
     private void onMessageSendApproved(CustomerMessages.Prompt prompt) {
         if (stopped || prompt == null || prompt.message == null || prompt.message.isEmpty()) return;
-        if (!Consent.accepted(this) || !CustomerMessageStore.enabled(this)) return;
+        if (!Consent.accepted(this) || !CustomerMessageStore.tracking(this)) return;
         scanner.postAtFrontOfQueue(() -> {
-            if (stopped || !Consent.accepted(this) || !CustomerMessageStore.enabled(this)) return;
+            if (stopped || !Consent.accepted(this) || !CustomerMessageStore.tracking(this)) return;
             // Your tap now replaces a send held while the screen was off (0.6.88).
             if (hasHeld()) endHeld();
             // A second tap of one card while its send is under way is the same approval, never a second send. A send
@@ -3990,8 +3990,8 @@ public final class OfferFilterService extends AccessibilityService {
      * is toggled on. so it should be gps aware").
      */
     private boolean dashFlowReady() {
-        return !stopped && !scannerFaulted && Consent.accepted(this) && CustomerMessageStore.enabled(this)
-                && DashAutomationStore.enabled(this);
+        // Its own switch alone (0.6.92): the steps run with or without Customer delivery messages' cards.
+        return !stopped && !scannerFaulted && Consent.accepted(this) && DashAutomationStore.enabled(this);
     }
 
     /**
@@ -4214,7 +4214,7 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("arrived");
             // The step's reads were its own: the delivery's messages learn of the at-store screen now, so the
             // arrived message follows without waiting for Dasher to change the screen again.
-            if (CustomerMessageStore.enabled(this) && Consent.accepted(this) && !offerOnScreen && !readShowsQuestion
+            if (CustomerMessageStore.tracking(this) && Consent.accepted(this) && !offerOnScreen && !readShowsQuestion
                     && !DasherScene.showsNewOffer(scan.text) && !DeclineConfirmation.isSurface(scan.text)) {
                 updateMessagePromptFromRoute(scan.text, now);
             }
@@ -4467,7 +4467,7 @@ public final class OfferFilterService extends AccessibilityService {
             scanner.postDelayed(heldTick, HELD_QUIET_MS - (now - quietSince));
             return;
         }
-        if (messageSend != null || !CustomerMessageStore.enabled(this) || !Consent.accepted(this)) {
+        if (messageSend != null || !CustomerMessageStore.tracking(this) || !Consent.accepted(this)) {
             endHeld();
             return;
         }
@@ -4543,7 +4543,7 @@ public final class OfferFilterService extends AccessibilityService {
             boolean stepStage = prompt != null && (prompt.stage == CustomerMessages.Stage.ON_THE_WAY
                     || (prompt.stage == CustomerMessages.Stage.GREETING && messageTracker.headingToStore()));
             if (stepStage && messageSend == null
-                    && DashAutomationStore.enabled(this) && CustomerMessageStore.enabled(this)
+                    && DashAutomationStore.enabled(this) && CustomerMessageStore.tracking(this)
                     && Consent.accepted(this) && isRouteForMessages()
                     && !offerOnScreen && !readShowsQuestion && decliningOffer == null
                     && (sceneLabels == null || !DasherScene.showsNewOffer(sceneLabels))) {
@@ -5066,7 +5066,7 @@ public final class OfferFilterService extends AccessibilityService {
             holdForScreenOff(now);
             return;
         }
-        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.enabled(this)) {
+        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.tracking(this)) {
             cancelMessageSend("unavailable", true);
             return;
         }
@@ -5613,7 +5613,7 @@ public final class OfferFilterService extends AccessibilityService {
             holdForScreenOff(now);
             return;
         }
-        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.enabled(this)) {
+        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.tracking(this)) {
             completeMessageSend("return_unavailable");
             return;
         }
@@ -5804,7 +5804,7 @@ public final class OfferFilterService extends AccessibilityService {
             holdForScreenOff(now);
             return;
         }
-        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.enabled(this)) {
+        if (stopped || scannerFaulted || !Consent.accepted(this) || !CustomerMessageStore.tracking(this)) {
             completeMessageSend("nav_unavailable");
             return;
         }
@@ -6007,7 +6007,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
         // Never leave clipboard text behind or mark sent on Send failure; keep prompt available on route screens.
-        if (isRouteForMessages() && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
+        if (isRouteForMessages() && CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
             messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(),
                     CustomerMessageStore.load(this), deliveryLocation.current(this));
         }
@@ -11127,7 +11127,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (accepted != null) {
             recordAcceptance(accepted, "you tapped Accept, and Dasher showed a delivery screen");
             applyNotes();
-            if (messageSend == null && DasherScene.showsRoute(scan.text) && CustomerMessageStore.enabled(this)
+            if (messageSend == null && DasherScene.showsRoute(scan.text) && CustomerMessageStore.tracking(this)
                     && Consent.accepted(this) && !PersonalText.hardAccountScreen(scan.text)) {
                 updateMessagePromptFromRoute(scan.text, now);
             }
@@ -11220,7 +11220,7 @@ public final class OfferFilterService extends AccessibilityService {
                         || (scene == DasherScene.ROUTE && !DasherScene.showsWaiting(scan.text)
                                 && !OfferEvidence.isDashOver(scan.text) && !OfferEvidence.isPreDashHome(scan.text)
                                 && !DasherScene.showsEndDashQuestion(scan.text)))
-                && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
+                && CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
             updateMessagePromptFromRoute(scan.text, now);
         }
         if (scan.accept == null && scan.decline == null) {
@@ -11615,7 +11615,7 @@ public final class OfferFilterService extends AccessibilityService {
         autopilotAcceptancePermit = null;
         learningObservedOffer = null;
         ActiveRouteStore.save(this, accepted.routeAfter);
-        if (CustomerMessageStore.enabled(this) && Consent.accepted(this)) {
+        if (CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
             if (!accepted.addOn) deliveryLocation.clear();
             OfferSnapshot route = accepted.routeAfter != null ? accepted.routeAfter : accepted.acceptedOffer;
             messageTracker.onOfferAccepted(lastOfferStore, route == null ? null : route.stops,

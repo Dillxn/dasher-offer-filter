@@ -20,11 +20,31 @@ import android.content.Context;
 final class DashAutomationStore {
     private static final String PREFS = "dash_automation";
     private static final String ENABLED = "enabled";
+    /**
+     * Whether the steps also send the default messages by themselves (0.6.92; the owner, 18 December 2026: "we also
+     * need to separate automate dash steps from the messages feature. the same dash steps should be able to be
+     * automated without automatically sending the messages. that should be a toggle within the automated dash steps
+     * menu not vice versa"). On by default, as 0.6.87 to 0.6.91 behaved.
+     */
+    private static final String SEND_MESSAGES = "send_messages";
 
     private DashAutomationStore() {}
 
     static boolean enabled(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false);
+    }
+
+    static boolean sendsMessages(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SEND_MESSAGES, true);
+    }
+
+    static void setSendsMessages(Context context, boolean on) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(SEND_MESSAGES, on).apply();
+    }
+
+    /** Whether the steps send messages now: automation on with its Send messages switch on. */
+    static boolean autoSends(Context context) {
+        return enabled(context) && sendsMessages(context);
     }
 
     static void setEnabled(Context context, boolean on) {

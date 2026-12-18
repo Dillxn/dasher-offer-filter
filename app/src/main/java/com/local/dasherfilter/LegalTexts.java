@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 17 December 2026 · for {app} 0.6.88
+            Beta terms, effective 18 December 2026 · for {app} 0.6.92
 
             ## What {app} is
 
@@ -93,20 +93,24 @@ final class LegalTexts {
             waits for the next delivery screen. These checks go by the names Dasher shows and can be wrong, so \
             check the name on the prompt before you tap Send. Your touch, an incoming offer or leaving Dasher stops \
             an in-flight send at once.
-            - Automate dash steps (from 0.6.84) is optional, starts off and asks you to confirm in Settings; it \
-            works only with Customer delivery messages on. From 0.6.87, while it is on, the app sends your default \
-            customer messages by itself, without a tap, and moves a delivery through Dasher's steps: after you \
-            accept, a hello that does not name the customer, then Dasher's Directions to the store; when your \
-            phone's precise GPS places you at the store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 \
-            metres, within 80 metres of the store, nearly stopped, under about 3 mph, in one spot for 20 seconds, \
-            and not while Dasher's own directions still count down 0.15 miles or more), it leaves Dasher's own \
-            directions (by their exit control, or Back with Dasher full screen) or brings Dasher back in front of \
-            Google Maps or Waze, taps Dasher's Arrived at store (twice at most; from 0.6.88 it first scrolls that \
-            control into view if it is below the fold) and leaves any question Dasher then asks to you; if Dasher's \
-            pickup screen offers no Arrived at store, the step stops and the directions it left open again, and one \
-            more try may follow 90 seconds later; once Dasher shows you at the store, by its tap or yours, the \
-            arrived message, the one message that names the customer; after you confirm the pickup, "On my way", \
-            then Directions to the customer. The hello and "On my way" go only within three minutes of their leg \
+            - Automate dash steps (from 0.6.84) is optional, starts off and asks you to confirm in Settings; until \
+            0.6.91 it worked only with Customer delivery messages on, and from 0.6.92 it is its own switch under \
+            While dashing, with or without them. From 0.6.87, while it is on, the app sends your default customer \
+            messages by itself, without a tap (from 0.6.92 only while its own "Send messages automatically" switch, \
+            on unless you turn it off, is on; with it off the steps below run with no message sent), and moves a \
+            delivery through Dasher's steps: after you accept, a hello that does not name the customer (from 0.6.90 \
+            under its own Order acknowledgement switch), then Dasher's Directions to the store (from 0.6.91 only \
+            after that hello is sent, or after you send or skip its card when it could not be); when your phone's \
+            precise GPS places you at the store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, \
+            within 80 metres of the store, nearly stopped, under about 3 mph, in one spot for 20 seconds, and not \
+            while Dasher's own directions still count down 0.15 miles or more), it leaves Dasher's own directions \
+            (by their exit control, or Back with Dasher full screen) or brings Dasher back in front of Google Maps \
+            or Waze, taps Dasher's Arrived at store (twice at most; from 0.6.88 it first scrolls that control into \
+            view if it is below the fold) and leaves any question Dasher then asks to you; if Dasher's pickup \
+            screen offers no Arrived at store, the step stops and the directions it left open again, and one more \
+            try may follow 90 seconds later; once Dasher shows you at the store, by its tap or yours, the arrived \
+            message, the one message that names the customer; after you confirm the pickup, "On my way", then \
+            Directions to the customer. The hello and "On my way" go only within three minutes of their leg \
             starting. A message goes only into a chat whose own title names the customer, never while Dasher shows \
             turn-by-turn directions, and one it cannot send waits on its card for you. From 0.6.88, while Dasher \
             shows its word "Customer" in place of the name (as it does on the way to the store), the hello goes \
@@ -350,7 +354,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.89
+            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.92
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -362,7 +366,8 @@ final class LegalTexts {
             ## What it reads on the phone
 
             - Customer delivery messages (from 0.6.71; off by default in Settings): while turned on during an \
-            active delivery, the app reads the customer's first name, store name, food items, drop-off style, \
+            active delivery (from 0.6.92 also while Automate dash steps is on, which no longer needs Customer \
+            delivery messages on), the app reads the customer's first name, store name, food items, drop-off style, \
             delivery cues and (from 0.6.81) pickup/delivery street addresses from Dasher's screen, together with \
             your phone's existing GPS fix if location is allowed, strictly in memory on this phone to suggest \
             fixed-template messages (no AI or language model), show your GPS status relative to the store and \

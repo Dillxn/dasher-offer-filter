@@ -1857,10 +1857,14 @@ final class CustomerMessages {
                 // Automate dash steps (0.6.87) sends the hello, the arrived message and on-my-way itself: their cards
                 // show only once it gave up on one; on a stacked delivery too (0.6.88), where it sends them to the
                 // customer the screen names alone.
-                if (automating) {
+                if (automating && config.autoSend) {
                     if (target == Stage.GREETING && !leftPickup) {
                         Stage auto = arrivedAtStore ? Stage.ARRIVED : Stage.GREETING;
                         if (!autoGaveUp.contains(auto)) return null;
+                        // The arrived message's card only while Dasher still shows you at the store (0.6.92; the
+                        // owner: "it just had a chat send bubble up for 'hey I'm here at the restaurant' on a screen
+                        // after I confirmed pickup").
+                        if (auto == Stage.ARRIVED && !lastScreenAtStore) return null;
                         target = auto;
                     } else if (target == Stage.ON_THE_WAY && !autoGaveUp.contains(Stage.ON_THE_WAY)) {
                         return null;
@@ -1868,6 +1872,11 @@ final class CustomerMessages {
                 }
                 // With Automate dash steps the hello before the store is the order acknowledgement: its own switch.
                 boolean on = automating && target == Stage.GREETING ? config.acknowledge : config.stageEnabled(target);
+                // Cards only with Customer delivery messages on, or for a step's message Automate dash steps could
+                // not send (0.6.92).
+                boolean stepCard = automating && config.autoSend && (target == Stage.GREETING
+                        || target == Stage.ARRIVED || target == Stage.ON_THE_WAY);
+                if (!config.cards && !stepCard) return null;
                 if (!on || sent.contains(target) || dismissed.contains(target)) {
                     return null;
                 }
@@ -1945,7 +1954,8 @@ final class CustomerMessages {
             if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
                 if (arrivedAtStore) {
                     if (autoHandled.contains(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
-                            || !config.greeting || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
+                            || !config.greeting || !config.autoSend
+                            || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
                         return null;
                     }
                     // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
@@ -1959,7 +1969,8 @@ final class CustomerMessages {
                 if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
                 // The same store's next order: you are at it; its arrival step alone may follow.
                 if (pickupLegSameStore()) return null;
-                if ((stacked && customerFirstName.isEmpty()) || !config.acknowledge || sent.contains(Stage.GREETING)
+                if ((stacked && customerFirstName.isEmpty()) || !config.acknowledge || !config.autoSend
+                        || sent.contains(Stage.GREETING)
                         || dismissed.contains(Stage.GREETING) || sent.contains(Stage.ARRIVED)) {
                     return AutoStep.directions(Stage.GREETING);
                 }
@@ -1971,7 +1982,8 @@ final class CustomerMessages {
             if (at == Stage.ON_THE_WAY) {
                 if (autoHandled.contains(Stage.ON_THE_WAY) || late(Stage.ON_THE_WAY, uptimeMs)) return null;
                 if (lastProximity != null && lastProximity.isNearDestination()) return null;
-                if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || sent.contains(Stage.ON_THE_WAY)
+                if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
+                        || sent.contains(Stage.ON_THE_WAY)
                         || dismissed.contains(Stage.ON_THE_WAY)) {
                     return AutoStep.directions(Stage.ON_THE_WAY);
                 }

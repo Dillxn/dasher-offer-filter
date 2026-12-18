@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.92 (18 December 2026): Automate dash steps separate from Customer messages
+
+- The owner: "we also need to separate automate dash steps from the messages feature. the same dash steps should be able to be automated without automatically sending the messages. that should be a toggle within the automated dash steps menu not vice versa". `CustomerMessageStore.tracking` (messages or automation on) gates the tracker; `CustomerMessageStore.enabled` is the cards' switch (`Config.cards`); `DashAutomationStore.sendsMessages` (default on) under the automation switch (While dashing group) gates automatic sends (`Config.autoSend`). Without it, `autoStep` returns directions only (and nothing at the store but the arrival step).
+- The owner, mid-dash on 0.6.89: the arrived card showed after the pickup was confirmed. The automated ARRIVED card needs `lastScreenAtStore`.
+
 # 0.6.91 (18 December 2026): the acknowledgement before GPS
 
 - The owner, mid-dash on 0.6.89: "it just pulled up gps nav before sending the acknowledgement message". A failed automatic GREETING no longer opens directions (`cancelMessageSend`: `thenDirections` excludes GREETING); its card's Send or Skip opens them. The learned control (`LEARNED_CHAT_RANK`) may open the nameless hello's chat outside the Customer row (title rules unchanged). Never open directions before the hello has been sent or the user has acted on its card.

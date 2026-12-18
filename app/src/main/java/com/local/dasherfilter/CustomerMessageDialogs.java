@@ -79,7 +79,7 @@ final class CustomerMessageDialogs {
         TextView previewHeader = ui.text("Live preview (sample Taco Bell order for Sam)", 13, ui.inkSecondary, true);
         TextView previewGreeting = ui.text("", 13, ui.ink, false);
         // Automate dash steps (0.6.87) sends the hello without a name and an arrived message that names the customer.
-        boolean automating = DashAutomationStore.enabled(activity);
+        boolean automating = DashAutomationStore.autoSends(activity);
         TextView previewArrived = ui.text("", 13, ui.ink, false);
         previewArrived.setVisibility(automating ? View.VISIBLE : View.GONE);
         TextView previewOnWay = ui.text("", 13, ui.ink, false);

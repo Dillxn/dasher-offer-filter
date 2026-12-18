@@ -644,6 +644,13 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.92 (the owner, 18 December 2026: "we also need to separate automate dash steps from the messages feature
+        // ... that should be a toggle within the automated dash steps menu not vice versa"; "it just had a chat send
+        // bubble up for 'hey I'm here at the restaurant' on a screen after I confirmed pickup").
+        release("0.6.92", "Automate dash steps is its own switch under While dashing and works without Customer "
+                        + "messages. Send messages automatically, just below it, decides whether its steps also message "
+                        + "the customer.",
+                "The arrived message's card no longer shows once you have confirmed the pickup.");
         // 0.6.91 (the owner, 18 December 2026: "it just pulled up gps nav before sending the acknowledgement message").
         release("0.6.91", "Automate dash steps no longer opens GPS before the order acknowledgement: if the hello "
                 + "can't be sent, its card waits, and your Send or Skip opens the directions.");
