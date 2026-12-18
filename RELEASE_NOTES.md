@@ -1,3 +1,10 @@
+## 0.6.90 — An Order acknowledgement switch of its own
+
+Version 0.6.90 (code 182) answers the owner, 18 December 2026: "the settings for dash messages doesn't have a toggle for order acknowledgement on offer accept", then "greeting is order pickup which uses the person's name".
+
+- **Order acknowledgement (`CustomerMessageStore.Config.acknowledge`, prefs key `acknowledge_on_accept`, default on; `CustomerMessageDialogs`).** Automate dash steps' hello right after an accept (no name) had followed the Greeting switch, together with the arrived message. It now has its own switch, "Order acknowledgement", first in Message style & stages; `Tracker.autoStep` and its card after a give-up follow it. Greeting is the pickup message by the customer's name (the arrived message with Automate dash steps on). The preview follows both switches as they change.
+- Nothing new read, kept or sent: Terms 0.6.88, Privacy 0.6.89 and notice 57 kept. `BundledNotes` release 0.6.90. No kept suite changed.
+
 ## 0.6.89 — Customer messages open Dasher's chat the way you do
 
 Version 0.6.89 (code 181) answers the owner's report of 18 December 2026, on 0.6.88: "it *still* is failing the chat navigation flow. it looks in places but doesn't find the chat button." His two after-dash summaries of 17 December (23:50 UTC) show the automatic arrived message on a stacked delivery tapping into Dasher's task list (TaskAgendaActivity) and a sheet, then stopping at its deadline (`navTaps=2, scrolls=4, filled=false`), while earlier in the same dash his own tap on the delivery screen had opened Dasher's chat (`CustomDDChatHolderActivity`) within half a second.

@@ -1866,7 +1866,9 @@ final class CustomerMessages {
                         return null;
                     }
                 }
-                if (!config.stageEnabled(target) || sent.contains(target) || dismissed.contains(target)) {
+                // With Automate dash steps the hello before the store is the order acknowledgement: its own switch.
+                boolean on = automating && target == Stage.GREETING ? config.acknowledge : config.stageEnabled(target);
+                if (!on || sent.contains(target) || dismissed.contains(target)) {
                     return null;
                 }
                 // A card for a screen only passing by is never shown (0.6.85): the stage must stand a moment first.
@@ -1957,7 +1959,7 @@ final class CustomerMessages {
                 if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
                 // The same store's next order: you are at it; its arrival step alone may follow.
                 if (pickupLegSameStore()) return null;
-                if ((stacked && customerFirstName.isEmpty()) || !config.greeting || sent.contains(Stage.GREETING)
+                if ((stacked && customerFirstName.isEmpty()) || !config.acknowledge || sent.contains(Stage.GREETING)
                         || dismissed.contains(Stage.GREETING) || sent.contains(Stage.ARRIVED)) {
                     return AutoStep.directions(Stage.GREETING);
                 }

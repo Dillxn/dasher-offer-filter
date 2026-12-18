@@ -644,6 +644,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.90 (the owner, 18 December 2026: "the settings for dash messages doesn't have a toggle for order
+        // acknowledgement on offer accept"; "greeting is order pickup which uses the person's name").
+        release("0.6.90", "Customer messages has its own Order acknowledgement switch for the short hello sent right "
+                + "after you accept. Greeting is now just the pickup message with the customer's name.");
         // 0.6.89 (the owner, 18 December 2026: "it *still* is failing the chat navigation flow. it looks in places but
         // doesn't find the chat button.").
         release("0.6.89", "Customer messages now open Dasher's chat the way you do: the first time you open a "

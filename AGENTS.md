@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.90 (18 December 2026): Order acknowledgement switch
+
+- The owner: "the settings for dash messages doesn't have a toggle for order acknowledgement on offer accept"; "greeting is order pickup which uses the person's name". `Config.acknowledge` (prefs `acknowledge_on_accept`, default on) gates Automate dash steps' nameless hello on accept (`autoStep`, and `currentPrompt`'s automated GREETING card); `config.greeting` gates the named pickup message (ARRIVED, and the GREETING card without automation). Keep these two apart.
+
 # 0.6.89 (18 December 2026): customer messages open Dasher's chat the way the owner does
 
 - The owner, 18 December 2026, on 0.6.88: "it *still* is failing the chat navigation flow. it looks in places but doesn't find the chat button." Read from the feedback table: summary 49b7bc11 (0.6.88) shows the automatic ARRIVED send on a stacked delivery going to TaskAgendaActivity and a bottom sheet, then `deadline (navTaps=2,navDepth=1,scrolls=4,filled=false,openedChat=true)`; at +0:03:53 his own tap on OnADashActivity opened `CustomDDChatHolderActivity` (Dasher's chat) in 0.4 s.

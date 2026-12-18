@@ -15,6 +15,7 @@ final class CustomerMessageStore {
     private static final String EMOJI = "emoji";
     private static final String DASHER_NAME = "dasher_name";
     private static final String STAGE_PREFIX = "stage_";
+    private static final String ACKNOWLEDGE = "acknowledge_on_accept";
     static final int MAX_DASHER_NAME_CHARS = 24;
 
     enum Tone {
@@ -46,9 +47,15 @@ final class CustomerMessageStore {
         final boolean waitingUpdate;
         final boolean onTheWay;
         final boolean dropOff;
+        /**
+         * The order acknowledgement (0.6.89; the owner: "the settings for dash messages doesn't have a toggle for order
+         * acknowledgement on offer accept"): Automate dash steps' hello right after an accept, which names no one. The
+         * Greeting switch is the pickup message that uses the customer's name.
+         */
+        final boolean acknowledge;
 
         Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
-               boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff) {
+               boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge) {
             this.enabled = enabled;
             this.tone = tone == null ? Tone.FRIENDLY : tone;
             this.includeEmoji = includeEmoji;
@@ -57,6 +64,7 @@ final class CustomerMessageStore {
             this.waitingUpdate = waitingUpdate;
             this.onTheWay = onTheWay;
             this.dropOff = dropOff;
+            this.acknowledge = acknowledge;
         }
 
         boolean stageEnabled(CustomerMessages.Stage stage) {
@@ -120,6 +128,14 @@ final class CustomerMessageStore {
         return prefs(context).getBoolean(STAGE_PREFIX + stage.name(), true);
     }
 
+    static boolean acknowledge(Context context) {
+        return prefs(context).getBoolean(ACKNOWLEDGE, true);
+    }
+
+    static void setAcknowledge(Context context, boolean on) {
+        prefs(context).edit().putBoolean(ACKNOWLEDGE, on).apply();
+    }
+
     static void setStageEnabled(Context context, CustomerMessages.Stage stage, boolean on) {
         if (stage == null) return;
         prefs(context).edit().putBoolean(STAGE_PREFIX + stage.name(), on).apply();
@@ -135,7 +151,8 @@ final class CustomerMessageStore {
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.GREETING.name(), true),
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.WAITING_UPDATE.name(), true),
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.ON_THE_WAY.name(), true),
-                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.DROP_OFF.name(), true));
+                p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.DROP_OFF.name(), true),
+                p.getBoolean(ACKNOWLEDGE, true));
     }
 
     static String summary(Context context) {

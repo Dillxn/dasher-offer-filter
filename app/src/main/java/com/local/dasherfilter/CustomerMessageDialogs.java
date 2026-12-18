@@ -85,11 +85,17 @@ final class CustomerMessageDialogs {
         TextView previewOnWay = ui.text("", 13, ui.ink, false);
         TextView previewDropOff = ui.text("", 13, ui.ink, false);
 
+        Switch acknowledgeToggle = ui.toggle(body, "Order acknowledgement",
+                CustomerMessageStore.acknowledge(activity));
+        acknowledgeToggle.setText(ui.twoLines("Order acknowledgement", automating
+                ? "A short hello right after you accept, without the customer's name"
+                : "A short hello right after you accept (sent by Automate dash steps)"));
+
         Switch greetingToggle = ui.toggle(body, "Greeting",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.GREETING));
         greetingToggle.setText(ui.twoLines("Greeting", automating
-                ? "A hello as you accept, and the arrived message at the store"
-                : "When heading to pickup, at the store, or shopping"));
+                ? "At pickup, by the customer's name, once you arrive at the store"
+                : "At pickup, by the customer's name: heading to pickup, at the store, or shopping"));
 
         Switch waitToggle = ui.toggle(body, "Store wait update",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE));
@@ -140,7 +146,7 @@ final class CustomerMessageDialogs {
                     true, selectedTone[0], emojiToggle.isChecked(),
                     signOffInput.getText() == null ? "" : signOffInput.getText().toString(),
                     greetingToggle.isChecked(), waitToggle.isChecked(),
-                    onWayToggle.isChecked(), dropOffToggle.isChecked());
+                    onWayToggle.isChecked(), dropOffToggle.isChecked(), acknowledgeToggle.isChecked());
             CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
             int hour = CustomerMessages.currentLocalHour();
             java.util.Set<String> used = new java.util.LinkedHashSet<>();
@@ -158,7 +164,9 @@ final class CustomerMessageDialogs {
             used.addAll(FoodEmoji.extractEmojis(onWay));
             CustomerMessages.DeliveryContext afterOnWay = sample.withPrior(true, false, used);
             String dropOff = CustomerMessages.compose(CustomerMessages.Stage.DROP_OFF, afterOnWay, cfg, hour, 0);
-            previewGreeting.setText((automating ? "Hello as you accept: " : "Greeting: ") + greeting);
+            previewGreeting.setText(automating
+                    ? "Order acknowledgement: " + (cfg.acknowledge ? greeting : "(off)")
+                    : "Greeting: " + greeting);
             previewOnWay.setText("On the way: " + onWay);
             previewDropOff.setText("Drop-off: " + dropOff);
         };
@@ -181,6 +189,8 @@ final class CustomerMessageDialogs {
         }
 
         emojiToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
+        acknowledgeToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
+        greetingToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         signOffInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -212,6 +222,7 @@ final class CustomerMessageDialogs {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", (dlg, which) -> {
                     CustomerMessageStore.setTone(activity, selectedTone[0]);
+                    CustomerMessageStore.setAcknowledge(activity, acknowledgeToggle.isChecked());
                     CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.GREETING,
                             greetingToggle.isChecked());
                     CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE,
