@@ -1539,6 +1539,14 @@ final class CustomerMessages {
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
         private boolean lastScreenAtStore;
         /**
+         * Situational guards for automatic messages (0.6.94; the owner: "it sent a heading over message when I was at a
+         * drop-off. just need to be situationally accurate and robust"). Dasher's turn-by-turn directions seen on the
+         * drop-off leg since the pickup: you were already driving there, so "On my way" has passed its moment.
+         */
+        private boolean dropoffNavSeen;
+        /** The latest screen is Dasher's drop-off completion (photo, hand-off, Complete delivery). */
+        private boolean lastScreenAtDropoff;
+        /**
          * A stacked delivery's pickups (0.6.88; the owner: "it's also struggling with multi stop dashes"): the store of
          * the pickup under way, as first read on its own screen; how many pickups came before it; and whether it is
          * the same store's next order (you are there already: nothing to open).
@@ -1634,6 +1642,7 @@ final class CustomerMessages {
             boolean atStore = isAtStoreScreen(labels);
             boolean pickup = atStore || isPickupScreen(labels);
             lastScreenAtStore = atStore;
+            lastScreenAtDropoff = !pickup && showsDropOffComplete(labels, true);
             // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
             // skipped the "Finding offers" screen in between. So is one hiding its customer's name after the drop-off
             // leg of a delivery whose customer was named (0.6.88): never that customer's.
@@ -1681,6 +1690,7 @@ final class CustomerMessages {
                     storeSaysBusy = false;
                     if (pickup) {
                         leftPickup = false;
+                        dropoffNavSeen = false;
                         arrivedAtStore = false;
                         activelyShopping = false;
                         atStoreSinceMs = -1;
@@ -1715,6 +1725,7 @@ final class CustomerMessages {
             if (pickup && !sent.contains(Stage.ON_THE_WAY) && !sent.contains(Stage.DROP_OFF)
                     && (proximity == null || !proximity.hasLeftPickup())) {
                 leftPickup = false;
+                dropoffNavSeen = false;
                 if (detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF) {
                     detectedStage = null;
                 }
@@ -1766,6 +1777,10 @@ final class CustomerMessages {
             if (stage == Stage.ON_THE_WAY || stage == Stage.DROP_OFF) {
                 leftPickup = true;
             }
+            if (leftPickup && !pickup && (DasherScene.showsNavigation(labels)
+                    || CustomerMessageSender.isInAppNavScreen(labels))) {
+                dropoffNavSeen = true;
+            }
             if (stage != null) {
                 // Monotonic progression per customer (once location guards approve the transition).
                 if (detectedStage == null || stage.ordinal() >= detectedStage.ordinal()) {
@@ -1792,6 +1807,8 @@ final class CustomerMessages {
             atStoreSinceMs = -1;
             activelyShopping = false;
             leftPickup = false;
+            dropoffNavSeen = false;
+            lastScreenAtDropoff = false;
             arrivalAttempts = 0;
             arrivalMissedAt = -1;
             storeSaysNotReady = false;
@@ -1910,6 +1927,8 @@ final class CustomerMessages {
                 if (target == Stage.ON_THE_WAY && lastProximity != null && lastProximity.isNearDestination()) {
                     return null;
                 }
+                // Nor at the drop-off screen, nor once you have driven there under Dasher's directions (0.6.94).
+                if (target == Stage.ON_THE_WAY && (lastScreenAtDropoff || dropoffNavSeen)) return null;
             }
             return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, sent.contains(target));
         }
@@ -2012,6 +2031,12 @@ final class CustomerMessages {
             if (at == Stage.ON_THE_WAY) {
                 if (autoHandled.contains(Stage.ON_THE_WAY) || late(Stage.ON_THE_WAY, uptimeMs)) return null;
                 if (lastProximity != null && lastProximity.isNearDestination()) return null;
+                // Already driving to the customer (Dasher's directions were up on this leg), or at their door: "On my
+                // way" has passed its moment, and is never sent late (0.6.94).
+                if (dropoffNavSeen || lastScreenAtDropoff) {
+                    autoHandled.add(Stage.ON_THE_WAY);
+                    return null;
+                }
                 if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
                         || sent.contains(Stage.ON_THE_WAY)
                         || dismissed.contains(Stage.ON_THE_WAY)) {
@@ -2180,6 +2205,7 @@ final class CustomerMessages {
             arrivedAtStore = false;
             activelyShopping = false;
             leftPickup = false;
+            dropoffNavSeen = false;
             customerFirstName = "";
             storeName = "";
             foodItems.clear();

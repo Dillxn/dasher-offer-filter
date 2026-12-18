@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.94 (18 December 2026): "On my way" only while true
+
+- The owner: "it sent a heading over message when I was at a drop-off. just need to be situationally accurate and robust." Principle: every automatic message is checked against the situation when it would go, not only when its stage began. `dropoffNavSeen` (directions on the drop-off leg) and `lastScreenAtDropoff` end ON_THE_WAY (auto and card). Extend the same kind of guard to any new automatic message.
+
 # 0.6.93 (18 December 2026): faster first step, GPS left at the store, no app words as a store
 
 - The owner: "one message told a customer I'm at the home screen. gps didn't exit when I arrived at the restaurant. auto steps was too slow after I accepted an order and I accidentally aborted it". `plausibleStore`/`NOT_A_STORE` keep app phrases out of store names (DeliveryContext too). `stepArrive` takes an unknown map screen (no pickup, no Arrived, no chat box) as directions after `ARRIVE_UNKNOWN_MAP_MS` and logs "arrival step saw: …" at its deadline. `AUTO_SETTLE_MS` 600 ms for automatic steps, with a tick at the settle's end.

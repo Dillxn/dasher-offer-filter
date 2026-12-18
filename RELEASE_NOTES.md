@@ -1,3 +1,10 @@
+## 0.6.94 — "On my way" only while it is true
+
+Version 0.6.94 (code 186) answers the owner, 18 December 2026: "it sent a heading over message when I was at a drop-off. just need to be situationally accurate and robust." No report from that dash yet; the cause is inferred from the code. Automatic messages are held while Dasher shows turn-by-turn directions, and "On my way" stayed due for 3 minutes from its leg's start, so on a short drive with Dasher's directions up it went once the directions closed at the customer's door.
+
+- **Situational guards (`Tracker.dropoffNavSeen`, `lastScreenAtDropoff`).** Dasher's directions seen on the drop-off leg (you were already driving there) or Dasher's drop-off completion screen (photo, hand-off, Complete delivery) end "On my way" for that customer: never sent late by Automate dash steps (`autoStep` marks it handled), and its card is not shown (`currentPrompt`). Reset with the leg (`leftPickup`'s resets, `startPickupLeg`).
+- Nothing new read, kept or sent: Terms and Privacy 0.6.92, notice 57 kept. No kept suite changed.
+
 ## 0.6.93 — Faster first step, GPS left at the store, no "home screen" store
 
 Version 0.6.93 (code 185) answers the owner, 18 December 2026: "one message told a customer I'm at the home screen. gps didn't exit when I arrived at the restaurant. auto steps was too slow after I accepted an order and I accidentally aborted it by interacting manually because I forgot due to the delay (habit)". His 0.6.89 summary of 04:30 UTC (a 3-stop stacked offer) shows the arrival step starting at the store and reading Dasher for its whole 40 s without one screen it knew (`arrive_deadline`, `backSteps=0, exits=0`).

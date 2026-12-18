@@ -644,6 +644,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.94 (the owner, 18 December 2026: "it sent a heading over message when I was at a drop-off. just need to
+        // be situationally accurate and robust").
+        release("0.6.94", "\"On my way\" now goes only while it is true: never once you have driven to the customer "
+                + "with Dasher's GPS, and never at the drop-off.");
         // 0.6.93 (the owner, 18 December 2026: "one message told a customer I'm at the home screen. gps didn't exit when
         // I arrived at the restaurant. auto steps was too slow after I accepted an order").
         release("0.6.93", "Automate dash steps starts sooner after you accept, leaves Dasher's GPS at the store even "
