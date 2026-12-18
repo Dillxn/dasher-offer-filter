@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 17 December 2026 · for {app} 0.6.88
+            Beta terms, effective 18 December 2026 · for {app} 0.6.89
 
             ## What {app} is
 
@@ -113,10 +113,15 @@ final class LegalTexts {
             instead into the chat opened from the delivery screen's own Customer row, only when that chat's title \
             is "Customer" or names one person who is not one of the customers of your dash so far, never on a \
             stacked delivery; if that chat's person turns out not to be the customer Dasher names later, no hello \
-            goes without a name for the rest of the dash. From 0.6.88, on a stacked delivery each pickup is a step \
-            of its own (directions to each store, and its arrival; nothing opens for the same store's next order), \
-            and the arrived message and "On my way" go by themselves to the customer Dasher's screen names alone at \
-            that stop; no hello goes on a stacked delivery, and a card that could not be sent is not shown. The \
+            goes without a name for the rest of the dash. From 0.6.89 it does the same when Dasher's pickup screen \
+            on the way to the store names no customer at all (its Customer row is often below the fold as you \
+            accept): it scrolls Dasher's screen to that row, and if the row then names the customer, the hello goes \
+            by that name as any other; if that row has no chat control, it gives up within about 5 seconds and \
+            opens the directions, leaving the hello's card for you; and if Directions were scrolled out of view, it \
+            scrolls back to them first. From 0.6.88, on a stacked delivery each pickup is a step of its own \
+            (directions to each store, and its arrival; nothing opens for the same store's next order), and the \
+            arrived message and "On my way" go by themselves to the customer Dasher's screen names alone at that \
+            stop; no hello goes on a stacked delivery, and a card that could not be sent is not shown. The \
             store-wait and drop-off messages stay cards for you to send. From 0.6.88, if the screen goes off or the \
             phone locks during a step, nothing is read or tapped until you unlock it (the app never wakes or \
             unlocks your phone); once it is unlocked and you have not touched it for 2 seconds, with Dasher's \
@@ -350,7 +355,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 17 December 2026 · for {app} 0.6.88
+            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.89
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -888,16 +893,21 @@ final class LegalTexts {
             Automate dash steps and customer messages did, in fixed words (a step sent, not sent and why, held \
             while the screen was off, a stacked delivery's next pickup), never a name, a message or a place; that \
             dash's decisions, with times counted from the dash's start; masked log lines only around those problems \
-            (from 0.6.88, also around a dash step that went wrong) (from 0.6.48 copied, on the phone, with that \
-            dash's counts once each problem's moment has passed, so they are not lost as the log rotates; they go \
-            when the summary is sent or discarded, or you clear history); any recent stop summary; and the offer \
-            timing study's rows for that dash. Never coordinates, place names, or an install or device identifier. \
-            From 0.6.56 it also sends one about a minute and a half after an offer whose pay was not read (on \
-            Dasher's screen, or seen only in Dasher's notification), and from 0.6.63 after an offer you accepted \
-            that did not set your minimums when it should have, covering the dash so far with the masked log lines \
-            around such offers, at most one every ten minutes; the summary at the dash's end then covers the rest. \
-            At most twelve a day (three before 0.6.56). Turning it off discards summaries not yet sent and the \
-            timing study's data.
+            (from 0.6.88, also around a dash step that went wrong; from 0.6.89 those lines also describe the screen \
+            the step met, after each of its taps and after the Arrived at store tap: Dasher's kind of screen in \
+            fixed words, counts, and up to eight short control labels or view names as Dasher labels them, masked \
+            like every log line) (from 0.6.48 copied, on the phone, with that dash's counts once each problem's \
+            moment has passed, so they are not lost as the log rotates; they go when the summary is sent or \
+            discarded, or you clear history); any recent stop summary; and the offer timing study's rows for that \
+            dash. Never coordinates, place names, or an install or device identifier. From 0.6.56 it also sends one \
+            about a minute and a half after an offer whose pay was not read (on Dasher's screen, or seen only in \
+            Dasher's notification), and from 0.6.63 after an offer you accepted that did not set your minimums when \
+            it should have, and from 0.6.89 after an Automate dash steps step that went wrong by itself (its \
+            message not sent, an arrival or directions step that did not finish, or a stacked delivery's arrived \
+            message held back; never one your own touch stopped), covering the dash so far with the masked log \
+            lines around such offers, at most one every ten minutes; the summary at the dash's end then covers the \
+            rest. At most twelve a day (three before 0.6.56). Turning it off discards summaries not yet sent and \
+            the timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

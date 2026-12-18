@@ -3839,7 +3839,8 @@ public final class OfferFilterService extends AccessibilityService {
 
     /**
      * Whether the hello may go with no name to check (0.6.88): Dasher shows "Customer" for this delivery's customer
-     * (none named yet), the delivery is not stacked, and no earlier nameless hello of the dash went astray.
+     * (none named yet), or (0.6.89) its pickup screen before the store names no one, the delivery is not stacked, and
+     * no earlier nameless hello of the dash went astray.
      */
     private boolean namelessHelloAllowed(CustomerMessages.Stage stage, long now) {
         return stage == CustomerMessages.Stage.GREETING && messageTracker.namesHidden() && !messageTracker.isStacked()
@@ -4020,11 +4021,26 @@ public final class OfferFilterService extends AccessibilityService {
         CustomerMessages.AutoStep step = messageTracker.autoStep(now, CustomerMessages.currentLocalHour(), config,
                 deliveryLocation.current(this));
         if (step == null) {
+            // At the store with the arrived message not going by itself (0.6.89; the owner's 0.6.88 dash: "it missed the
+            // arrived message when I arrived at the store"): why, once per reason and store, in fixed words.
+            String heldBack = messageTracker.takeArrivedHeldBack(config);
+            if (!heldBack.isEmpty()) {
+                boolean stackedHold = messageTracker.isStacked();
+                DiagnosticLog.log(this, "dashflow", "the arrived message is not going by itself: " + heldBack);
+                DashSummary.dashStep(this, "arrived message: held back, " + (stackedHold
+                        ? "stacked, no one customer named" : "no longer at the store"), stackedHold);
+                if (stackedHold) DashSummary.problemSoon(this);
+            }
             scheduleDashFlow(now);
             return;
         }
         messageTracker.markAutoHandled(step.stage);
         if (step.prompt == null) {
+            // The hello skipped on purpose (0.6.89, so the summary says so): a stacked delivery naming no customer.
+            if (step.stage == CustomerMessages.Stage.GREETING && messageTracker.isStacked() && config.greeting) {
+                DiagnosticLog.log(this, "dashflow", "the hello was skipped: a stacked delivery with no customer named");
+                DashSummary.dashStep(this, "hello: skipped, stacked with no customer named", false);
+            }
             startDirections(step.stage, now, "the " + step.stage.name() + " step, no message", false);
             return;
         }
@@ -4053,10 +4069,15 @@ public final class OfferFilterService extends AccessibilityService {
         if (recipient.isEmpty() || stale) {
             // No name to check the chat against, or another customer's screen: nothing is sent; the card waits.
             messageTracker.markAutoGaveUp(step.stage);
+            String why = stale ? (stacked && onScreen.isEmpty() ? "a stacked delivery's screen naming no one customer"
+                    : "the customer changed") : "no customer name shown to check the chat against";
             DiagnosticLog.log(this, "dashflow", "the " + step.stage.name() + " message was not sent by itself ("
-                    + (stale ? (stacked && onScreen.isEmpty() ? "a stacked delivery's screen naming no one customer"
-                            : "the customer changed") : "no customer name shown to check the chat against")
-                    + "); its card shows");
+                    + why + "); its card shows");
+            // A failed step the owner would otherwise report by hand (0.6.89): on the summary's line, and sent soon.
+            DashSummary.dashStep(this, autoStepWord(step.stage) + ": not sent by itself, " + (stale
+                    ? (stacked && onScreen.isEmpty() ? "no one customer named" : "customer changed") : "no name shown"),
+                    true);
+            DashSummary.problemSoon(this);
             if (step.directions) {
                 startDirections(step.stage, now, "the " + step.stage.name() + " step, its message left to you", false);
             } else {
@@ -4071,6 +4092,16 @@ public final class OfferFilterService extends AccessibilityService {
                 now, true, step.directions);
         // Inside a read: the send's first read comes from its tick.
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
+    /** A stage's word on the summary's Dash steps line (0.6.89), as {@link #dashStepName} words a send's. */
+    private static String autoStepWord(CustomerMessages.Stage stage) {
+        switch (stage) {
+            case GREETING: return "hello";
+            case ARRIVED: return "arrived message";
+            case ON_THE_WAY: return "on my way";
+            default: return stage.name().toLowerCase(Locale.US).replace('_', ' ');
+        }
     }
 
     /** The automation's watch again in {@link #ARRIVAL_CHECK_MS}, while it may have something to do on this delivery. */
@@ -4249,6 +4280,13 @@ public final class OfferFilterService extends AccessibilityService {
                 && !CustomerMessageSender.isChatOrInboxScreen(scan.text);
         boolean offered = arrived != null && arrived.isVisibleToUser() && arrived.isEnabled() && hasClickAction(arrived);
         boolean present = arrived != null || CustomerMessages.showsArriveControl(scan.text);
+        // The screen after the Arrived tap, once it settled and still does not place you at the store (0.6.89; the
+        // owner's 0.6.88 dash: ten seconds after the tap the screen still read as neither, and nothing said what it
+        // showed): described once, in fixed words and counts.
+        if (session.arrivedTaps > 0 && settled && !session.arriveShapeLogged) {
+            session.arriveShapeLogged = true;
+            logScreenShape("after the Arrived tap", scan);
+        }
         // Dasher's own Arrived at store below the fold: brought into view once, so it can be tapped (0.6.88).
         if (pickupShown && arrived != null && !arrived.isVisibleToUser() && !session.arriveRevealTried && settled) {
             session.arriveRevealTried = true;
@@ -4721,6 +4759,62 @@ public final class OfferFilterService extends AccessibilityService {
         }
         return tapped;
     }
+
+    /** Asks Dasher's own list to bring a control it already holds into view (0.6.89), nothing tapped. */
+    private boolean showOnScreen(AccessibilityNodeInfo target, long now) {
+        if (target == null || !target.isEnabled()) return false;
+        ownTaps.began(target, now);
+        boolean shown = false;
+        try {
+            shown = target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId());
+        } catch (RuntimeException refused) {
+            shown = false;
+        } finally {
+            ownTaps.ended(SystemClock.uptimeMillis(), shown);
+        }
+        return shown;
+    }
+
+    /**
+     * What a screen offered a dash step (0.6.89), for the log and so for the summary after a failed step: fixed words
+     * and counts, Dasher's own screen kinds, and up to {@link #SHAPE_CONTROLS} short control labels or view names
+     * (DiagnosticLog masks names, addresses and digits as it writes). Never the screen's other words.
+     */
+    private void logScreenShape(String why, Scan scan) {
+        if (scan == null) return;
+        StringBuilder line = new StringBuilder("screen ").append(why).append(": ")
+                .append(CustomerMessages.isAtStoreScreen(scan.text) ? "at the store" : "not at the store")
+                .append(", pickup ").append(CustomerMessages.isPickupScreen(scan.text) ? "yes" : "no")
+                .append(", route ").append(DasherScene.showsRoute(scan.text) ? "yes" : "no")
+                .append(", chat or inbox ").append(CustomerMessageSender.isChatOrInboxScreen(scan.text) ? "yes" : "no")
+                .append(", Arrived ").append(scan.arrivedButton == null
+                        ? (CustomerMessages.showsArriveControl(scan.text) ? "words only" : "none")
+                        : scan.arrivedButton.isVisibleToUser() ? "shown" : "out of view")
+                .append(", Directions ").append(scan.directionsButton == null ? "none" : "one")
+                .append(", Customer row ").append(scan.customerRow == null ? "none" : "one")
+                .append(", chat controls ").append(scan.chatButtons.size())
+                .append(", message box ").append(scan.chatInput == null ? "none" : "one")
+                .append(", labels ").append(scan.text.size())
+                .append(", clickable ").append(scan.clickable);
+        List<String> controls = new ArrayList<>();
+        if (scan.chatClickables != null) {
+            for (AccessibilityNodeInfo node : scan.chatClickables) {
+                if (controls.size() >= SHAPE_CONTROLS) break;
+                if (node == null || !node.isVisibleToUser()) continue;
+                CharSequence said = node.getContentDescription() != null ? node.getContentDescription() : node.getText();
+                String label = said == null ? "" : said.toString().trim();
+                boolean shortLabel = !label.isEmpty() && label.length() <= 32 && label.split("\\s+").length <= 4;
+                String key = CustomerMessageSender.navKey(node, shortLabel ? label : "");
+                if (key.length() > 40) key = key.substring(0, 40);
+                if (!controls.contains(key)) controls.add(key);
+            }
+        }
+        if (!controls.isEmpty()) line.append(", controls [").append(String.join(", ", controls)).append(']');
+        DiagnosticLog.log(this, "dashflow", line.toString());
+    }
+
+    /** Controls {@link #logScreenShape} lists at most. */
+    private static final int SHAPE_CONTROLS = 8;
 
     /** Brings an off-screen chat button already present in Dasher's tree into view, falling back to its scrollable parent. */
     private boolean revealChatControl(AccessibilityNodeInfo target, long now) {
@@ -5286,6 +5380,14 @@ public final class OfferFilterService extends AccessibilityService {
                 || (session.lastNavTapAt >= 0 && now - session.lastNavTapAt >= CustomerMessageSender.NAV_SETTLE_MS);
         boolean scrollSettled = session.totalScrolls == 0
                 || (session.lastScrollAt >= 0 && now - session.lastScrollAt >= CustomerMessageSender.SCROLL_SETTLE_MS);
+        // What each of the send's taps opened (0.6.89; the owner's 0.6.88 dash: an arrived message's taps reached
+        // Dasher's task list and ran out its time, and nothing said what that screen offered): once per new screen.
+        if (session.navTaps > 0 && navSettled && !screenKey.equals(session.lastShapeKey)
+                && session.shapesLogged < CustomerMessageSender.MAX_SHAPES_LOGGED) {
+            session.lastShapeKey = screenKey;
+            session.shapesLogged++;
+            logScreenShape("after tap " + session.navTaps, scan);
+        }
 
         // Reconcile no-op nav taps and no-op scrolls once settled so depth never inflates and scrolls don't stall.
         if (navSettled && !session.lastTapScreenKey.isEmpty()) {
@@ -5307,6 +5409,20 @@ public final class OfferFilterService extends AccessibilityService {
         // Step 3a: Direct visible chat button -> Call-adjacent chat icon -> customer row inside Messages/Contact sheet.
         // Only controls that can reach the recipient: one naming someone else is never tapped, nor an unnamed one on a
         // screen naming another customer (a stacked pickup, a list), where it could be that customer's (0.6.84).
+        // A hello begun with no name (0.6.89): once its scrolling brings the delivery's own customer into view and the
+        // screen names that one customer, none of the dash's earlier ones, the send goes by that name like any other.
+        if (session.nameless && session.recipient.isEmpty() && !session.stacked && !inChatOverlay
+                && DasherScene.showsRoute(scan.text) && !CustomerMessageSender.isChatOrInboxScreen(scan.text)) {
+            String shownName = CustomerMessages.soleCustomerFirstName(scan.text, session.self);
+            if (!shownName.isEmpty() && !session.earlier.contains(shownName.toLowerCase(Locale.US))) {
+                session.recipient = shownName;
+                session.recipientInitial = CustomerMessages.initialFor(scan.text, shownName);
+                session.nameless = false;
+                session.adoptedName = true;
+                DiagnosticLog.log(this, "dashflow", "the hello took the one customer name the delivery screen showed "
+                        + "once scrolled");
+            }
+        }
         Set<String> screenNames = screenCustomerNames(scan, session);
         // A hello with no name to check (0.6.88) opens its chat only by an unnamed control in the delivery screen's
         // own "Customer" row: never an inbox row, a thread, another screen's control, or one naming anyone.
@@ -5352,6 +5468,14 @@ public final class OfferFilterService extends AccessibilityService {
                         + (scan.customerRow == null ? "not shown" : "shown") + ", chat controls "
                         + scan.chatButtons.size() + " (" + inRow + " in that row), call-adjacent "
                         + (scan.chatAdjacentToCall == null ? "none" : "one"));
+            }
+            // The Customer row in view with no chat control in it (0.6.89): given up soon, so the directions to the store
+            // open without waiting out the deadline. Its card stays to send by hand.
+            if (nameless && directTarget == null && !inChatOverlay && session.navTaps == 0 && scan.customerRow != null
+                    && now - session.beganAt >= CustomerMessageSender.ROW_NO_CHAT_MS) {
+                logScreenShape("hello without a name, Customer row with no chat control", scan);
+                cancelMessageSend("nameless_row_no_chat", true);
+                return;
             }
             if (directTarget != null) {
                 if (tapChatControl(directTarget, now)) {
@@ -5817,8 +5941,25 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("nav_gave_up (dropped back " + session.navDropBacks + "×)");
             return;
         }
-        // A delivery screen with no Directions to tap (another layout, or scrolled away): not read for the whole
-        // phase, and nothing is scrolled or searched for it.
+        // Directions out of view on the delivery screen (0.6.89): a send's own scrolling to the Customer row, or one given
+        // up after it, can leave them scrolled away. Brought back into view, or the sheet scrolled back up, twice at most.
+        if (onDelivery && settled && session.directionsTaps == 0 && (directions == null || !directions.isVisibleToUser())
+                && session.directionsReveals < CustomerMessageSender.MAX_DIRECTIONS_REVEALS
+                && (directions != null || scan.chatScrollable != null)
+                && (session.directionsRevealAt < 0
+                        || now - session.directionsRevealAt >= CustomerMessageSender.SCROLL_SETTLE_MS)) {
+            session.directionsReveals++;
+            session.directionsRevealAt = now;
+            boolean moved = directions != null && showOnScreen(directions, now);
+            if (!moved && scan.chatScrollable != null) moved = scrollChatSheet(scan.chatScrollable, false, now);
+            if (moved) {
+                DiagnosticLog.log(this, "dashflow", "brought Directions back into view (" + session.directionsReveals
+                        + " of " + CustomerMessageSender.MAX_DIRECTIONS_REVEALS + ")");
+                scheduleMessageSendTick(CustomerMessageSender.SCROLL_SETTLE_MS);
+                return;
+            }
+        }
+        // A delivery screen with no Directions to tap (another layout): not read for the whole phase.
         if (onDelivery && directions == null && session.directionsTaps == 0 && session.navFirstSeenAt < 0
                 && now - session.navStartedAt >= CustomerMessageSender.NAV_NO_DIRECTIONS_MS) {
             completeMessageSend("nav_no_directions");
@@ -5904,6 +6045,8 @@ public final class OfferFilterService extends AccessibilityService {
                     : (session.arriveExits > 0 || session.dasherOpened) && outcome.startsWith("arrive_gave_up");
         }
         DashSummary.dashStep(this, dashStepWord(session, outcome), dashStepProblem(session, outcome));
+        // An arrival or directions step that failed by itself, not by your touch (0.6.89): summarized soon.
+        if (dashStepProblem(session, outcome) && !outcome.contains("user")) DashSummary.problemSoon(this);
         scheduleMessageCadence(now);
         scheduleDashFlow(now);
         if (restoreDirections && dashFlowReady() && phoneReadable() && isRouteForMessages()) {
@@ -5940,6 +6083,9 @@ public final class OfferFilterService extends AccessibilityService {
                 || reason.startsWith("cleared") || reason.startsWith("route_ended") || reason.startsWith("superseded");
         DashSummary.dashStep(this, dashStepName(session) + ": not sent, "
                 + (cut > 0 && !reason.startsWith("wrong_chat") ? stoppedWhy.substring(0, cut) : stoppedWhy), !benign);
+        // A dash step's own message that failed (0.6.89; AGENTS.md: a failure the owner would otherwise report by hand
+        // goes with its reason): the dash so far is summarized soon, with opt-in diagnostics on.
+        if (session.automatic && !benign) DashSummary.problemSoon(this);
         // Automate dash steps' message, not sent: its card waits to send by hand (0.6.87), and when its step opens
         // directions, they still open from the delivery screen, unless you, an offer or another screen stopped it.
         boolean thenDirections = false;
@@ -5961,6 +6107,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (notify) {
             String toastText = reason.startsWith("no_chat_button")
                     ? "Couldn't find Dasher's chat button."
+                    : reason.startsWith("nameless_row_no_chat")
+                    ? "No chat button in Dasher's Customer row."
                     : reason.startsWith("deadline")
                     ? (session.filledText
                             ? "Entered message, couldn't find Send in chat."

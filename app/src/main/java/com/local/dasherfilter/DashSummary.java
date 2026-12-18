@@ -178,7 +178,7 @@ final class DashSummary {
         DASH_OVER("Dasher showed the dash ended"),
         QUIET("nothing of the dash seen for 30 minutes"),
         /** An offer's pay went unread (0.6.56): the dash so far goes now, without a button. */
-        UNREAD("an offer's pay was not read, or an accept did not set your minimums");
+        UNREAD("an offer's pay was not read, an accept did not set your minimums, or a dash step failed");
 
         final String why;
 
@@ -1079,8 +1079,8 @@ final class DashSummary {
     /**
      * An offer's line was recorded without its pay (0.6.56, the owner, 19 November 2026: "i want all diagnostics to
      * be automatic and consolidated"): with the opt-in on, the dash so far is summarized about a minute and a half
-     * later, at most every ten minutes, if a line of it still has no pay then (a screen reading may yet fold in). Any
-     * thread; cheap.
+     * later, at most every ten minutes, if a line of it still has no pay then (a screen reading may yet fold in), or
+     * (0.6.89) a dash step's problem was kept since the last such summary. Any thread; cheap.
      */
     static void problemSoon(Context context) {
         if (context == null || !collecting(context) || !UNREAD_PENDING.compareAndSet(false, true)) return;
@@ -1112,7 +1112,13 @@ final class DashSummary {
             if (entry.at >= part && entry.at <= now && !entry.replay && (entry.facts.payCents == null
                     || DecisionLog.hasStep(entry, DecisionLog.StepKind.LEARNER_NOT_SET))) unread.add(entry);
         }
-        if (unread.isEmpty()) return;
+        // A dash step that failed in this part (0.6.89; AGENTS.md: a failure the owner would otherwise report by hand
+        // goes with its reason on the line) sends the summary too, with no unread offer.
+        boolean stepFailed;
+        synchronized (DashSummary.class) {
+            stepFailed = stepProblemSince(model(app, part), part);
+        }
+        if (unread.isEmpty() && !stepFailed) return;
         synchronized (DashSummary.class) {
             if (prefs(app).getLong(SUMMARIZED, 0) == part) return;
             JSONObject model = model(app, part);
@@ -1140,6 +1146,17 @@ final class DashSummary {
             if (prefs(app).getLong(SUMMARIZED, 0) == part) prefs(app).edit().putLong(SENT_UNTIL, now).commit();
         }
         lastUnreadSentAt = now;
+    }
+
+    /** Whether the model keeps a dash step's problem (its "dash step: " anomaly) at or after {@code since}. */
+    private static boolean stepProblemSince(JSONObject model, long since) {
+        JSONArray anomalies = model.optJSONArray(ANOMALIES);
+        if (anomalies == null) return false;
+        for (int i = 0; i < anomalies.length(); i++) {
+            JSONObject one = anomalies.optJSONObject(i);
+            if (one != null && one.optLong("t") >= since && one.optString("what").startsWith("dash step: ")) return true;
+        }
+        return false;
     }
 
     /** This dash's counts, or new ones when the counts kept were another dash's. */

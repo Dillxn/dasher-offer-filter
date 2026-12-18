@@ -58,6 +58,13 @@ final class BundledNotes {
     /** 0.6.88: stacked deliveries (notice 57 and the 0.6.88 card). */
     static final String DASH_STEPS_STACKED = "On a stacked delivery each store gets its own directions and arrival, "
             + "and each customer gets the arrived message and \"On my way\" at their own stop, by name only once.";
+    /** 0.6.89: the owner's dash on 0.6.88 (notice 58 and the 0.6.89 card). */
+    static final String DASH_STEPS_SCROLLED = "Automate dash steps now sends the hello even when Dasher's screen "
+            + "shows no customer as you accept: it scrolls to the delivery's Customer row first, and brings Directions "
+            + "back into view after.";
+    /** 0.6.89: a failed step reports itself (notice 58 and the 0.6.89 card). */
+    static final String DASH_STEPS_REPORTED = "With Share anonymous diagnostics on, a dash step that fails by itself "
+            + "now sends its summary soon, with what Dasher's screen offered it, so you need not report it.";
     /** How a line still to be written starts. */
     static final String PLACEHOLDER = "[DOCS PACKAGE:";
 
@@ -351,6 +358,9 @@ final class BundledNotes {
         // 0.6.88 (the owner, 17 December 2026: "it skipped acknowledge message and went straight to gps"; "it's also
         // struggling with multi stop dashes").
         notice(57, DASH_STEPS_FIXED, DASH_STEPS_STACKED);
+        // 0.6.89 (the owner, 17 December 2026, on 0.6.88: "it missed both the acknowledged message which should happen
+        // before gps nav after accepting an order, and it missed the arrived message when I arrived at the store").
+        notice(58, DASH_STEPS_SCROLLED, DASH_STEPS_REPORTED);
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -644,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.89 (the owner, 17 December 2026, on 0.6.88: "it missed both the acknowledged message which should happen
+        // before gps nav after accepting an order, and it missed the arrived message when I arrived at the store").
+        release("0.6.89", DASH_STEPS_SCROLLED, DASH_STEPS_REPORTED);
         release("0.6.88", DASH_STEPS_FIXED, DASH_STEPS_STACKED, "While Dasher's directions head to a pickup, the "
                 + "floating tab shows the store's name beside it.");
         release("0.6.87", DASH_STEPS_END_TO_END, "Dasher's own directions to the store, which list its pickup "

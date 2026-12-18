@@ -130,7 +130,12 @@ final class Consent {
     // the steps did, in fixed words (the owner, 17 December 2026: "it skipped acknowledge message and went straight
     // to gps"; "i think I turned off the screen. can it work like that?"; "it's also struggling with multi stop
     // dashes"). The Terms and Privacy say it; the notice's words are unchanged.
-    static final int VERSION = 57;
+    // 58 (0.6.89): the hello also goes when Dasher's pickup screen names no customer (scrolled to the delivery's own
+    // Customer row, taking the name if it shows there), and a failed dash step sends the summary soon, its log lines
+    // describing the screen the step met (the owner, 17 December 2026, on 0.6.88: "it missed both the acknowledged
+    // message which should happen before gps nav after accepting an order, and it missed the arrived message when I
+    // arrived at the store"). The Terms and Privacy say it; the notice's words are unchanged.
+    static final int VERSION = 58;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

@@ -38,6 +38,15 @@ final class CustomerMessageSender {
     static final int MAX_CHAT_NAMES = 64;
     /** Wait time with zero navigation or scroll progress before stopping cleanly. */
     static final long NO_CHAT_TIMEOUT_MS = 6_000L;
+    /**
+     * A hello with no name gives up this soon (0.6.89) once the delivery's own Customer row shows with no chat control
+     * in it, so the directions to the store open without waiting out the send's deadline.
+     */
+    static final long ROW_NO_CHAT_MS = 5_000L;
+    /** Times the send scrolls back up for Dasher's Directions when its own scrolling left them out of view (0.6.89). */
+    static final int MAX_DIRECTIONS_REVEALS = 2;
+    /** Screens a send describes in the log at most (0.6.89): what each tap opened, in fixed words and counts. */
+    static final int MAX_SHAPES_LOGGED = 4;
     /** Brief touch grace after tapping Send on our own overlay card so slow finger-up cannot self-cancel. */
     static final long TOUCH_GRACE_MS = 450L;
     /** Settle delay after a navigation tap before allowing the next navigation tap. */
@@ -281,6 +290,16 @@ final class CustomerMessageSender {
         java.util.Set<String> earlier = java.util.Collections.emptySet();
         /** The hello with no name logged what the delivery screen offered it, once a send. */
         boolean namelessNoted;
+        /** The hello with no name took the name the delivery screen showed once scrolled to its customer (0.6.89). */
+        boolean adoptedName;
+        /** Screens described in the log so far, and the last one's key (0.6.89). */
+        int shapesLogged;
+        String lastShapeKey = "";
+        /** Whether the arrival step described the screen after its Arrived tap (0.6.89), once. */
+        boolean arriveShapeLogged;
+        /** Scrolls back up for Directions (0.6.89) and the last one's time. */
+        int directionsReveals;
+        long directionsRevealAt = -1;
         /** When this chat's title first read as the recipient's (-1: not on the last read). */
         long titleOkSince = -1;
         /** When this chat's title first read as naming someone else (-1: not on the last read). */

@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "17 December 2026";
+    static final String TERMS_EFFECTIVE = "18 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.6.88";
+    static final String TERMS_VERSION = "0.6.89";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -83,6 +83,8 @@ public final class LegalTextsTest {
      * directions and taps Arrived at store; the arrival's distance from the store goes in the log);
      * 0.6.88 both (Automate dash steps on stacked deliveries, the hello while Dasher hides the name, steps held across
      * a screen-off, stricter GPS arrival, the store's name beside the tab; the summary says what the steps did);
+     * 0.6.89 both (the hello when Dasher's pickup screen names no customer; a failed dash step sends the summary soon,
+     * its log lines describing the screen the step met);
      * 0.6.58 the privacy text only (a line keeps the masked text read of its offer; figures are worked out from it);
      * 0.6.57 both (with learning on and no rule set, offers are read and an accept teaches whatever the switch);
      * 0.6.56 the privacy text only (diagnostics also go soon after an unread offer, at most twelve a day);
@@ -91,8 +93,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "17 December 2026";
-    static final String PRIVACY_VERSION = "0.6.88";
+    static final String PRIVACY_EFFECTIVE = "18 December 2026";
+    static final String PRIVACY_VERSION = "0.6.89";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

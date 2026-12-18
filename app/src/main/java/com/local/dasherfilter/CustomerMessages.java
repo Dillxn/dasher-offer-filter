@@ -1510,8 +1510,13 @@ final class CustomerMessages {
         private long arrivalMissedAt = -1;
         /** When each stage first showed for this customer (the hello's and on-my-way's time limit). */
         private final java.util.EnumMap<Stage, Long> stageFirstSeenAt = new java.util.EnumMap<>(Stage.class);
-        /** Whether Dasher showed "Customer" in place of this delivery's customer's name (0.6.88). */
+        /**
+         * Whether Dasher showed "Customer" in place of this delivery's customer's name (0.6.88), or (0.6.89) a pickup
+         * screen before the store that names no one: at the accept, Dasher's Customer row is often below the fold.
+         */
         private boolean namesHidden;
+        /** Why the arrived message was last held back at this store, once logged (0.6.89), "" for none. */
+        private String arrivedHeldBackNoted = "";
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
         private boolean lastScreenAtStore;
         /**
@@ -1613,7 +1618,8 @@ final class CustomerMessages {
             // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
             // skipped the "Finding offers" screen in between. So is one hiding its customer's name after the drop-off
             // leg of a delivery whose customer was named (0.6.88): never that customer's.
-            boolean hidden = pickup && !atStore && CustomerMessages.namesHidden(labels);
+            int hiddenRows = pickup && !atStore ? hiddenNameRows(labels) : 0;
+            boolean hidden = hiddenRows > 0;
             if (pickup && (completedDropOff() || (hidden && !stacked && !customerFirstName.isEmpty()
                     && (leftPickup || detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF)))) {
                 startNew(uptimeMs);
@@ -1621,7 +1627,7 @@ final class CustomerMessages {
             }
             if (hidden) namesHidden = true;
 
-            if (showsAny(labels, STACKED_MARKERS, null) || hiddenNameRows(labels) >= 2) stacked = true;
+            if (showsAny(labels, STACKED_MARKERS, null) || hiddenRows >= 2) stacked = true;
             if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
 
             // A stacked delivery's next pickup (0.6.88): after this delivery was at a store, Dasher heads to one again:
@@ -1674,6 +1680,14 @@ final class CustomerMessages {
                 }
                 customerFirstName = readCustomer;
                 restoreConversation(pickup);
+            }
+            // A pickup screen before the store that names no one (0.6.89; the owner, on 0.6.88: "it missed both the
+            // acknowledged message which should happen before gps nav after accepting an order"): at the accept Dasher's
+            // Customer row is often below the fold, so no name and no "Customer" is in view. The hello then goes as
+            // while Dasher hides the name: by the delivery's own Customer row, once the send has scrolled to it.
+            if (pickup && !atStore && !arrivedAtStore && !leftPickup && readCustomer.isEmpty()
+                    && customerFirstName.isEmpty() && soleCustomerFirstName(labels, "").isEmpty()) {
+                namesHidden = true;
             }
 
             if (atStore) {
@@ -1761,6 +1775,7 @@ final class CustomerMessages {
          */
         private void startPickupLeg(String store, boolean sameStore) {
             pickupLeg++;
+            arrivedHeldBackNoted = "";
             legSameStore = sameStore;
             legStore = store == null ? "" : store;
             stacked = true;
@@ -2057,6 +2072,25 @@ final class CustomerMessages {
             return namesHidden && customerFirstName.isEmpty();
         }
 
+        /**
+         * Why the arrived message is not going by itself while Dasher has placed you at the store (0.6.89), in fixed
+         * words for the log and the summary after the dash, or "" when it is going, done, off or skipped. Returned
+         * once per reason and store, so a reason is noted once.
+         */
+        String takeArrivedHeldBack(CustomerMessageStore.Config config) {
+            if (!active || !automating || config == null || !config.enabled || !config.greeting || leftPickup
+                    || !arrivedAtStore || autoHandled.contains(Stage.ARRIVED) || sent.contains(Stage.ARRIVED)
+                    || dismissed.contains(Stage.ARRIVED)) {
+                return "";
+            }
+            String why = stacked && customerFirstName.isEmpty()
+                    ? "a stacked delivery's at-store screen naming no one customer"
+                    : !lastScreenAtStore ? "Dasher's screen no longer shows you at the store" : "";
+            if (why.isEmpty() || why.equals(arrivedHeldBackNoted)) return "";
+            arrivedHeldBackNoted = why;
+            return why;
+        }
+
         /** The hello's chat, opened with no name to check (0.6.88), showed this one person ("" for none). */
         void noteNamelessChat(String name) {
             namelessChatName = name == null ? "" : name.trim().toLowerCase(Locale.US);
@@ -2159,6 +2193,7 @@ final class CustomerMessages {
             arrivalAttempts = 0;
             arrivalMissedAt = -1;
             namesHidden = false;
+            arrivedHeldBackNoted = "";
             namelessChatName = "";
             legStore = "";
             pickupLeg = 0;
