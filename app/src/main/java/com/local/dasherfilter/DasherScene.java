@@ -81,8 +81,16 @@ enum DasherScene {
         return UNKNOWN;
     }
 
-    /** Whether a screen shows a delivery or pickup under way: its progress steps, or its route markers. */
+    /**
+     * Whether a screen shows a delivery or pickup under way: the app's one answer ({@link DasherScreen#onDelivery},
+     * 0.7.0), which the offer history, the filter tab and Automate dash steps all ask.
+     */
     static boolean showsRoute(List<String> labels) {
+        return DasherScreen.onDelivery(labels);
+    }
+
+    /** Dasher's progress steps or route markers alone ({@link DasherScreen#onDelivery} adds the pickup and drop-off). */
+    static boolean showsRouteMarkers(List<String> labels) {
         return labels != null && (AcceptedOfferTracker.isDeliveryScreen(labels)
                 || shows(labels, ROUTE_LABELS, ROUTE_PREFIXES));
     }

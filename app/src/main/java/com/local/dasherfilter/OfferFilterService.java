@@ -13441,11 +13441,7 @@ public final class OfferFilterService extends AccessibilityService {
                 // What kind of screen it was, in fixed words, for the summary (0.6.99: accepts went uncounted after
                 // a screen no report could show).
                 DashSummary.unclearAfterOffer(this, "in front " + (lastDasherClass == null ? "unknown" : lastDasherClass)
-                        + "; chat " + CustomerMessageSender.isChatOrInboxScreen(screen)
-                        + ", directions " + (DasherScene.showsNavigation(screen)
-                                || CustomerMessageSender.isInAppNavScreen(screen))
-                        + ", pickup " + CustomerMessages.isPickupScreen(screen)
-                        + ", route " + DasherScene.showsRoute(screen)
+                        + "; screen " + DasherScreen.read(screen).kind.name().toLowerCase(java.util.Locale.US)
                         + ", progress " + AcceptedOfferTracker.progressKind(screen)
                         + ", labels " + screen.size()
                         + (messageSend != null ? ", a dash step under way" : ""));
