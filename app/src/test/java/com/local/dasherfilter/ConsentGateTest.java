@@ -166,8 +166,8 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         int words = 0;
         for (String[] point : Consent.POINTS) words += (point[0] + " " + point[1]).split("\\s+").length;
         assertTrue(words + " words", words <= 420);
-        assertEquals("57 (0.6.88): Automate dash steps on stacked deliveries, the hello while Dasher hides the name, "
-                + "steps held across a screen-off, and their outcomes in the summary", 57, Consent.VERSION);
+        assertEquals("58 (0.6.96): with Share anonymous diagnostics on, the dash so far also goes during the dash, "
+                + "after its steps", 58, Consent.VERSION);
         // 0.6.17 (notice 25): what DoorDash's terms say, plainly, and that the app is such a tool.
         String account = point("Your Dasher account.");
         assertEquals(AppName.NAME + " is not made by, endorsed by or affiliated with DoorDash. DoorDash's terms ban "

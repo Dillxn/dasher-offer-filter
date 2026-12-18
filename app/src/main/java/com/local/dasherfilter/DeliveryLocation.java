@@ -42,8 +42,8 @@ final class DeliveryLocation {
      */
     static final long ARRIVAL_FIX_MS = 15_000L;
     static final float ARRIVAL_SPEED_MPS = 1.2f;
-    static final float ARRIVAL_ACCURACY_METERS = 35f;
-    static final double ARRIVAL_RADIUS_METERS = 80.0;
+    static final float ARRIVAL_ACCURACY_METERS = 50f;
+    static final double ARRIVAL_RADIUS_METERS = 110.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
     static final double MAX_GEOCODE_DISTANCE_METERS = 80_000.0;
     /** Half-width in degrees (~50 km) of the local bounding box biasing Geocoder lookups near the driver. */

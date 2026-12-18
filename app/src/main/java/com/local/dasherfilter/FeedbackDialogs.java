@@ -149,10 +149,10 @@ final class FeedbackDialogs implements Feedback.Listener {
     static final String DIAGNOSTICS_TITLE = "Share anonymous diagnostics?";
     /** What turning it on sends, all of it: the summary after each dash, feedback's diagnostics, the timing study. */
     static final String DIAGNOSTICS_SAYS = "Sends masked diagnostics to the developer, with no account. After each "
-            + "dash, one summary: the app and Android versions and phone maker, your switches, counts of offers and "
+            + "dash, one summary, and during it the dash so far at most every 10 minutes after a dash step: the app and Android versions and phone maker, your switches, counts of offers and "
             + "problems, that dash's decisions timed from its start, masked log lines around problems, and how long "
             + "you waited for offers against the app's estimate, with their figures. With feedback you send, the "
-            + "masked diagnostic report. No location, place names or device ID. At most 3 summaries a day; "
+            + "masked diagnostic report. No location, place names or device ID. At most 40 summaries a day; "
             + "kept 90 days. Turn it off any time: what is not sent yet is discarded.";
 
     /**

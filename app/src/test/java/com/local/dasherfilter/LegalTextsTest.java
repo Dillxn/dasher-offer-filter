@@ -89,6 +89,7 @@ public final class LegalTextsTest {
      * view ids of a screen's controls go in the log when no chat is found), with the same consent scope;
      * 0.6.58 the privacy text only (a line keeps the masked text read of its offer; figures are worked out from it);
      * 0.6.57 both (with learning on and no rule set, offers are read and an accept teaches whatever the switch);
+     * 0.6.96 the privacy text only (diagnostics also go during a dash, after its steps, at most forty a day);
      * 0.6.56 the privacy text only (diagnostics also go soon after an unread offer, at most twelve a day);
      * 0.6.54 both (Clear history sets the saved minimums back to the typical ones);
      * 0.6.52 the privacy text only (an add-on's line keeps its route before and after, its score worked out from them);
@@ -96,7 +97,7 @@ public final class LegalTextsTest {
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
     static final String PRIVACY_EFFECTIVE = "18 December 2026";
-    static final String PRIVACY_VERSION = "0.6.92";
+    static final String PRIVACY_VERSION = "0.6.96";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

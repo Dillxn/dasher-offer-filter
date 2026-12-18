@@ -284,6 +284,11 @@ final class CustomerMessageSender {
          * open after the last.
          */
         int helloRow;
+        /**
+         * An add-on's pickup greeting, sent from an at-store screen naming several customers (0.6.96): a chat control
+         * naming no one may be tried; the chat's own title must still name this customer.
+         */
+        boolean addOn;
         int helloRows = 1;
         /** The people the round's earlier chats named (lower case, memory only): never greeted twice. */
         java.util.Set<String> greeted = new java.util.HashSet<>();

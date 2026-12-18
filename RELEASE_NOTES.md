@@ -1,3 +1,13 @@
+## 0.6.96 — Reports during the dash; arrival, the acknowledgement card and add-ons at the store
+
+Version 0.6.96 (code 188) answers the owner, 18 December 2026: "it's not auto arriving at store via gps. it erroneously wanted to send a greeting message before clicking arrived at store. I accepted an add on order while at the restaurant and it did not attempt to send a message to the new customer (same restaurant)", and "make reports not require dash ends". No report from that dash (the summary goes only once the dash ends); the causes are inferred from the code.
+
+- **Reports during the dash (`DashSummary.partSoon`, `End.PART`).** With Share anonymous diagnostics on, the dash so far goes about a minute after Automate dash steps or a customer message step acts, at most every 10 minutes; the end-of-dash summary covers the rest. At most 40 a day (was 12). Privacy 0.6.96 and notice 58 say it (precedent: notice 42, 0.6.56); Terms 0.6.92 kept.
+- **GPS arrival (`DeliveryLocation.ARRIVAL_RADIUS_METERS` 110 m, `ARRIVAL_ACCURACY_METERS` 50 m; `ARRIVAL_DWELL_MS` 12 s).** Looser and quicker. Every 20 s while it watches, the log says why it has not fired (no fix, no store pin, fix not precise, distance and fix, or parked and waiting), and Dasher showing you at the store first is kept as a problem, so the next report shows the cause.
+- **The acknowledgement's card (`Tracker.currentPrompt`).** When the automatic acknowledgement could not go, its card (held while you drove) is over once GPS places you at the store, and it is built without the name, as its automatic send would be: it can no longer pop up at the counter reading like the pickup greeting before Arrived at store.
+- **An add-on at the store you are at.** An at-store screen naming several customers, exactly one not yet greeted here, switches to that one, and Automate dash steps sends their pickup greeting (`Tracker.addOnAtStore`, `Session.addOn`): a chat control naming no one may be tried, and the chat's own title must name that customer before anything is entered. When Dasher asks for Arrived at store again for the same store's next order, it is tapped at once, without waiting for GPS.
+- Kept suites corrected, none added: `ConsentGateTest` (58), `LegalTextsTest` (PRIVACY_VERSION). Unverified on a phone.
+
 ## 0.6.95 — The acknowledgement on stacked deliveries, before GPS
 
 Version 0.6.95 (code 187) answers the owner, 18 December 2026: "it did not send the acknowledgement message before gps nav after accept". His 0.6.93 summary of 05:16 UTC shows a 3-stop stacked accept whose dash steps opened directions with no hello: since 0.6.88 a stacked delivery got no automatic hello (`autoStep` returned directions only), because no one chat could be checked against one name.

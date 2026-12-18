@@ -1055,7 +1055,7 @@ public final class OfferFilterService extends AccessibilityService {
      * store, the owner: "ended gps before I arrived at restaurant").
      */
     private static final long ARRIVAL_CHECK_MS = 3_000L;
-    private static final long ARRIVAL_DWELL_MS = 20_000L;
+    private static final long ARRIVAL_DWELL_MS = 12_000L;
     private static final double ARRIVAL_DRIFT_METERS = 25.0;
     /** Dasher's own directions still showing this far to go (to the store or its next turn): not there yet. */
     private static final double ARRIVAL_NAV_MILES = 0.15;
@@ -3786,8 +3786,15 @@ public final class OfferFilterService extends AccessibilityService {
         DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
+        boolean wasHeading = messageTracker.headingToStore();
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
+        // At the store before the GPS arrival step ran (0.6.96): kept as a problem, with the arrival watch's lines
+        // before it, in the next report.
+        if (wasHeading && atStore && messageSend == null && dashFlowReady() && !messageTracker.arrivalAttempted()
+                && !messageTracker.headingToStore()) {
+            DashSummary.dashStep(this, "arrival: Dasher showed you at the store before the GPS arrival step", true);
+        }
         noteCustomer(now);
         notePickupLeg();
         scheduleMessageCadence(now);
@@ -4052,7 +4059,11 @@ public final class OfferFilterService extends AccessibilityService {
         // On a stacked delivery (0.6.88) a message goes by itself only while Dasher's screen names its customer alone:
         // the screen of another customer's stop, or of several, leaves it to its card.
         boolean stacked = messageTracker.isStacked();
-        boolean stale = !recipient.isEmpty() && (stacked ? !onScreen.equalsIgnoreCase(recipient)
+        // An add-on at the store you are at (0.6.96): its customer named on the at-store screen beside the others.
+        boolean addOn = step.stage == CustomerMessages.Stage.ARRIVED && messageTracker.addOnAtStore() && routeShown
+                && !recipient.isEmpty() && CustomerMessages.customerNamesOn(shown)
+                        .contains(recipient.toLowerCase(java.util.Locale.US));
+        boolean stale = !recipient.isEmpty() && !addOn && (stacked ? !onScreen.equalsIgnoreCase(recipient)
                 : !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient));
         int rows = routeShown ? CustomerMessages.hiddenNameRows(shown) : 0;
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
@@ -4093,6 +4104,11 @@ public final class OfferFilterService extends AccessibilityService {
         }
         startSend(step.prompt, recipient, routeShown ? CustomerMessages.initialFor(shown, recipient) : "", config,
                 now, true, step.directions);
+        if (addOn && messageSend != null) {
+            messageSend.addOn = true;
+            DiagnosticLog.log(this, "dashflow", "an add-on at the store: its pickup greeting goes to the customer the "
+                    + "at-store screen newly names, by a chat titled with that name");
+        }
         // Inside a read: the send's first read comes from its tick.
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
     }
@@ -4111,6 +4127,33 @@ public final class OfferFilterService extends AccessibilityService {
         if (dashFlowScheduled) return;
         dashFlowScheduled = true;
         scanner.postDelayed(dashFlowTick, ARRIVAL_CHECK_MS);
+    }
+
+    private long arrivalWaitLoggedAt = -1;
+
+    /**
+     * Why GPS has not started the arrival step yet, every 20 s while it watches (0.6.96; the owner: "it's not auto
+     * arriving at store via gps"): fixed words and rounded distances to the store's pin, never a coordinate.
+     */
+    private void noteArrivalWait(DeliveryLocation.Proximity here, long now) {
+        if (arrivalWaitLoggedAt >= 0 && now - arrivalWaitLoggedAt < 20_000L) return;
+        String why;
+        if (here == null || !here.hasFix) {
+            why = "no location fix";
+        } else if (!here.pickupKnown) {
+            why = "no store pin (its street address not read, or not found)";
+        } else if (!here.preciseFix) {
+            why = "the fix is not precise";
+        } else if (here.arrivedAtPickup()) {
+            why = "at the store; waiting to be parked " + (ARRIVAL_DWELL_MS / 1000) + " s"
+                    + (phoneReadable() ? "" : " with the screen on and unlocked");
+        } else {
+            why = Math.round(here.metersFromPickup) + " m from the store's pin, fix ±"
+                    + Math.round(here.fixAccuracyMeters) + " m, " + here.fixAgeMs / 1000 + " s old"
+                    + (Float.isNaN(here.speedMps) ? "" : ", " + Math.round(here.speedMps * 10) / 10.0 + " m/s");
+        }
+        arrivalWaitLoggedAt = now;
+        DiagnosticLog.log(this, "dashflow", "arrival watch: " + why);
     }
 
     /** Whether the drive to the store is watched by GPS for the arrival step. */
@@ -4140,8 +4183,21 @@ public final class OfferFilterService extends AccessibilityService {
             maybeAutoStep(sceneLabels, now);
             if (messageSend != null) return;
         }
+        // The same store's next order, Dasher asking for Arrived at store again while you stand at its counter
+        // (0.6.96): no drive and no GPS to wait for.
+        if (messageSend == null && dashFlowReady() && messageTracker.isActive() && messageTracker.headingToStore()
+                && messageTracker.pickupLegSameStore() && !messageTracker.arrivalAttempted()
+                && !messageTracker.arrivalWaiting(now) && screen.area != null && sceneLabels != null
+                && CustomerMessages.showsArriveControl(sceneLabels) && !DasherScene.showsNavigation(sceneLabels)
+                && phoneReadable() && !offerOnScreen && !readShowsQuestion && decliningOffer == null) {
+            DiagnosticLog.log(this, "dashflow", "the same store's next order asks for Arrived at store again: "
+                    + "tapping it now");
+            startArrival(deliveryLocation.current(this), now);
+            return;
+        }
         if (messageSend == null && arrivalWatchWanted(now)) {
             DeliveryLocation.Proximity here = deliveryLocation.current(this);
+            noteArrivalWait(here, now);
             List<String> shown = screen.area != null ? sceneLabels : null;
             Double navMiles = shown == null || !DasherScene.showsNavigation(shown)
                     ? null : CustomerMessages.extractRemainingMiles(shown);
@@ -4936,6 +4992,8 @@ public final class OfferFilterService extends AccessibilityService {
         String named = person == null ? "" : person;
         if (!r.isEmpty()) {
             if (!named.isEmpty()) return named.equals(r) ? 1 : -1;
+            // An add-on's greeting (0.6.96): the screen names it beside the others; the chat's title decides.
+            if (session.addOn && screenNames.contains(r)) return 0;
             for (String name : screenNames) if (!name.equals(r)) return -1;
             if (screenNames.contains(r)) return 1;
             return session.stacked ? 0 : 1;

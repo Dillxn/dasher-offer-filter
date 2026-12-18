@@ -1536,6 +1536,8 @@ final class CustomerMessages {
         private final java.util.EnumMap<Stage, Long> stageFirstSeenAt = new java.util.EnumMap<>(Stage.class);
         /** Whether Dasher showed "Customer" in place of this delivery's customer's name (0.6.88). */
         private boolean namesHidden;
+        /** The customer now followed is an add-on named on the at-store screen beside others (0.6.96). */
+        private boolean addOnAtStore;
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
         private boolean lastScreenAtStore;
         /**
@@ -1707,9 +1709,44 @@ final class CustomerMessages {
                     }
                 }
                 customerFirstName = readCustomer;
+                addOnAtStore = false;
                 restoreConversation(pickup);
             }
 
+            // An add-on at the store you are at (0.6.96; the owner: "I accepted an add on order while at the restaurant
+            // and it did not attempt to send a message to the new customer"): an at-store screen naming several
+            // customers, exactly one of them not yet greeted at this store, switches to that one, whose pickup
+            // greeting is then due. Its chat must still be titled with that name before anything is entered.
+            if (atStore && readCustomer.isEmpty() && !customerFirstName.isEmpty()
+                    && (sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)
+                            || autoHandled.contains(Stage.ARRIVED))) {
+                String fresh = "";
+                int count = 0;
+                String own = firstWordOf(config.dasherName);
+                for (String name : customerNames(labels, false)) {
+                    if (!own.isEmpty() && name.equalsIgnoreCase(own)) continue;
+                    if (name.equalsIgnoreCase(customerFirstName)) continue;
+                    Conversation saved = conversations.get(name.toLowerCase(Locale.US));
+                    if (saved != null) continue;
+                    fresh = name;
+                    count++;
+                }
+                if (count == 1) {
+                    saveConversation();
+                    sent.clear();
+                    dismissed.clear();
+                    foodItems.clear();
+                    usedEmojis.clear();
+                    manualStage = null;
+                    autoHandled.clear();
+                    autoGaveUp.clear();
+                    stageFirstSeenAt.clear();
+                    autoHandled.add(Stage.GREETING);
+                    customerFirstName = fresh;
+                    addOnAtStore = true;
+                    detectedStage = null;
+                }
+            }
             if (atStore) {
                 arrivedAtStore = true;
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
@@ -1884,6 +1921,7 @@ final class CustomerMessages {
             }
             Stage target = manualStage != null ? manualStage : detectedStage;
             if (target == null) return null;
+            boolean ackCard = false;
             if (manualStage == null) {
                 // Promote pickup -> WAITING_UPDATE once actual post-arrival store wait time reaches 5 min.
                 if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
@@ -1902,6 +1940,13 @@ final class CustomerMessages {
                     if (target == Stage.GREETING && !leftPickup) {
                         Stage auto = arrivedAtStore ? Stage.ARRIVED : Stage.GREETING;
                         if (!autoGaveUp.contains(auto)) return null;
+                        // The acknowledgement's card, waiting since the accept (held while you drove), is over once
+                        // GPS places you at the store (0.6.96; the owner: "it erroneously wanted to send a greeting
+                        // message before clicking arrived at store"): the pickup greeting follows Arrived at store.
+                        if (auto == Stage.GREETING && lastProximity != null && lastProximity.isAtPickup()) {
+                            return null;
+                        }
+                        ackCard = auto == Stage.GREETING;
                         // The arrived message's card only while Dasher still shows you at the store (0.6.92; the
                         // owner: "it just had a chat send bubble up for 'hey I'm here at the restaurant' on a screen
                         // after I confirmed pickup").
@@ -1929,6 +1974,11 @@ final class CustomerMessages {
                 }
                 // Nor at the drop-off screen, nor once you have driven there under Dasher's directions (0.6.94).
                 if (target == Stage.ON_THE_WAY && (lastScreenAtDropoff || dropoffNavSeen)) return null;
+            }
+            // The acknowledgement's card says what its automatic send would have: no name, never "here at the store".
+            if (ackCard) {
+                DeliveryContext plain = snapshot(uptimeMs).withoutName();
+                return buildPrompt(target, plain, config, hourOfDay, 0, sent.contains(target));
             }
             return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, sent.contains(target));
         }
@@ -2120,6 +2170,11 @@ final class CustomerMessages {
 
         String customerFirstName() {
             return customerFirstName;
+        }
+
+        /** Whether the customer followed is an add-on named beside others on the at-store screen (0.6.96). */
+        boolean addOnAtStore() {
+            return addOnAtStore && arrivedAtStore && !leftPickup;
         }
 
         /** Whether Dasher hides this delivery's customer's name for now ("Delivery for Customer"), none read yet. */

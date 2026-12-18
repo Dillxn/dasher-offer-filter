@@ -54,7 +54,11 @@ import org.json.JSONObject;
  */
 final class DashSummary {
     /** From 0.6.56 also one soon after an unread offer ({@link #problemSoon}), so more a day (it was 3). */
-    static final int MAX_PER_DAY = 12;
+    static final int MAX_PER_DAY = 40;
+    /** At least this long between two summaries of the dash so far after its steps (0.6.96). */
+    private static final long PART_EVERY_MS = 10 * 60_000L;
+    /** How long after a step its part goes: the step's own log lines after it are kept by then. */
+    private static final long PART_AFTER_MS = 60_000L;
     /** At least this long between two summaries sent for unread offers (0.6.56). */
     private static final long UNREAD_EVERY_MS = 10 * 60_000L;
     /** How long after an unread offer its summary goes: its log lines after it are kept by then. */
@@ -178,7 +182,9 @@ final class DashSummary {
         DASH_OVER("Dasher showed the dash ended"),
         QUIET("nothing of the dash seen for 30 minutes"),
         /** An offer's pay went unread (0.6.56): the dash so far goes now, without a button. */
-        UNREAD("an offer's pay was not read, or an accept did not set your minimums");
+        UNREAD("an offer's pay was not read, or an accept did not set your minimums"),
+        /** Automate dash steps or a customer message acted (0.6.96): the dash so far goes, the dash still under way. */
+        PART("the dash so far, sent while it goes on, after Automate dash steps or a message step");
 
         final String why;
 
@@ -470,6 +476,55 @@ final class DashSummary {
             increment(model, "steps", kept);
             if (problem) anomaly(model, at, "dash step: " + kept, null);
         });
+        partSoon(context);
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean PART_PENDING =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static volatile long lastPartSentAt;
+
+    /**
+     * A dash step happened (0.6.96; the owner, 18 December 2026: "make reports not require dash ends"): with the
+     * opt-in on, the dash so far is summarized a minute later, at most every ten minutes; the summary at the dash's
+     * end then covers the rest. Any thread; cheap.
+     */
+    static void partSoon(Context context) {
+        if (context == null || !collecting(context) || !PART_PENDING.compareAndSet(false, true)) return;
+        Context app = context.getApplicationContext();
+        long epoch = Feedback.automaticEpoch(app);
+        long last = Math.max(lastPartSentAt, lastUnreadSentAt);
+        long wait = Math.max(PART_AFTER_MS, PART_EVERY_MS - (System.currentTimeMillis() - last));
+        try {
+            LATER.schedule(() -> WORKER.execute(() -> {
+                PART_PENDING.set(false);
+                try {
+                    summarizePart(app, epoch);
+                } catch (RuntimeException | JSONException failure) {
+                    DiagnosticLog.log(app, "feedback", "could not send the dash so far: "
+                            + failure.getClass().getSimpleName());
+                }
+            }), wait, TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            PART_PENDING.set(false);
+        }
+    }
+
+    /** {@link #partSoon}'s work, on this class's thread: the dash so far, with the log lines around its problems. */
+    private static void summarizePart(Context app, long epoch) throws JSONException {
+        long now = System.currentTimeMillis();
+        long part = partAt(app, dashAt(app, now));
+        if (part <= 0 || !Feedback.automaticAllowed(app, epoch) || !Consent.accepted(app)) return;
+        synchronized (DashSummary.class) {
+            if (prefs(app).getLong(SUMMARIZED, 0) == part) return;
+            JSONObject model = model(app, part);
+            keepDueExcerpts(app, model, now);
+            save(app, model);
+        }
+        summarize(app, part, now, End.PART, epoch);
+        synchronized (DashSummary.class) {
+            if (prefs(app).getLong(SUMMARIZED, 0) == part) prefs(app).edit().putLong(SENT_UNTIL, now).commit();
+        }
+        lastPartSentAt = now;
     }
 
     /** An armed automatic Accept not sent, by its fixed reason category. */
@@ -640,7 +695,7 @@ final class DashSummary {
         SharedPreferences prefs = prefs(app);
         // After a summary for unread offers in this dash, its end covers only what came after (0.6.56).
         long sent = prefs.getLong(SENT_UNTIL, 0);
-        if (why != End.UNREAD && sent > start && sent <= end) start = sent;
+        if (why != End.UNREAD && why != End.PART && sent > start && sent <= end) start = sent;
         JSONObject model = null;
         synchronized (DashSummary.class) {
             if (prefs.getLong(SUMMARIZED, 0) == start) return;

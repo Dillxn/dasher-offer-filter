@@ -351,6 +351,10 @@ final class BundledNotes {
         // 0.6.88 (the owner, 17 December 2026: "it skipped acknowledge message and went straight to gps"; "it's also
         // struggling with multi stop dashes").
         notice(57, DASH_STEPS_FIXED, DASH_STEPS_STACKED);
+        // 0.6.96 (the owner, 18 December 2026: "make reports not require dash ends").
+        notice(58, "With Share anonymous diagnostics on, the dash so far is also sent about a minute after Automate "
+                + "dash steps or a customer message step acts, at most every 10 minutes and 40 times a day, while you "
+                + "keep dashing; the summary at the dash's end covers the rest. Same masked content as before.");
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -644,6 +648,11 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.96 (the owner, 18 December 2026: "it's not auto arriving at store via gps ..."; "make reports not require
+        // dash ends").
+        release("0.6.96", "Diagnostics now go during the dash too, after Automate dash steps acts. Arriving by GPS is "
+                + "quicker, the acknowledgement's card no longer pops up at the store, and an add-on at the store you "
+                + "are at gets its pickup greeting.");
         // 0.6.95 (the owner, 18 December 2026: "it did not send the acknowledgement message before gps nav after
         // accept", on a stacked delivery).
         release("0.6.95", "On a stacked delivery whose names Dasher hides, Automate dash steps now sends the order "

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.96 (18 December 2026): mid-dash reports; arrival, acknowledgement card, add-ons
+
+- The owner: "make reports not require dash ends". `DashSummary.partSoon` sends the dash so far a minute after a dash step, every 10 min at most (40 a day), notice 58, Privacy 0.6.96. Use those parts to diagnose live dashes: look for "arrival watch:" lines and the "arrival: Dasher showed you at the store before the GPS arrival step" problem.
+- The owner: "it's not auto arriving at store via gps. it erroneously wanted to send a greeting message before clicking arrived at store. I accepted an add on order while at the restaurant and it did not attempt to send a message to the new customer". Causes inferred, not seen in a report: arrival thresholds loosened; the acknowledgement card ends at the store and has no name; an add-on newly named on the at-store screen gets its pickup greeting (title check kept); a same-store Arrived asked again is tapped at once.
+
 # 0.6.95 (18 December 2026): stacked hello, one per Customer row
 
 - The owner: "it did not send the acknowledgement message before gps nav after accept" (a 3-stop stacked accept). With names hidden, the hello goes into each Customer row's chat in turn (`nextStackHello`, `Session.helloRow`), directions once after the last. Keep each chat's title check (Customer, or one person neither earlier in the dash nor already greeted this round).

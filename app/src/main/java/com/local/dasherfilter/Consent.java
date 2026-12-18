@@ -130,7 +130,10 @@ final class Consent {
     // the steps did, in fixed words (the owner, 17 December 2026: "it skipped acknowledge message and went straight
     // to gps"; "i think I turned off the screen. can it work like that?"; "it's also struggling with multi stop
     // dashes"). The Terms and Privacy say it; the notice's words are unchanged.
-    static final int VERSION = 57;
+    // 58 (0.6.96): with Share anonymous diagnostics on, the dash so far also goes about a minute after Automate dash
+    // steps or a message step acts, at most every ten minutes, at most forty a day (the owner, 18 December 2026: "make
+    // reports not require dash ends"); precedent 42 (0.6.56). The Privacy says it; the short points stay unchanged.
+    static final int VERSION = 58;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
