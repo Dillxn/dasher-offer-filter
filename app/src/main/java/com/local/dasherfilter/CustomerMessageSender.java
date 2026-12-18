@@ -375,6 +375,9 @@ final class CustomerMessageSender {
         int screenExits;
         boolean sawInputBeforeLastBack;
 
+        /** The arrival step logged taking an unknown map screen for directions (0.6.93). */
+        boolean arriveMapNoted;
+
         Session(CustomerMessages.Stage stage, String text, String recipient, String self, long beganAt) {
             this.stage = stage;
             this.text = text;

@@ -644,6 +644,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.93 (the owner, 18 December 2026: "one message told a customer I'm at the home screen. gps didn't exit when
+        // I arrived at the restaurant. auto steps was too slow after I accepted an order").
+        release("0.6.93", "Automate dash steps starts sooner after you accept, leaves Dasher's GPS at the store even "
+                + "when its screen looks unfamiliar, and never names a screen of the app as the store in a message.");
         // 0.6.92 (the owner, 18 December 2026: "we also need to separate automate dash steps from the messages feature
         // ... that should be a toggle within the automated dash steps menu not vice versa"; "it just had a chat send
         // bubble up for 'hey I'm here at the restaurant' on a screen after I confirmed pickup").

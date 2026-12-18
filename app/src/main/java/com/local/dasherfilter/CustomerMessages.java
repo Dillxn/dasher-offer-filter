@@ -46,6 +46,11 @@ final class CustomerMessages {
     /** How long Dasher's at-store screen stands before the arrived message goes (0.6.87). */
     static final long ARRIVED_SETTLE_MS = 1_500L;
     /**
+     * How long a stage stands before Automate dash steps acts on it (0.6.93; the owner: "auto steps was too slow after
+     * I accepted an order and I accidentally aborted it by interacting manually"): shorter than a card's settle.
+     */
+    static final long AUTO_SETTLE_MS = 600L;
+    /**
      * Automate dash steps' hello and on-my-way go only this soon after their leg began (0.6.87): one held back
      * longer (Dasher's directions up all the way) would come late, and its directions would open where you already
      * are. They are then left out, and the next step goes as usual.
@@ -158,7 +163,7 @@ final class CustomerMessages {
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
                         DeliveryLocation.Proximity proximity) {
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
-            this.storeName = storeName == null ? "" : storeName;
+            this.storeName = storeName == null || !plausibleStore(storeName) ? "" : storeName;
             this.foodItems = foodItems == null ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(foodItems));
             this.dropoffStyle = dropoffStyle == null ? DropoffStyle.UNKNOWN : dropoffStyle;
@@ -557,10 +562,26 @@ final class CustomerMessages {
     private static final Set<String> STORE_HEADINGS = new HashSet<>(Arrays.asList(
             "pickup from", "pick up from", "pickup at", "pick up at"));
 
+    /**
+     * Words of an app's own screens, never a store's name (0.6.93; the owner: "one message told a customer I'm at the
+     * home screen", a control such as "Go to home screen" read through {@link #STORE_PREFIX}).
+     */
+    private static final Pattern NOT_A_STORE = Pattern.compile("(?i)\\b(?:home screen|screen|settings|menu|inbox|"
+            + "directions|navigation|navigate|earnings|my account|my profile|dasher|doordash|order details|"
+            + "delivery details|your location|current location|go back|messages)\\b");
+
+    /** Whether {@code name} may be a store's name: not an app's own words. */
+    static boolean plausibleStore(String name) {
+        return name != null && !name.trim().isEmpty() && !NOT_A_STORE.matcher(name).find();
+    }
+
     static String extractStoreName(List<String> labels, String fallbackStore, String customerFirstName) {
         if (labels != null) {
             String fromOffer = StoreName.read(labels);
-            if (!fromOffer.isEmpty() && !looksLikeCustomer(fromOffer, customerFirstName)) return fromOffer;
+            if (!fromOffer.isEmpty() && !looksLikeCustomer(fromOffer, customerFirstName)
+                    && plausibleStore(fromOffer)) {
+                return fromOffer;
+            }
             // The pickup screen's heading and its store in the next label (0.6.88: as the owner's report of 13 October
             // 2026 showed it; a stacked delivery's second store is read so).
             String before = "";
@@ -574,6 +595,7 @@ final class CustomerMessages {
                             && !Character.isDigit(candidate.charAt(0))
                             && !NON_STORE_DESTINATIONS.contains(candidateLower)
                             && !candidateLower.startsWith("store ")
+                            && plausibleStore(candidate)
                             && !looksLikeCustomer(candidate, customerFirstName)
                             && !PersonalText.mask(candidate).contains(PersonalText.ADDRESS)
                             && !PersonalText.mask(candidate).contains(PersonalText.NAME)) {
@@ -591,6 +613,7 @@ final class CustomerMessages {
                     if (candidate.length() >= 2 && candidate.length() <= StoreName.MOST_CHARS
                             && !NON_STORE_DESTINATIONS.contains(lower)
                             && !lower.startsWith("store ")
+                            && plausibleStore(candidate)
                             && !looksLikeCustomer(candidate, customerFirstName)
                             && !PersonalText.mask(candidate).contains(PersonalText.ADDRESS)) {
                         return candidate;
@@ -888,6 +911,7 @@ final class CustomerMessages {
         if (Character.isDigit(candidate.charAt(0)) || candidate.startsWith("--")) return false;
         String lower = candidate.toLowerCase(Locale.US);
         if (lower.equals("store") || lower.startsWith("store ") || NON_STORE_DESTINATIONS.contains(lower)) return false;
+        if (!plausibleStore(candidate)) return false;
         String masked = PersonalText.mask(candidate);
         return !masked.contains(PersonalText.ADDRESS) && !masked.contains(PersonalText.NAME);
     }
@@ -1100,7 +1124,7 @@ final class CustomerMessages {
 
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
         String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
-        String atPlace = store.isEmpty() ? "the store" : store;
+        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
 
         // At the store only by Dasher's screen or a precise fix (0.6.87: a coarse fix spans a mile and a half).
@@ -1174,7 +1198,7 @@ final class CustomerMessages {
         String openerEmoji = takeStageEmoji(emojiOn, used, "👋", "📍");
         String foodEmoji = takeOrderEmoji(c, emojiOn, used, false);
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
-        String atPlace = store.isEmpty() ? "the store" : store;
+        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
         String action;
         if (c.shopping) {
@@ -1891,6 +1915,12 @@ final class CustomerMessages {
         }
 
         /** How long until the stage Dasher's screens moved to has stood {@link #CARD_SETTLE_MS} (0: it has). */
+        /** How long until Automate dash steps may act on the current stage (0 now). */
+        long autoSettleRemainingMs(long uptimeMs) {
+            if (stageSinceMs < 0 || uptimeMs < stageSinceMs) return 0;
+            return Math.max(0, stageSinceMs + AUTO_SETTLE_MS - uptimeMs);
+        }
+
         private long settleRemainingMs(long uptimeMs) {
             if (stageSinceMs < 0 || uptimeMs < stageSinceMs) return 0;
             return Math.max(0, stageSinceMs + CARD_SETTLE_MS - uptimeMs);
@@ -1950,7 +1980,7 @@ final class CustomerMessages {
             if (!active || !automating || config == null || !config.enabled || manualStage != null) return null;
             if (proximity != null) lastProximity = proximity;
             Stage at = detectedStage;
-            if (at == null || settleRemainingMs(uptimeMs) > 0) return null;
+            if (at == null || autoSettleRemainingMs(uptimeMs) > 0) return null;
             if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
                 if (arrivedAtStore) {
                     if (autoHandled.contains(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())

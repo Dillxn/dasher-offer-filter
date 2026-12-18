@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.93 (18 December 2026): faster first step, GPS left at the store, no app words as a store
+
+- The owner: "one message told a customer I'm at the home screen. gps didn't exit when I arrived at the restaurant. auto steps was too slow after I accepted an order and I accidentally aborted it". `plausibleStore`/`NOT_A_STORE` keep app phrases out of store names (DeliveryContext too). `stepArrive` takes an unknown map screen (no pickup, no Arrived, no chat box) as directions after `ARRIVE_UNKNOWN_MAP_MS` and logs "arrival step saw: …" at its deadline. `AUTO_SETTLE_MS` 600 ms for automatic steps, with a tick at the settle's end.
+
 # 0.6.92 (18 December 2026): Automate dash steps separate from Customer messages
 
 - The owner: "we also need to separate automate dash steps from the messages feature. the same dash steps should be able to be automated without automatically sending the messages. that should be a toggle within the automated dash steps menu not vice versa". `CustomerMessageStore.tracking` (messages or automation on) gates the tracker; `CustomerMessageStore.enabled` is the cards' switch (`Config.cards`); `DashAutomationStore.sendsMessages` (default on) under the automation switch (While dashing group) gates automatic sends (`Config.autoSend`). Without it, `autoStep` returns directions only (and nothing at the store but the arrival step).

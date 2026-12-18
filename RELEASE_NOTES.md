@@ -1,3 +1,12 @@
+## 0.6.93 — Faster first step, GPS left at the store, no "home screen" store
+
+Version 0.6.93 (code 185) answers the owner, 18 December 2026: "one message told a customer I'm at the home screen. gps didn't exit when I arrived at the restaurant. auto steps was too slow after I accepted an order and I accidentally aborted it by interacting manually because I forgot due to the delay (habit)". His 0.6.89 summary of 04:30 UTC (a 3-stop stacked offer) shows the arrival step starting at the store and reading Dasher for its whole 40 s without one screen it knew (`arrive_deadline`, `backSteps=0, exits=0`).
+
+- **Store names (`CustomerMessages.plausibleStore`, `NOT_A_STORE`).** The store was taken from labels such as "Go to …" (`STORE_PREFIX`), so a control like "Go to home screen" became the store. App phrases (home screen, screen, settings, menu, inbox, directions, navigation, earnings, Dasher, DoorDash, order or delivery details, your or current location, go back, messages) are never a store: not read as one (offer, heading, prefix and directions paths), and a `DeliveryContext` store that is one reads "the store".
+- **Arrival on an unknown directions screen (`stepArrive`, `ARRIVE_UNKNOWN_MAP_MS` 3 s).** A screen with a map, no pickup screen, no Arrived at store and no message box, 3 s into the step, is taken for Dasher's directions and left (its exit control, else Back with Dasher full screen; twice at most, as before). At the deadline the step logs what it saw (activity in front, which screens it recognised, controls' view ids; never a label).
+- **Quicker steps (`CustomerMessages.AUTO_SETTLE_MS` 600 ms, `Tracker.autoSettleRemainingMs`).** Automate dash steps acts once a stage has stood 0.6 s (cards still wait 2 s), and a step still settling runs the moment it has, not at the next 3 s check. Your touch still stops any step.
+- Nothing new read, kept or sent: Terms and Privacy 0.6.92, notice 57 kept. No kept suite changed.
+
 ## 0.6.92 — Automate dash steps on its own; messages a switch inside it
 
 Version 0.6.92 (code 184) answers the owner, 18 December 2026: "we also need to separate automate dash steps from the messages feature. the same dash steps should be able to be automated without automatically sending the messages. that should be a toggle within the automated dash steps menu not vice versa", and, mid-dash on 0.6.89: "it just had a chat send bubble up for \"hey I'm here at the restaurant\" on a screen after I confirmed pickup".

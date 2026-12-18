@@ -3792,6 +3792,13 @@ public final class OfferFilterService extends AccessibilityService {
         notePickupLeg();
         scheduleMessageCadence(now);
         maybeAutoStep(labels, now);
+        // A step whose stage is still settling runs the moment it has (0.6.93), not at the next 3 s tick.
+        long settle = messageTracker.autoSettleRemainingMs(now);
+        if (messageSend == null && settle > 0 && dashFlowReady()) {
+            scanner.removeCallbacks(dashFlowTick);
+            dashFlowScheduled = true;
+            scanner.postDelayed(dashFlowTick, settle + 60);
+        }
     }
 
     /** The tracker's pickup legs as last logged: a stacked delivery's next pickup is logged once (0.6.88). */
@@ -4187,6 +4194,9 @@ public final class OfferFilterService extends AccessibilityService {
      * CustomerMessageSender#MAX_ARRIVE_EXITS} at most); its pickup screen gets a tap on Arrived at store ({@link
      * CustomerMessageSender#MAX_ARRIVED_TAPS} at most). Any question Dasher asks after the tap is left to you.
      */
+    /** How long the arrival step watches an unknown map screen before taking it for Dasher's directions (0.6.93). */
+    private static final long ARRIVE_UNKNOWN_MAP_MS = 3_000L;
+
     private void stepArrive(Scan scan, Look look, long now) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null || !session.arriving) return;
@@ -4199,6 +4209,17 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         if (session.expired(now)) {
+            // What the step saw, for the next report (0.6.93; the owner: "gps didn't exit when I arrived at the
+            // restaurant"): fixed words, Dasher's activity, and its controls' view ids, never a label.
+            DiagnosticLog.log(this, "dashflow", "arrival step saw: in front "
+                    + (lastDasherClass == null ? "unknown" : lastDasherClass)
+                    + "; directions " + CustomerMessageSender.isInAppNavScreen(withParts(scan))
+                    + ", map " + (scan.prunedMaps > 0) + ", pickup " + CustomerMessages.isPickupScreen(scan.text)
+                    + ", at store " + CustomerMessages.isAtStoreScreen(scan.text)
+                    + ", route " + DasherScene.showsRoute(scan.text)
+                    + ", Arrived control " + (scan.arrivedButton != null)
+                    + ", exit control " + (scan.navExitButton != null)
+                    + "; controls " + chatControlShapes(scan));
             completeMessageSend("arrive_deadline");
             return;
         }
@@ -4221,6 +4242,19 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         boolean navUp = scan.chatInput == null && CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        // Dasher's directions in a form not recognised by their words (0.6.93: the owner's 0.6.89 arrival read 40 s of
+        // screens, none known, and ended with directions still up): a map on Dasher's screen, no pickup screen, no
+        // Arrived at store and no message box, for 3 s of the step, counts as its directions.
+        if (!navUp && scan.chatInput == null && scan.prunedMaps > 0 && scan.arrivedButton == null
+                && !CustomerMessages.isPickupScreen(scan.text) && !CustomerMessages.showsArriveControl(scan.text)
+                && !CustomerMessageSender.isChatOrInboxScreen(scan.text)
+                && now - session.beganAt >= ARRIVE_UNKNOWN_MAP_MS) {
+            if (!session.arriveMapNoted) {
+                session.arriveMapNoted = true;
+                DiagnosticLog.log(this, "dashflow", "a map screen not known as directions: leaving it as directions");
+            }
+            navUp = true;
+        }
         if (navUp) {
             if (session.arriveExitAt >= 0 && now - session.arriveExitAt < CustomerMessageSender.NAV_SETTLE_MS) {
                 scheduleMessageSendTick(CustomerMessageSender.NAV_SETTLE_MS);
