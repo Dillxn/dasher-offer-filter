@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.91 (18 December 2026): the acknowledgement before GPS
+
+- The owner, mid-dash on 0.6.89: "it just pulled up gps nav before sending the acknowledgement message". A failed automatic GREETING no longer opens directions (`cancelMessageSend`: `thenDirections` excludes GREETING); its card's Send or Skip opens them. The learned control (`LEARNED_CHAT_RANK`) may open the nameless hello's chat outside the Customer row (title rules unchanged). Never open directions before the hello has been sent or the user has acted on its card.
+
 # 0.6.90 (18 December 2026): Order acknowledgement switch
 
 - The owner: "the settings for dash messages doesn't have a toggle for order acknowledgement on offer accept"; "greeting is order pickup which uses the person's name". `Config.acknowledge` (prefs `acknowledge_on_accept`, default on) gates Automate dash steps' nameless hello on accept (`autoStep`, and `currentPrompt`'s automated GREETING card); `config.greeting` gates the named pickup message (ARRIVED, and the GREETING card without automation). Keep these two apart.

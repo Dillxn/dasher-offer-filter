@@ -644,6 +644,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.91 (the owner, 18 December 2026: "it just pulled up gps nav before sending the acknowledgement message").
+        release("0.6.91", "Automate dash steps no longer opens GPS before the order acknowledgement: if the hello "
+                + "can't be sent, its card waits, and your Send or Skip opens the directions.");
         // 0.6.90 (the owner, 18 December 2026: "the settings for dash messages doesn't have a toggle for order
         // acknowledgement on offer accept"; "greeting is order pickup which uses the person's name").
         release("0.6.90", "Customer messages has its own Order acknowledgement switch for the short hello sent right "

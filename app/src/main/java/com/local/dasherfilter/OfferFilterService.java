@@ -4540,12 +4540,18 @@ public final class OfferFilterService extends AccessibilityService {
             if (prompt != null) {
                 DiagnosticLog.log(this, "messages", "customer message skipped: stage=" + prompt.stage.name());
             }
-            if (prompt != null && prompt.stage == CustomerMessages.Stage.ON_THE_WAY && messageSend == null
+            boolean stepStage = prompt != null && (prompt.stage == CustomerMessages.Stage.ON_THE_WAY
+                    || (prompt.stage == CustomerMessages.Stage.GREETING && messageTracker.headingToStore()));
+            if (stepStage && messageSend == null
                     && DashAutomationStore.enabled(this) && CustomerMessageStore.enabled(this)
                     && Consent.accepted(this) && isRouteForMessages()
                     && !offerOnScreen && !readShowsQuestion && decliningOffer == null
                     && (sceneLabels == null || !DasherScene.showsNewOffer(sceneLabels))) {
-                startDirectionsOnly(now);
+                if (prompt.stage == CustomerMessages.Stage.GREETING) {
+                    startDirections(CustomerMessages.Stage.GREETING, now, "the hello was skipped", true);
+                } else {
+                    startDirectionsOnly(now);
+                }
             }
             scheduleMessageCadence(now);
             syncOverlay();
@@ -5361,7 +5367,8 @@ public final class OfferFilterService extends AccessibilityService {
                     scan.chatButtons, screenKey, session.tappedScreenNavKeys, false,
                     c -> chatOpenTie(session, c.person, screenNames) >= 0
                             && (!nameless || (c.person.isEmpty() && screenNames.isEmpty()
-                                    && rowScan.inCustomerRow(c.node))));
+                                    && (rowScan.inCustomerRow(c.node)
+                                            || c.priority == Scan.LEARNED_CHAT_RANK))));
             if (bestDirect != null) {
                 directTarget = bestDirect.node;
                 directKey = bestDirect.key;
@@ -5989,8 +5996,15 @@ public final class OfferFilterService extends AccessibilityService {
             boolean yours = reason.startsWith("user") || reason.startsWith("offer") || reason.startsWith("left_dasher")
                     || reason.startsWith("disabled") || reason.startsWith("cleared") || reason.startsWith("route_ended")
                     || reason.startsWith("unavailable") || reason.startsWith("account") || reason.startsWith("superseded");
+            // The hello before the store (the order acknowledgement) comes before the directions, always (0.6.91; the
+            // owner: "it just pulled up gps nav before sending the acknowledgement message"): one not sent leaves its
+            // card, and its Send or Skip opens the directions.
             thenDirections = session.wantsDirections && !yours && !session.openedChatNav && session.navDepth == 0
-                    && !session.filledText;
+                    && !session.filledText && session.stage != CustomerMessages.Stage.GREETING;
+            if (session.stage == CustomerMessages.Stage.GREETING && session.wantsDirections) {
+                DiagnosticLog.log(this, "dashflow", "the hello was not sent: its card waits; directions open after "
+                        + "its Send or Skip");
+            }
         }
         // Never leave clipboard text behind or mark sent on Send failure; keep prompt available on route screens.
         if (isRouteForMessages() && CustomerMessageStore.enabled(this) && Consent.accepted(this)) {

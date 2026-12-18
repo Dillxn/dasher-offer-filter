@@ -1,3 +1,11 @@
+## 0.6.91 — The acknowledgement before GPS, always
+
+Version 0.6.91 (code 183) answers the owner, 18 December 2026, mid-dash on 0.6.89: "it just pulled up gps nav before sending the acknowledgement message". His summary of 03:49 UTC (0.6.88) shows why: the automatic hello started, Dasher hid the name, the delivery screen's Customer row offered no chat control ("chat controls 0"), and the step's directions opened anyway (`cancelMessageSend`'s `thenDirections`).
+
+- **A hello not sent opens no directions (`cancelMessageSend`).** Its card shows (`markAutoGaveUp`); its Send opens the directions after the message (as before), and now its Skip does too (`onMessageSkipRequested`, while heading to the store). Log: "the hello was not sent: its card waits; directions open after its Send or Skip".
+- **The learned chat control (0.6.89) may open the nameless hello's chat** even outside the Customer row (`Scan.LEARNED_CHAT_RANK`); the chat must still be titled Customer or one new person, read twice.
+- Nothing new read, kept or sent; Terms 0.6.88, Privacy 0.6.89, notice 57 kept. No kept suite changed.
+
 ## 0.6.90 — An Order acknowledgement switch of its own
 
 Version 0.6.90 (code 182) answers the owner, 18 December 2026: "the settings for dash messages doesn't have a toggle for order acknowledgement on offer accept", then "greeting is order pickup which uses the person's name".
