@@ -644,6 +644,11 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.89 (the owner, 18 December 2026: "it *still* is failing the chat navigation flow. it looks in places but
+        // doesn't find the chat button.").
+        release("0.6.89", "Customer messages now open Dasher's chat the way you do: the first time you open a "
+                + "customer's chat yourself during a delivery, Offer Filter remembers which button that was and uses it "
+                + "from then on. Every chat is still checked by its title before anything is sent.");
         release("0.6.88", DASH_STEPS_FIXED, DASH_STEPS_STACKED, "While Dasher's directions head to a pickup, the "
                 + "floating tab shows the store's name beside it.");
         release("0.6.87", DASH_STEPS_END_TO_END, "Dasher's own directions to the store, which list its pickup "

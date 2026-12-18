@@ -350,7 +350,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 17 December 2026 · for {app} 0.6.88
+            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.89
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -388,7 +388,11 @@ final class LegalTexts {
             minutes, to send once the phone is unlocked), and are never written to storage, logs, history or \
             reports; only your own preferences (on/off, tone, enabled stages, emoji toggle and optional sign-off \
             first name, and from 0.6.84 the Automate dash steps switch) are saved on the phone, and logs note only \
-            fixed-word stage and step events, never a name.
+            fixed-word stage and step events, never a name. From 0.6.89, when you tap a control in Dasher during a \
+            delivery and Dasher's chat opens right after, the app saves that control's view id on the phone \
+            (Dasher's own code name for the button, such as "chat_button"; never a label, a name or anything of the \
+            customer's) so its sends open the chat the way you did; Clear history removes it, and when no chat is \
+            found the log lists the view ids of the controls Dasher's screen offered.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \

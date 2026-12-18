@@ -1988,6 +1988,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     @Override protected void onServiceConnected() {
+        ChatControlMemory.load(this);
         scannerFaulted = false;
         loadTickPending = false;
         restartStateLoaded = false;
@@ -2227,6 +2228,7 @@ public final class OfferFilterService extends AccessibilityService {
             dasherClicks.incrementAndGet();
             putAwayAfterUserTap(at);
             armDirectionsWatch(event, at);
+            if (click != null && dasherOnDelivery(this)) ChatControlMemory.INSTANCE.noteTap(click.source, at);
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
         // during a peek leaves Dasher up.
@@ -2532,6 +2534,10 @@ public final class OfferFilterService extends AccessibilityService {
     private void directionsWindow(String full, int windowId, long at) {
         boolean framework = frameworkClass(full);
         String shortName = shortClass(full);
+        if (!framework) {
+            String learned = ChatControlMemory.INSTANCE.noteWindow(this, shortName, at);
+            if (learned != null) DiagnosticLog.log(this, "messages", learned);
+        }
         if (directionsWatch.watching(at)) {
             for (String line : directionsWatch.window(at, shortName, realWindowId(windowId) ? windowId : -1,
                     framework)) {
@@ -5005,6 +5011,35 @@ public final class OfferFilterService extends AccessibilityService {
                         person);
     }
 
+    /**
+     * The tappable controls a send's read found, for the log when no chat was found (0.6.89): each one's class and
+     * Dasher's view id (its code name, never a label or anything of the customer's), at most 16, in screen order.
+     */
+    private static String chatControlShapes(Scan scan) {
+        if (scan.chatClickables == null || scan.chatClickables.isEmpty()) return "none read";
+        java.util.LinkedHashSet<String> shapes = new java.util.LinkedHashSet<>();
+        int noId = 0;
+        for (AccessibilityNodeInfo node : scan.chatClickables) {
+            String id;
+            String kind;
+            try {
+                CharSequence name = node.getViewIdResourceName();
+                id = name == null ? "" : ChatControlMemory.entry(name.toString());
+                CharSequence cls = node.getClassName();
+                kind = cls == null ? "?" : cls.toString().substring(cls.toString().lastIndexOf('.') + 1);
+            } catch (RuntimeException gone) {
+                continue;
+            }
+            if (id.isEmpty()) {
+                noId++;
+                continue;
+            }
+            if (shapes.size() < 16) shapes.add(kind + "#" + id.replaceAll("[0-9]", "#"));
+        }
+        return scan.chatClickables.size() + " (" + noId + " without an id)"
+                + (shapes.isEmpty() ? "" : ": " + String.join(", ", shapes));
+    }
+
     private void stepMessageSend(Scan primaryScan, Look look, long now) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
@@ -5034,6 +5069,11 @@ public final class OfferFilterService extends AccessibilityService {
                 cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
                 return;
             }
+            DiagnosticLog.log(this, "messages", "customer message: no chat found; in front: "
+                    + (lastDasherClass == null ? "unknown" : lastDasherClass) + "; learned chat control: "
+                    + (ChatControlMemory.learnedId().isEmpty() ? "none"
+                            : ChatControlMemory.entry(ChatControlMemory.learnedId()))
+                    + "; controls: " + chatControlShapes(primaryScan));
             cancelMessageSend("deadline (chatBtn=" + (primaryScan.chatButton != null)
                     + ",offBtn=" + (primaryScan.chatButtonOffScreen != null)
                     + ",exp=" + (primaryScan.chatExpandable != null)
@@ -5068,6 +5108,7 @@ public final class OfferFilterService extends AccessibilityService {
                 && (scan.chatSend != null || scan.chatAdjacentSend != null
                         || scan.chatInputLooksLikeComposer
                         || session.openedChatNav
+                        || ChatControlMemory.chatWindow(lastDasherClass)
                         || CustomerMessageSender.screenLooksLikeChat(scan.text, session.recipient));
 
         // Whose chat this is, before anything is pasted or sent (0.6.85; the owner, of 0.6.84: "the message just
@@ -13445,6 +13486,8 @@ public final class OfferFilterService extends AccessibilityService {
         }
 
         private static final int MAX_NAV_CANDIDATES = 12;
+        /** Above every word- or id-matched chat control (3 at most). */
+        static final int LEARNED_CHAT_RANK = 5;
 
         /** Chat controls collected only while an explicitly user-approved customer message send is in flight. */
         final List<NavCandidate> chatButtons = new ArrayList<>();
@@ -13484,6 +13527,8 @@ public final class OfferFilterService extends AccessibilityService {
         boolean actionable;
         /** How many of them the read found: a count only, for an unrecognised screen's line. */
         int clickable;
+        /** Controls with the learned chat control's view id (0.6.89); one alone on a screen is tapped first. */
+        private final List<AccessibilityNodeInfo> learnedChat = new ArrayList<>();
         boolean truncated;
         int visited;
         /** Which window this read was of, for the log ("the active window", "another window of Dasher's"). */
@@ -13554,6 +13599,9 @@ public final class OfferFilterService extends AccessibilityService {
             scan.chatDisplayHeight = chatDisplayHeight;
             if (collectChatControls) scan.chatClickables = new ArrayList<>();
             scan.visit(root, 0);
+            if (collectChatControls && scan.learnedChat.size() == 1) {
+                scan.recordChatButtonCandidate(scan.learnedChat.get(0), "", LEARNED_CHAT_RANK);
+            }
             if (collectChatControls && scan.chatClickables != null && !scan.chatClickables.isEmpty()) {
                 if (scan.chatInput != null && scan.chatSend == null) {
                     Rect inputBounds = new Rect();
@@ -13718,6 +13766,10 @@ public final class OfferFilterService extends AccessibilityService {
                         inputPath = new ArrayList<>(openFrames);
                         chatInputBounds = new Rect();
                         node.getBoundsInScreen(chatInputBounds);
+                    }
+                    if (ChatControlMemory.matches(node) && learnedChat.size() < 4
+                            && !CustomerMessageSender.isCustomerCallAnchorNode(node)) {
+                        learnedChat.add(node);
                     }
                     int idRank = CustomerMessageSender.chatOpenNodeRank(node);
                     if (idRank >= 2) {
