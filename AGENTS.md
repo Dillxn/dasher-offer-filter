@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.0 (18 December 2026): the rebuild, phase 1: one reading of Dasher's screen
+
+- The owner approved the rebuild ("yes please"): (1) `DasherScreen`, one pure reading of a screen (done here: `DasherScene.showsRoute` is `DasherScreen.onDelivery`); (2) one delivery model, a pure reducer over orders (accepted, heading to store, at store, picked up, delivering, done) with their message ledgers, replacing `CustomerMessages.Tracker`'s flags; (3) one decision function returning the next action or why none, replacing `autoStep`/`maybeAutoStep`/`dashFlowCheck`'s scattered guards; (4) reports carrying the observations so a dash replays. Keep every safety rule as a check on the decision function (touch wins, chat-title check, privacy, consent). New screen words go into `DasherScreen`'s inputs only, never a second list elsewhere.
+
 # 0.6.99 (18 December 2026): every step decision in the report
 
 - From the owner's 0.6.98 part: an accept not counted ("neither a delivery nor the wait") while the delivery tracker followed it; no hello, no trace why. Skips now leave `skipNote` lines; the unclear screen after an offer is a summary problem in fixed words (activity, kind). The owner asked for "one holistic, deterministic, pure, functional, data driven, well architected simple app": the two screen readings (AcceptedOfferTracker and DasherScene/CustomerMessages) must become one classifier, and the delivery steps one pure reducer; see the plan offered on 18 December 2026.
