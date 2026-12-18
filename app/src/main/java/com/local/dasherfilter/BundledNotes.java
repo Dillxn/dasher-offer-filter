@@ -644,6 +644,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.95 (the owner, 18 December 2026: "it did not send the acknowledgement message before gps nav after
+        // accept", on a stacked delivery).
+        release("0.6.95", "On a stacked delivery whose names Dasher hides, Automate dash steps now sends the order "
+                + "acknowledgement into each customer's chat, then opens GPS.");
         // 0.6.94 (the owner, 18 December 2026: "it sent a heading over message when I was at a drop-off. just need to
         // be situationally accurate and robust").
         release("0.6.94", "\"On my way\" now goes only while it is true: never once you have driven to the customer "

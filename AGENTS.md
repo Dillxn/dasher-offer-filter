@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.95 (18 December 2026): stacked hello, one per Customer row
+
+- The owner: "it did not send the acknowledgement message before gps nav after accept" (a 3-stop stacked accept). With names hidden, the hello goes into each Customer row's chat in turn (`nextStackHello`, `Session.helloRow`), directions once after the last. Keep each chat's title check (Customer, or one person neither earlier in the dash nor already greeted this round).
+
 # 0.6.94 (18 December 2026): "On my way" only while true
 
 - The owner: "it sent a heading over message when I was at a drop-off. just need to be situationally accurate and robust." Principle: every automatic message is checked against the situation when it would go, not only when its stage began. `dropoffNavSeen` (directions on the drop-off leg) and `lastScreenAtDropoff` end ON_THE_WAY (auto and card). Extend the same kind of guard to any new automatic message.

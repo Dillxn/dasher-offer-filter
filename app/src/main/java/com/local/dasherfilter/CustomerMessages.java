@@ -2018,7 +2018,8 @@ final class CustomerMessages {
                 if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
                 // The same store's next order: you are at it; its arrival step alone may follow.
                 if (pickupLegSameStore()) return null;
-                if ((stacked && customerFirstName.isEmpty()) || !config.acknowledge || !config.autoSend
+                // A stacked delivery whose names Dasher hides gets the hello in each Customer row's chat (0.6.95).
+                if ((stacked && customerFirstName.isEmpty() && !namesHidden) || !config.acknowledge || !config.autoSend
                         || sent.contains(Stage.GREETING)
                         || dismissed.contains(Stage.GREETING) || sent.contains(Stage.ARRIVED)) {
                     return AutoStep.directions(Stage.GREETING);

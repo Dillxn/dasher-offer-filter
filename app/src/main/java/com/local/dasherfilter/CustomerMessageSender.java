@@ -277,6 +277,16 @@ final class CustomerMessageSender {
          * named earlier in the dash ({@link #earlier}). In memory only.
          */
         boolean nameless;
+        /**
+         * A stacked delivery's hello (0.6.95; the owner: "it did not send the acknowledgement message before gps nav
+         * after accept", on a 3-stop stacked offer): which of the delivery screen's "Customer" rows this send opens
+         * the chat from, and how many there are. The same nameless hello goes to each, one after another; directions
+         * open after the last.
+         */
+        int helloRow;
+        int helloRows = 1;
+        /** The people the round's earlier chats named (lower case, memory only): never greeted twice. */
+        java.util.Set<String> greeted = new java.util.HashSet<>();
         /** First names of this dash's earlier customers, lower case (a nameless chat naming one is theirs). */
         java.util.Set<String> earlier = java.util.Collections.emptySet();
         /** The hello with no name logged what the delivery screen offered it, once a send. */

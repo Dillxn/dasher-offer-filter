@@ -1,3 +1,10 @@
+## 0.6.95 — The acknowledgement on stacked deliveries, before GPS
+
+Version 0.6.95 (code 187) answers the owner, 18 December 2026: "it did not send the acknowledgement message before gps nav after accept". His 0.6.93 summary of 05:16 UTC shows a 3-stop stacked accept whose dash steps opened directions with no hello: since 0.6.88 a stacked delivery got no automatic hello (`autoStep` returned directions only), because no one chat could be checked against one name.
+
+- **One hello per Customer row (`Scan.customerRows`, `inCustomerRow(node, index)`, `Session.helloRow`/`helloRows`, `OfferFilterService.nextStackHello`).** When Dasher hides the names on a stacked delivery (two or more "Customer" rows), the same name-free hello goes into each row's chat, top to bottom (four at most), then directions open once, after the last. Each chat must still be titled Customer or one person not greeted earlier in the dash, nor already this round (`Session.greeted`, memory only); the learned chat control counts only on a single delivery. Your touch or an offer ends the round; a row that cannot be sent ends it, and its directions open (no card can send a stacked name-free hello).
+- Nothing new read, kept or sent: Terms and Privacy 0.6.92, notice 57 kept. No kept suite changed.
+
 ## 0.6.94 — "On my way" only while it is true
 
 Version 0.6.94 (code 186) answers the owner, 18 December 2026: "it sent a heading over message when I was at a drop-off. just need to be situationally accurate and robust." No report from that dash yet; the cause is inferred from the code. Automatic messages are held while Dasher shows turn-by-turn directions, and "On my way" stayed due for 3 minutes from its leg's start, so on a short drive with Dasher's directions up it went once the directions closed at the customer's door.

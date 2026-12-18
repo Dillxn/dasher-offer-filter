@@ -4054,10 +4054,21 @@ public final class OfferFilterService extends AccessibilityService {
         boolean stacked = messageTracker.isStacked();
         boolean stale = !recipient.isEmpty() && (stacked ? !onScreen.equalsIgnoreCase(recipient)
                 : !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient));
-        if (recipient.isEmpty() && !stale && namelessHelloAllowed(step.stage, now)) {
-            startSend(step.prompt, "", "", config, now, true, step.directions);
+        int rows = routeShown ? CustomerMessages.hiddenNameRows(shown) : 0;
+        boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
+                && messageTracker.namesHidden() && now >= namelessOffUntil;
+        if (recipient.isEmpty() && !stale && (namelessHelloAllowed(step.stage, now) || stackHello)) {
+            int count = stackHello ? Math.min(rows, MAX_STACK_HELLOS) : 1;
+            startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
             messageSend.nameless = true;
             messageSend.earlier = earlierCustomers(now);
+            messageSend.helloRows = count;
+            if (count > 1) {
+                stackHelloPrompt = step.prompt;
+                stackHelloDirections = step.directions;
+                DiagnosticLog.log(this, "dashflow", "a stacked delivery hides its " + count + " customers' names: the "
+                        + "hello goes into each Customer row's chat, one after another");
+            }
             DiagnosticLog.log(this, "dashflow", "Dasher hides the customer's name: the hello goes by the delivery's "
                     + "own Customer row and a chat titled Customer or one new person");
             scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
@@ -5032,6 +5043,9 @@ public final class OfferFilterService extends AccessibilityService {
                 if (session.earlier.contains(name.name)) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names a customer from earlier in the dash", counts);
                 }
+                if (session.greeted.contains(name.name)) {
+                    return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names a customer this hello already went to", counts);
+                }
                 if (!person.isEmpty() && !person.equals(name.name)) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names more than one person", counts);
                 }
@@ -5198,7 +5212,8 @@ public final class OfferFilterService extends AccessibilityService {
                     session.titleVerified = true;
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
-                    if (session.nameless) messageTracker.noteNamelessChat(title.person);
+                    if (session.nameless && session.helloRows <= 1) messageTracker.noteNamelessChat(title.person);
+                    if (session.nameless && !title.person.isEmpty()) session.greeted.add(title.person);
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
                 }
@@ -5401,8 +5416,9 @@ public final class OfferFilterService extends AccessibilityService {
                     scan.chatButtons, screenKey, session.tappedScreenNavKeys, false,
                     c -> chatOpenTie(session, c.person, screenNames) >= 0
                             && (!nameless || (c.person.isEmpty() && screenNames.isEmpty()
-                                    && (rowScan.inCustomerRow(c.node)
-                                            || c.priority == Scan.LEARNED_CHAT_RANK))));
+                                    && (rowScan.inCustomerRow(c.node, session.helloRow)
+                                            || (session.helloRows <= 1
+                                                    && c.priority == Scan.LEARNED_CHAT_RANK)))));
             if (bestDirect != null) {
                 directTarget = bestDirect.node;
                 directKey = bestDirect.key;
@@ -5412,7 +5428,7 @@ public final class OfferFilterService extends AccessibilityService {
                     && hasClickAction(scan.chatAdjacentToCall)
                     && chatOpenTie(session, scan.callAnchorPerson, screenNames) >= 0
                     && (!nameless || ((scan.callAnchorPerson == null || scan.callAnchorPerson.isEmpty())
-                            && screenNames.isEmpty() && scan.inCustomerRow(scan.chatAdjacentToCall)))) {
+                            && screenNames.isEmpty() && scan.inCustomerRow(scan.chatAdjacentToCall, session.helloRow)))) {
                 directTarget = scan.chatAdjacentToCall;
                 directKey = "adj:call";
             } else if (inChatOverlay && !nameless) {
@@ -5962,6 +5978,51 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /** Ends an already-sent customer message session after un-navigation finishes or stops cleanly. */
+    /** At most this many Customer rows get a stacked delivery's hello (0.6.95). */
+    private static final int MAX_STACK_HELLOS = 4;
+    /** The stacked hello under way: its prompt and whether its step opens directions after the last row. */
+    private CustomerMessages.Prompt stackHelloPrompt;
+    private boolean stackHelloDirections;
+
+    /**
+     * After a stacked hello went into row {@code done.helloRow}'s chat: the next row's send, or directions after the
+     * last. A row that cannot be sent ends the round (its directions still open: the hello went to the others).
+     */
+    private boolean nextStackHello(CustomerMessageSender.Session done, String outcome, long now) {
+        CustomerMessages.Prompt prompt = stackHelloPrompt;
+        // Your touch or an offer during the return ends the round: nothing more opens by itself.
+        boolean yours = outcome.startsWith("return_user") || outcome.startsWith("return_offer")
+                || outcome.startsWith("return_left_dasher") || outcome.startsWith("return_disabled")
+                || outcome.startsWith("return_cleared") || outcome.startsWith("return_route_ended")
+                || outcome.startsWith("return_superseded");
+        if (prompt == null || yours || !dashFlowReady() || !phoneReadable() || !isRouteForMessages()) {
+            stackHelloPrompt = null;
+            return false;
+        }
+        int next = done.helloRow + 1;
+        boolean onDelivery = outcome.equals("sent_in_place") || outcome.equals("returned_to_route");
+        if (next >= done.helloRows || !onDelivery) {
+            stackHelloPrompt = null;
+            if (stackHelloDirections) {
+                startDirections(CustomerMessages.Stage.GREETING, now, "the stacked hello went to each customer",
+                        false);
+                return true;
+            }
+            return false;
+        }
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        // Every row's send leaves directions to this chain, which opens them once, after the last.
+        startSend(prompt, "", "", config, now, true, false);
+        messageSend.nameless = true;
+        messageSend.earlier = done.earlier;
+        messageSend.greeted = done.greeted;
+        messageSend.helloRows = done.helloRows;
+        messageSend.helloRow = next;
+        DiagnosticLog.log(this, "dashflow", "stacked hello: Customer row " + (next + 1) + " of " + done.helloRows);
+        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+        return true;
+    }
+
     private void completeMessageSend(String outcome) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
@@ -5986,6 +6047,11 @@ public final class OfferFilterService extends AccessibilityService {
                     : (session.arriveExits > 0 || session.dasherOpened) && outcome.startsWith("arrive_gave_up");
         }
         DashSummary.dashStep(this, dashStepWord(session, outcome), dashStepProblem(session, outcome));
+        // A stacked delivery's hello goes on to the next Customer row's chat, then directions after the last (0.6.95).
+        if (session.nameless && session.helloRows > 1 && session.tappedSend
+                && nextStackHello(session, outcome, now)) {
+            return;
+        }
         scheduleMessageCadence(now);
         scheduleDashFlow(now);
         if (restoreDirections && dashFlowReady() && phoneReadable() && isRouteForMessages()) {
@@ -6035,6 +6101,14 @@ public final class OfferFilterService extends AccessibilityService {
             // card, and its Send or Skip opens the directions.
             thenDirections = session.wantsDirections && !yours && !session.openedChatNav && session.navDepth == 0
                     && !session.filledText && session.stage != CustomerMessages.Stage.GREETING;
+            // A stacked hello that stops: no card could send it to a stack, so its directions open (0.6.95).
+            if (session.nameless && session.helloRows > 1) {
+                boolean opens = stackHelloDirections && !yours;
+                stackHelloPrompt = null;
+                if (opens && !session.openedChatNav && session.navDepth == 0 && !session.filledText) {
+                    thenDirections = true;
+                }
+            }
             if (session.stage == CustomerMessages.Stage.GREETING && session.wantsDirections) {
                 DiagnosticLog.log(this, "dashflow", "the hello was not sent: its card waits; directions open after "
                         + "its Send or Skip");
@@ -13610,6 +13684,8 @@ public final class OfferFilterService extends AccessibilityService {
          * before the store (0.6.88), else null: a hello with no name opens its chat only by a control in this row.
          */
         Rect customerRow;
+        /** Every "Customer" row on the delivery screen, top to bottom (0.6.95: a stacked delivery shows one each). */
+        final List<Rect> customerRows = new ArrayList<>();
         private String lastLabelLower = "";
         private final Rect lastLabelBounds = new Rect();
         private int nonChatLabels;
@@ -13996,14 +14072,25 @@ public final class OfferFilterService extends AccessibilityService {
             String lower = label.toLowerCase(Locale.US).replaceAll("[.!?…:]+$", "").trim();
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
-            if (customerRow == null && !bounds.isEmpty()) {
+            if (!bounds.isEmpty()) {
+                Rect found = null;
                 if (CustomerMessages.isHiddenNameRow(lower)) {
-                    customerRow = new Rect(bounds);
+                    found = new Rect(bounds);
                 } else if (lower.equals("customer") && CustomerMessages.isHiddenNameHeading(lastLabelLower)
                         && !lastLabelBounds.isEmpty()) {
-                    Rect row = new Rect(bounds);
-                    row.union(lastLabelBounds);
-                    customerRow = row;
+                    found = new Rect(bounds);
+                    found.union(lastLabelBounds);
+                }
+                if (found != null) {
+                    boolean known = false;
+                    for (Rect row : customerRows) {
+                        if (Rect.intersects(row, found)) {
+                            row.union(found);
+                            known = true;
+                        }
+                    }
+                    if (!known && customerRows.size() < 6) customerRows.add(found);
+                    if (customerRow == null) customerRow = customerRows.get(0);
                 }
             }
             lastLabelLower = lower;
@@ -14012,7 +14099,14 @@ public final class OfferFilterService extends AccessibilityService {
 
         /** Whether {@code node} sits in the delivery screen's "Customer" row ({@link #customerRow}). */
         boolean inCustomerRow(AccessibilityNodeInfo node) {
-            if (node == null || customerRow == null) return false;
+            return inCustomerRow(node, 0);
+        }
+
+        /** Whether {@code node} sits in the {@code index}th "Customer" row, top to bottom (0.6.95). */
+        boolean inCustomerRow(AccessibilityNodeInfo node, int index) {
+            if (index < 0 || index >= customerRows.size()) return false;
+            Rect customerRow = customerRows.get(index);
+            if (node == null) return false;
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
             if (bounds.isEmpty()) return false;
