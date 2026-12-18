@@ -529,6 +529,23 @@ final class DashSummary {
         lastPartSentAt = now;
     }
 
+    /**
+     * Dasher's screen after an offer was neither a delivery nor the wait for offers (0.6.99): the fixed words the
+     * service gives (Dasher's activity in front, what kind of screen it looked like), never its labels. Kept as a
+     * problem, with the log lines around it.
+     */
+    static void unclearAfterOffer(Context context, String fixedWords) {
+        if (!collecting(context) || fixedWords == null) return;
+        String kept = DIGITS.matcher(fixedWords).replaceAll("#");
+        if (kept.length() > 160) kept = kept.substring(0, 160);
+        String what = kept;
+        long at = System.currentTimeMillis();
+        record(context, at, model -> {
+            increment(model, "afterOffer", "unclear screen");
+            anomaly(model, at, "screen after an offer, neither a delivery nor the wait: " + what, null);
+        });
+    }
+
     /** An armed automatic Accept not sent, by its fixed reason category. */
     static void notSent(Context context, String reason) {
         if (!collecting(context)) return;

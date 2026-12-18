@@ -649,6 +649,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.99 (the owner, 18 December 2026: "will you please review the reporting from the latest dash").
+        release("0.6.99", "Reports now say why a dash step did not run, and what kind of screen followed an accept "
+                + "the app could not count. The arrival step starts after 5 s parked at the store.");
         // 0.6.98 (the owner, 18 December 2026: "please review the report and make the dash steps and messages system
         // accurate and robust"; "I accepted 3 orders").
         release("0.6.98", "Your touch now pauses a dash step instead of ending it: it picks up once you leave the "

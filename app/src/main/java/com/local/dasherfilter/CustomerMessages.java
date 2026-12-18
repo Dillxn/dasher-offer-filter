@@ -1603,6 +1603,38 @@ final class CustomerMessages {
         private long newOrderUntilMs = -1;
         /** That customer, as written, while their acknowledgement is due ("" for none). */
         private String newOrderName = "";
+        /**
+         * What Automate dash steps decided not to do, and why, in fixed words (0.6.99: a report could not tell a step
+         * skipped from one never considered). Each once per pickup, customer and step; taken by the service.
+         */
+        private final List<String> stepNotes = new ArrayList<>();
+        private final Set<String> stepNoted = new HashSet<>();
+
+        private void skipNote(String key, String text) {
+            if (stepNoted.add(pickupLeg + ":" + customerFirstName.toLowerCase(Locale.US) + ":" + key)) {
+                stepNotes.add(text);
+            }
+        }
+
+        /**
+         * The hello is due but Dasher's turn-by-turn directions are up (0.6.99): no step acts over them, so it waits;
+         * noted once.
+         */
+        void noteHelloBlockedByDirections() {
+            if (active && automating && !leftPickup && !arrivedAtStore && !autoHandled.contains(Stage.GREETING)
+                    && !sent.contains(Stage.GREETING) && !dismissed.contains(Stage.GREETING)) {
+                skipNote("hello-nav", "hello: waiting, Dasher's directions are up (nothing acts over them)");
+            }
+        }
+
+        /** The step notes since the last call, oldest first. */
+        List<String> takeStepNotes() {
+            if (stepNotes.isEmpty()) return Collections.emptyList();
+            List<String> out = new ArrayList<>(stepNotes);
+            stepNotes.clear();
+            return out;
+        }
+
         /** Customers an acknowledgement went to, or was tried for, on this delivery (lower case, memory only). */
         private final Set<String> acknowledged = new HashSet<>();
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
@@ -2162,6 +2194,10 @@ final class CustomerMessages {
                     if (autoHandled.contains(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
                             || !config.greeting || !config.autoSend
                             || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
+                        if (stacked && customerFirstName.isEmpty() && !autoHandled.contains(Stage.ARRIVED)) {
+                            skipNote("arrived-stacked", "arrived message: not sent, a stacked delivery naming no one "
+                                    + "customer");
+                        }
                         return null;
                     }
                     // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
@@ -2171,10 +2207,21 @@ final class CustomerMessages {
                     return AutoStep.message(buildPrompt(Stage.ARRIVED, snapshot(uptimeMs), config, hourOfDay, 0,
                             false), false);
                 }
-                if (autoHandled.contains(Stage.GREETING) || late(Stage.GREETING, uptimeMs)) return null;
-                if (lastProximity != null && lastProximity.arrivedAtPickup()) return null;
+                if (autoHandled.contains(Stage.GREETING)) return null;
+                if (late(Stage.GREETING, uptimeMs)) {
+                    skipNote("hello-late", "hello: not sent, 3 minutes after the accept passed before a delivery "
+                            + "screen with no directions up");
+                    return null;
+                }
+                if (lastProximity != null && lastProximity.arrivedAtPickup()) {
+                    skipNote("hello-at-store", "hello: not sent, GPS placed you at the store first");
+                    return null;
+                }
                 // The same store's next order: you are at it; its arrival step alone may follow.
-                if (pickupLegSameStore()) return null;
+                if (pickupLegSameStore()) {
+                    skipNote("hello-same-store", "hello: not sent, the same store's next order");
+                    return null;
+                }
                 // A stacked delivery whose names Dasher hides gets the hello in each Customer row's chat (0.6.95).
                 if ((stacked && customerFirstName.isEmpty() && !namesHidden) || !config.acknowledge || !config.autoSend
                         || sent.contains(Stage.GREETING)
@@ -2198,8 +2245,13 @@ final class CustomerMessages {
                             && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup()));
                     if (onTheRoad) {
                         autoHandled.add(Stage.ON_THE_WAY);
+                        skipNote("otw-passed", "on my way: not sent, past its moment (" + (lastScreenAtDropoff
+                                ? "Dasher shows the drop-off" : dropoffNavSeen ? "Dasher's directions to the customer "
+                                + "were up" : lastProximity.isNearDestination() ? "GPS near the customer"
+                                : "GPS 400 m past the store") + ")");
                         return null;
                     }
+                    skipNote("otw-late", "on my way: not sent, 90 s after the pickup passed; directions alone");
                     return AutoStep.directions(Stage.ON_THE_WAY);
                 }
                 if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
@@ -2390,6 +2442,7 @@ final class CustomerMessages {
         void clear() {
             active = false;
             seed = 0;
+            stepNoted.clear();
             newOrderUntilMs = -1;
             newOrderName = "";
             acknowledged.clear();

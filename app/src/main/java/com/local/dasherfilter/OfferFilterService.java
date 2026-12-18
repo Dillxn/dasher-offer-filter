@@ -1055,7 +1055,7 @@ public final class OfferFilterService extends AccessibilityService {
      * store, the owner: "ended gps before I arrived at restaurant").
      */
     private static final long ARRIVAL_CHECK_MS = 3_000L;
-    private static final long ARRIVAL_DWELL_MS = 12_000L;
+    private static final long ARRIVAL_DWELL_MS = 5_000L;
     /** Dasher's directions counting at most this far to go: you are at the store (0.6.98). */
     private static final double ARRIVAL_NAV_HERE_MILES = 0.05;
     /** How long they say so, with the phone not moving, before the arrival step (0.6.98). */
@@ -4043,6 +4043,14 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
         // Never while Dasher shows turn-by-turn directions: you are driving, and a send would leave them.
+        if (messageSend == null && messageCardHeldForDriving() && isRouteForMessages()) {
+            messageTracker.setAutomating(true);
+            messageTracker.noteHelloBlockedByDirections();
+            for (String skipped : messageTracker.takeStepNotes()) {
+                DiagnosticLog.log(this, "dashflow", skipped);
+                DashSummary.dashStep(this, skipped, false);
+            }
+        }
         if (messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null
                 || !phoneReadable() || !isRouteForMessages() || messageCardHeldForDriving()
                 || (labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
@@ -4054,6 +4062,10 @@ public final class OfferFilterService extends AccessibilityService {
         messageTracker.setAutomating(true);
         CustomerMessages.AutoStep step = messageTracker.autoStep(now, CustomerMessages.currentLocalHour(), config,
                 deliveryLocation.current(this));
+        for (String skipped : messageTracker.takeStepNotes()) {
+            DiagnosticLog.log(this, "dashflow", skipped);
+            DashSummary.dashStep(this, skipped, false);
+        }
         if (step == null) {
             scheduleDashFlow(now);
             return;
@@ -13426,6 +13438,17 @@ public final class OfferFilterService extends AccessibilityService {
             DiagnosticLog.log(this, "outcome", note.line.summary() + ": " + note);
             if (note.screen != null) {
                 List<String> screen = new ArrayList<>(note.screen);
+                // What kind of screen it was, in fixed words, for the summary (0.6.99: accepts went uncounted after
+                // a screen no report could show).
+                DashSummary.unclearAfterOffer(this, "in front " + (lastDasherClass == null ? "unknown" : lastDasherClass)
+                        + "; chat " + CustomerMessageSender.isChatOrInboxScreen(screen)
+                        + ", directions " + (DasherScene.showsNavigation(screen)
+                                || CustomerMessageSender.isInAppNavScreen(screen))
+                        + ", pickup " + CustomerMessages.isPickupScreen(screen)
+                        + ", route " + DasherScene.showsRoute(screen)
+                        + ", progress " + AcceptedOfferTracker.progressKind(screen)
+                        + ", labels " + screen.size()
+                        + (messageSend != null ? ", a dash step under way" : ""));
                 DiagnosticLog.logScreen(this, () -> PersonalText.accountScreen(screen) ? DiagnosticLog.NOT_KEPT
                         : "after an offer left, neither a delivery nor the wait for offers: labels="
                                 + PersonalText.kept(screen));
