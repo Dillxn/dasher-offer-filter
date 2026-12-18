@@ -6,7 +6,7 @@ Version 0.6.96 (code 188) answers the owner, 18 December 2026: "it's not auto ar
 - **GPS arrival (`DeliveryLocation.ARRIVAL_RADIUS_METERS` 110 m, `ARRIVAL_ACCURACY_METERS` 50 m; `ARRIVAL_DWELL_MS` 12 s).** Looser and quicker. Every 20 s while it watches, the log says why it has not fired (no fix, no store pin, fix not precise, distance and fix, or parked and waiting), and Dasher showing you at the store first is kept as a problem, so the next report shows the cause.
 - **The acknowledgement's card (`Tracker.currentPrompt`).** When the automatic acknowledgement could not go, its card (held while you drove) is over once GPS places you at the store, and it is built without the name, as its automatic send would be: it can no longer pop up at the counter reading like the pickup greeting before Arrived at store.
 - **An add-on at the store you are at.** An at-store screen naming several customers, exactly one not yet greeted here, switches to that one, and Automate dash steps sends their pickup greeting (`Tracker.addOnAtStore`, `Session.addOn`): a chat control naming no one may be tried, and the chat's own title must name that customer before anything is entered. When Dasher asks for Arrived at store again for the same store's next order, it is tapped at once, without waiting for GPS.
-- Kept suites corrected, none added: `ConsentGateTest` (58), `LegalTextsTest` (PRIVACY_VERSION). Unverified on a phone.
+- Kept suites corrected, none added: `ConsentGateTest` (58, two pins), `LegalTextsTest` (PRIVACY_VERSION). Unverified on a phone.
 
 ## 0.6.95 — The acknowledgement on stacked deliveries, before GPS
 

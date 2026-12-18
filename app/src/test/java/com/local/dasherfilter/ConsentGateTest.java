@@ -408,9 +408,10 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         // delivery lifecycle messages; 54, optional GPS awareness relative to pickup and drop-off for customer messages;
         // 55, optional Automate dash steps and recipient-checked customer messages; 56, Automate dash steps sends the
         // customer messages and taps Arrived at store by itself; 57, Automate dash steps on stacked deliveries, the
-        // hello while Dasher hides the name, steps held across a screen-off and their outcomes in the summary.
+        // hello while Dasher hides the name, steps held across a screen-off and their outcomes in the summary; 58,
+        // diagnostics also go during the dash, after its steps.
         // A phone that accepted 14 (0.5.0) sees it again too.
-        assertEquals(57, Consent.VERSION);
+        assertEquals(58, Consent.VERSION);
         app.getSharedPreferences(Consent.PREFS, android.content.Context.MODE_PRIVATE).edit()
                 .putInt(Consent.ACCEPTED_VERSION, 14).commit();
         assertFalse("the old notice cannot authorize filtering after this update", Consent.accepted(app));
