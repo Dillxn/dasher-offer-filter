@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.6.97 (18 December 2026): "On my way" never at the door
+
+- The owner: "it just sent on my way to a customer when I was at their house." `onTheWayPassed`: 90 s after the pickup, or GPS more than 400 m past the store's pin (`drivenFromPickup`), or near the customer, or the 0.6.94 guards. A message held across a screen-off is decided again by `autoStep`, so every time guard must live there.
+
 # 0.6.96 (18 December 2026): mid-dash reports; arrival, acknowledgement card, add-ons
 
 - The owner: "make reports not require dash ends". `DashSummary.partSoon` sends the dash so far a minute after a dash step, every 10 min at most (40 a day), notice 58, Privacy 0.6.96. Use those parts to diagnose live dashes: look for "arrival watch:" lines and the "arrival: Dasher showed you at the store before the GPS arrival step" problem.

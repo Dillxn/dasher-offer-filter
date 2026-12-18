@@ -57,6 +57,11 @@ final class CustomerMessages {
      */
     static final long AUTO_STEP_WITHIN_MS = 3 * 60_000L;
     /**
+     * "On my way" goes by itself only this soon after the pickup (0.6.97): a step held while the screen was off, or
+     * by anything else, is not sent at the end of a short drive.
+     */
+    static final long ON_THE_WAY_WITHIN_MS = 90_000L;
+    /**
      * Arrival steps per pickup at most, and the wait after one Dasher did not take before the next may run (0.6.88:
      * 0.6.87 ran one, and one that came early left you without directions for the rest of the drive).
      */
@@ -1974,6 +1979,10 @@ final class CustomerMessages {
                 }
                 // Nor at the drop-off screen, nor once you have driven there under Dasher's directions (0.6.94).
                 if (target == Stage.ON_THE_WAY && (lastScreenAtDropoff || dropoffNavSeen)) return null;
+                // Nor once GPS places you well along the drive from the store (0.6.97).
+                if (target == Stage.ON_THE_WAY && lastProximity != null && lastProximity.drivenFromPickup()) {
+                    return null;
+                }
             }
             // The acknowledgement's card says what its automatic send would have: no name, never "here at the store".
             if (ackCard) {
@@ -2080,13 +2089,20 @@ final class CustomerMessages {
                         named.variantIndex, named.variantCount, false, customerFirstName), true);
             }
             if (at == Stage.ON_THE_WAY) {
-                if (autoHandled.contains(Stage.ON_THE_WAY) || late(Stage.ON_THE_WAY, uptimeMs)) return null;
-                if (lastProximity != null && lastProximity.isNearDestination()) return null;
-                // Already driving to the customer (Dasher's directions were up on this leg), or at their door: "On my
-                // way" has passed its moment, and is never sent late (0.6.94).
-                if (dropoffNavSeen || lastScreenAtDropoff) {
-                    autoHandled.add(Stage.ON_THE_WAY);
-                    return null;
+                if (autoHandled.contains(Stage.ON_THE_WAY)) return null;
+                // Past its moment (0.6.97; the owner: "it just sent on my way to a customer when I was at their
+                // house"): GPS well along the drive from the store, or at the customer, or 90 s after the pickup.
+                if (onTheWayPassed(uptimeMs)) {
+                    // Already driving to the customer (Dasher's directions were up on this leg, or GPS well along the
+                    // drive), or at their door: nothing (0.6.94). Only late by the clock, still near the store: the
+                    // directions alone.
+                    boolean onTheRoad = dropoffNavSeen || lastScreenAtDropoff || (lastProximity != null
+                            && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup()));
+                    if (onTheRoad) {
+                        autoHandled.add(Stage.ON_THE_WAY);
+                        return null;
+                    }
+                    return AutoStep.directions(Stage.ON_THE_WAY);
                 }
                 if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
                         || sent.contains(Stage.ON_THE_WAY)
@@ -2102,6 +2118,20 @@ final class CustomerMessages {
                         built.variantIndex, built.variantCount, false, customerFirstName), true);
             }
             return null;
+        }
+
+        /**
+         * Whether "On my way" has passed its moment for this customer (0.6.97): GPS places you well along the drive
+         * from the store or near the customer, {@link #ON_THE_WAY_WITHIN_MS} have gone since the pickup, Dasher's
+         * directions on the drop-off leg were seen, or Dasher shows the drop-off.
+         */
+        private boolean onTheWayPassed(long uptimeMs) {
+            if (lastProximity != null && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup())) {
+                return true;
+            }
+            Long since = stageFirstSeenAt.get(Stage.ON_THE_WAY);
+            if (since != null && uptimeMs >= since && uptimeMs - since > ON_THE_WAY_WITHIN_MS) return true;
+            return dropoffNavSeen || lastScreenAtDropoff;
         }
 
         /** Whether {@code stage}'s leg began more than {@link #AUTO_STEP_WITHIN_MS} ago. */

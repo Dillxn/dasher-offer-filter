@@ -648,6 +648,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.97 (the owner, 18 December 2026: "it just sent on my way to a customer when I was at their house").
+        release("0.6.97", "\"On my way\" now goes only right after the pickup, near the store: never after a drive, "
+                + "even one made with the screen off.");
         // 0.6.96 (the owner, 18 December 2026: "it's not auto arriving at store via gps ..."; "make reports not require
         // dash ends").
         release("0.6.96", "Diagnostics now go during the dash too, after Automate dash steps acts. Arriving by GPS is "

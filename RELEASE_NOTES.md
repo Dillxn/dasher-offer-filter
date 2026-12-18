@@ -1,3 +1,10 @@
+## 0.6.97 — "On my way" never at the customer's door
+
+Version 0.6.97 (code 189) answers the owner, 18 December 2026: "it just sent on my way to a customer when I was at their house." No report from that dash yet; the cause is inferred from the code. "On my way" could go up to 3 minutes after the pickup, and its other guards needed Dasher's own directions seen on the drop-off leg, Dasher's drop-off screen, or the customer's address found by the geocoder. A step held while the screen was off (0.6.88) is decided again once the phone is unlocked: after a short drive with the phone locked, that was at the door.
+
+- **Its moment (`Tracker.onTheWayPassed`, `ON_THE_WAY_WITHIN_MS` 90 s, `Proximity.drivenFromPickup`, `DeliveryLocation.ON_THE_WAY_MAX_METERS` 400 m).** It goes by itself only within 90 s of the pickup and while GPS does not place you more than 400 m past the store's pin (the store is known by then: its address, or your fix at its counter), nor near the customer. Later by the clock but still near the store, the directions open with no message; on the road or at the door, nothing. Its card is not shown past 400 m either.
+- Nothing new read, kept or sent: Terms 0.6.92, Privacy 0.6.96, notice 58 kept. No kept suite changed.
+
 ## 0.6.96 — Reports during the dash; arrival, the acknowledgement card and add-ons at the store
 
 Version 0.6.96 (code 188) answers the owner, 18 December 2026: "it's not auto arriving at store via gps. it erroneously wanted to send a greeting message before clicking arrived at store. I accepted an add on order while at the restaurant and it did not attempt to send a message to the new customer (same restaurant)", and "make reports not require dash ends". No report from that dash (the summary goes only once the dash ends); the causes are inferred from the code.

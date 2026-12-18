@@ -44,6 +44,8 @@ final class DeliveryLocation {
     static final float ARRIVAL_SPEED_MPS = 1.2f;
     static final float ARRIVAL_ACCURACY_METERS = 50f;
     static final double ARRIVAL_RADIUS_METERS = 110.0;
+    /** How far past the store's pin "On my way" may still go (0.6.97). */
+    static final double ON_THE_WAY_MAX_METERS = 400.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
     static final double MAX_GEOCODE_DISTANCE_METERS = 80_000.0;
     /** Half-width in degrees (~50 km) of the local bounding box biasing Geocoder lookups near the driver. */
@@ -170,6 +172,16 @@ final class DeliveryLocation {
         boolean hasLeftPickup() {
             return hasFix && pickupKnown && Double.isFinite(metersFromPickup)
                     && (metersFromPickup - fixAccuracyMeters >= 180.0);
+        }
+
+        /**
+         * Whether GPS places you well along the drive from the store (0.6.97; the owner: "it just sent on my way to a
+         * customer when I was at their house"): more than {@link #ON_THE_WAY_MAX_METERS} past the store's pin, the
+         * fix's accuracy aside. "On my way" is then too late.
+         */
+        boolean drivenFromPickup() {
+            return hasFix && pickupKnown && Double.isFinite(metersFromPickup)
+                    && metersFromPickup - fixAccuracyMeters > ON_THE_WAY_MAX_METERS;
         }
 
         /** True when GPS positively places the driver near the customer's drop-off destination. */
