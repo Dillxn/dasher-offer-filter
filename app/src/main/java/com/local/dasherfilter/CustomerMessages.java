@@ -61,6 +61,8 @@ final class CustomerMessages {
      * by anything else, is not sent at the end of a short drive.
      */
     static final long ON_THE_WAY_WITHIN_MS = 90_000L;
+    /** How long after an accept during a delivery a first-seen customer name is that order's (0.6.98). */
+    static final long NEW_ORDER_WINDOW_MS = 5 * 60_000L;
     /**
      * Arrival steps per pickup at most, and the wait after one Dasher did not take before the next may run (0.6.88:
      * 0.6.87 ran one, and one that came early left you without directions for the rest of the drive).
@@ -189,6 +191,12 @@ final class CustomerMessages {
         }
 
         /** The same facts with no customer name in the message's words (0.6.87): the send stays bound to the name. */
+        /** No name and no store: an order whose store this delivery has not read (0.6.98). */
+        DeliveryContext plain() {
+            return new DeliveryContext("", "", new ArrayList<>(), DropoffStyle.UNKNOWN, "", stacked, false,
+                    false, false, false, false, waitMinutes, seed, false, false, usedEmojis, null);
+        }
+
         DeliveryContext withoutName() {
             return new DeliveryContext("", storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
                     arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
@@ -962,6 +970,40 @@ final class CustomerMessages {
                     + "(\\d{1,3}(?:\\.\\d{1,2})?)\\s*mi(?:les?)?"
                     + "(?:\\s+away|\\s*[•·|)-]?\\s*\\d{1,3}\\s*(?:min|mins))?\\)?$");
 
+    private static final Pattern NAV_FEET = Pattern.compile("(?i)(?<![\\d.,])(\\d{1,4})\\s*(?:ft|feet)\\b");
+    private static final Pattern NAV_ARRIVING = Pattern.compile(
+            "(?i)arriv|destination|on (?:the|your) (?:right|left)");
+
+    /**
+     * Whether Dasher's own turn-by-turn directions say you are at their end (0.6.98): at most {@code maxMiles} to go
+     * (in miles or feet) and words of arriving ("Arriving", "Destination", "on the right"). A short distance alone
+     * can be the next turn's.
+     */
+    static boolean navSaysArrived(List<String> labels, double maxMiles) {
+        if (labels == null || labels.isEmpty() || !DasherScene.showsNavigation(labels)) return false;
+        boolean arriving = false;
+        Double near = null;
+        for (String rawLabel : labels) {
+            String raw = cleanLabel(rawLabel);
+            if (raw.isEmpty() || raw.length() > 60) continue;
+            if (NAV_ARRIVING.matcher(raw).find()) arriving = true;
+            Matcher mi = NAV_MILES.matcher(raw);
+            Matcher ft = NAV_FEET.matcher(raw);
+            try {
+                if (mi.find()) {
+                    double miles = Double.parseDouble(mi.group(1));
+                    near = near == null ? miles : Math.min(near, miles);
+                } else if (ft.find()) {
+                    double miles = Integer.parseInt(ft.group(1)) / 5280.0;
+                    near = near == null ? miles : Math.min(near, miles);
+                }
+            } catch (NumberFormatException ignored) {
+                // Not a distance.
+            }
+        }
+        return arriving && near != null && near <= maxMiles;
+    }
+
     static Double extractRemainingMiles(List<String> labels) {
         if (labels == null || labels.isEmpty()) return null;
         boolean nav = DasherScene.showsNavigation(labels);
@@ -1476,11 +1518,25 @@ final class CustomerMessages {
         final Prompt prompt;
         /** Whether GPS directions open after it (always for directions alone). */
         final boolean directions;
+        /**
+         * The acknowledgement of an order accepted during this delivery, to its newly named customer (0.6.98): sent
+         * by itself, no directions, and nothing of the current customer's steps marked.
+         */
+        final boolean newOrder;
 
         private AutoStep(Stage stage, Prompt prompt, boolean directions) {
+            this(stage, prompt, directions, false);
+        }
+
+        private AutoStep(Stage stage, Prompt prompt, boolean directions, boolean newOrder) {
             this.stage = stage;
             this.prompt = prompt;
             this.directions = directions;
+            this.newOrder = newOrder;
+        }
+
+        static AutoStep newOrder(Prompt prompt) {
+            return new AutoStep(prompt.stage, prompt, false, true);
         }
 
         static AutoStep message(Prompt prompt, boolean directions) {
@@ -1543,6 +1599,12 @@ final class CustomerMessages {
         private boolean namesHidden;
         /** The customer now followed is an add-on named on the at-store screen beside others (0.6.96). */
         private boolean addOnAtStore;
+        /** Until when a name first seen on Dasher's screens is a newly accepted order's customer (0.6.98). */
+        private long newOrderUntilMs = -1;
+        /** That customer, as written, while their acknowledgement is due ("" for none). */
+        private String newOrderName = "";
+        /** Customers an acknowledgement went to, or was tried for, on this delivery (lower case, memory only). */
+        private final Set<String> acknowledged = new HashSet<>();
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
         private boolean lastScreenAtStore;
         /**
@@ -1664,6 +1726,29 @@ final class CustomerMessages {
             if (showsAny(labels, STACKED_MARKERS, null) || hiddenNameRows(labels) >= 2) stacked = true;
             if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
 
+            // An order accepted during this delivery (0.6.98; the owner's dash of 18 December 2026, three orders, one
+            // hello): within its window, a customer name Dasher shows for the first time on this delivery, while the
+            // customer followed is named, is that order's customer. Their acknowledgement is due.
+            if (newOrderUntilMs >= 0 && uptimeMs <= newOrderUntilMs && newOrderName.isEmpty()
+                    && !customerFirstName.isEmpty()) {
+                String own = firstWordOf(config.dasherName);
+                String fresh = "";
+                int count = 0;
+                for (String name : customerNames(labels, false)) {
+                    String key = name.toLowerCase(Locale.US);
+                    if ((!own.isEmpty() && name.equalsIgnoreCase(own)) || name.equalsIgnoreCase(customerFirstName)
+                            || conversations.containsKey(key) || acknowledged.contains(key)) {
+                        continue;
+                    }
+                    fresh = name;
+                    count++;
+                }
+                if (count == 1) {
+                    newOrderName = fresh;
+                    newOrderUntilMs = -1;
+                }
+            }
+
             // A stacked delivery's next pickup (0.6.88): after this delivery was at a store, Dasher heads to one again:
             // another store, or on several orders the same store's next one still to mark arrived. That pickup is
             // tracked afresh: its directions, its arrival and its wait. Its customer, once named, is their own.
@@ -1715,6 +1800,8 @@ final class CustomerMessages {
                 }
                 customerFirstName = readCustomer;
                 addOnAtStore = false;
+                // Acknowledged as a new order already: no second hello on their way to the store.
+                if (acknowledged.contains(readCustomer.toLowerCase(Locale.US))) autoHandled.add(Stage.GREETING);
                 restoreConversation(pickup);
             }
 
@@ -2057,6 +2144,17 @@ final class CustomerMessages {
                           DeliveryLocation.Proximity proximity) {
             if (!active || !automating || config == null || !config.enabled || manualStage != null) return null;
             if (proximity != null) lastProximity = proximity;
+            if (!newOrderName.isEmpty()) {
+                String name = newOrderName;
+                newOrderName = "";
+                acknowledged.add(name.toLowerCase(Locale.US));
+                if (config.acknowledge && config.autoSend) {
+                    Prompt built = buildPrompt(Stage.GREETING, snapshot(uptimeMs).plain(), config, hourOfDay, 0,
+                            false);
+                    return AutoStep.newOrder(new Prompt(Stage.GREETING, built.badge, built.contextHint, built.message,
+                            built.variantIndex, built.variantCount, false, name));
+                }
+            }
             Stage at = detectedStage;
             if (at == null || autoSettleRemainingMs(uptimeMs) > 0) return null;
             if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
@@ -2202,6 +2300,11 @@ final class CustomerMessages {
             return customerFirstName;
         }
 
+        /** An offer left Dasher's screen as an accepted one leaves it (0.6.98): its customer may be named next. */
+        void noteOrderAccepted(long uptimeMs) {
+            if (active && !customerFirstName.isEmpty()) newOrderUntilMs = uptimeMs + NEW_ORDER_WINDOW_MS;
+        }
+
         /** Whether the customer followed is an add-on named beside others on the at-store screen (0.6.96). */
         boolean addOnAtStore() {
             return addOnAtStore && arrivedAtStore && !leftPickup;
@@ -2287,6 +2390,10 @@ final class CustomerMessages {
         void clear() {
             active = false;
             seed = 0;
+            newOrderUntilMs = -1;
+            newOrderName = "";
+            acknowledged.clear();
+            addOnAtStore = false;
             atStoreSinceMs = -1;
             arrivedAtStore = false;
             activelyShopping = false;

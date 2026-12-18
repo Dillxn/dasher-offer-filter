@@ -354,7 +354,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.96
+            Beta privacy policy, effective 18 December 2026 · for {app} 0.6.98
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -897,19 +897,20 @@ final class LegalTexts {
             Automate dash steps and customer messages did, in fixed words (a step sent, not sent and why, held \
             while the screen was off, a stacked delivery's next pickup), never a name, a message or a place; that \
             dash's decisions, with times counted from the dash's start; masked log lines only around those problems \
-            (from 0.6.88, also around a dash step that went wrong) (from 0.6.48 copied, on the phone, with that \
-            dash's counts once each problem's moment has passed, so they are not lost as the log rotates; they go \
-            when the summary is sent or discarded, or you clear history); any recent stop summary; and the offer \
-            timing study's rows for that dash. Never coordinates, place names, or an install or device identifier. \
-            From 0.6.56 it also sends one about a minute and a half after an offer whose pay was not read (on \
-            Dasher's screen, or seen only in Dasher's notification), and from 0.6.63 after an offer you accepted \
-            that did not set your minimums when it should have, covering the dash so far with the masked log lines \
-            around such offers, at most one every ten minutes; the summary at the dash's end then covers the rest. \
-            From 0.6.96 it also sends one about a minute after Automate dash steps or a customer message step acts \
-            (sent, not sent, an arrival), covering the dash so far in the same form, at most one every ten minutes, \
-            while the dash goes on; its log lines include, in fixed words and rounded distances, why GPS has not \
-            yet placed you at the store (never a coordinate or a place). At most forty a day (twelve before 0.6.96, \
-            three before 0.6.56). Turning it off discards summaries not yet sent and the timing study's data.
+            (from 0.6.88, also around a dash step that went wrong; from 0.6.98, around every dash step) (from \
+            0.6.48 copied, on the phone, with that dash's counts once each problem's moment has passed, so they are \
+            not lost as the log rotates; they go when the summary is sent or discarded, or you clear history); any \
+            recent stop summary; and the offer timing study's rows for that dash. Never coordinates, place names, \
+            or an install or device identifier. From 0.6.56 it also sends one about a minute and a half after an \
+            offer whose pay was not read (on Dasher's screen, or seen only in Dasher's notification), and from \
+            0.6.63 after an offer you accepted that did not set your minimums when it should have, covering the \
+            dash so far with the masked log lines around such offers, at most one every ten minutes; the summary at \
+            the dash's end then covers the rest. From 0.6.96 it also sends one about a minute after Automate dash \
+            steps or a customer message step acts (sent, not sent, an arrival), covering the dash so far in the \
+            same form, at most one every ten minutes, while the dash goes on; its log lines include, in fixed words \
+            and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a place). At \
+            most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off discards summaries not yet \
+            sent and the timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

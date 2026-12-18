@@ -289,6 +289,11 @@ final class CustomerMessageSender {
          * naming no one may be tried; the chat's own title must still name this customer.
          */
         boolean addOn;
+        /**
+         * The acknowledgement of an order accepted during this delivery, to its newly named customer (0.6.98): its
+         * Send marks nothing of the customer followed, and a stop leaves no card.
+         */
+        boolean newOrder;
         int helloRows = 1;
         /** The people the round's earlier chats named (lower case, memory only): never greeted twice. */
         java.util.Set<String> greeted = new java.util.HashSet<>();

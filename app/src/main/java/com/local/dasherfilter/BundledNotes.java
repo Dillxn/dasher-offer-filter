@@ -354,7 +354,8 @@ final class BundledNotes {
         // 0.6.96 (the owner, 18 December 2026: "make reports not require dash ends").
         notice(58, "With Share anonymous diagnostics on, the dash so far is also sent about a minute after Automate "
                 + "dash steps or a customer message step acts, at most every 10 minutes and 40 times a day, while you "
-                + "keep dashing; the summary at the dash's end covers the rest. Same masked content as before.");
+                + "keep dashing; the summary at the dash's end covers the rest. Same masked content as before, with the "
+                + "masked log lines around every dash step, not only one that went wrong.");
         // 0.6.81: optional GPS awareness relative to pickup store and customer drop-off for customer delivery messages.
         notice(54,
                 "Optional Customer delivery messages (off by default) can now use precise GPS in memory to track "
@@ -648,6 +649,11 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.6.98 (the owner, 18 December 2026: "please review the report and make the dash steps and messages system
+        // accurate and robust"; "I accepted 3 orders").
+        release("0.6.98", "Your touch now pauses a dash step instead of ending it: it picks up once you leave the "
+                + "phone alone. Orders you accept during a delivery get their acknowledgement, and the arrival step "
+                + "also starts when Dasher's own directions say you are there.");
         // 0.6.97 (the owner, 18 December 2026: "it just sent on my way to a customer when I was at their house").
         release("0.6.97", "\"On my way\" now goes only right after the pickup, near the store: never after a drive, "
                 + "even one made with the screen off.");

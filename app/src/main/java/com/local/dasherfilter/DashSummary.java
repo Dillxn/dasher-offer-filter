@@ -474,7 +474,9 @@ final class DashSummary {
         long at = System.currentTimeMillis();
         record(context, at, model -> {
             increment(model, "steps", kept);
-            if (problem) anomaly(model, at, "dash step: " + kept, null);
+            // Every step keeps the log lines around it (0.6.98: a dash whose steps were all stopped by touches came with
+            // none, and showed nothing of what Dasher did).
+            anomaly(model, at, (problem ? "dash step went wrong: " : "dash step: ") + kept, null);
         });
         partSoon(context);
     }

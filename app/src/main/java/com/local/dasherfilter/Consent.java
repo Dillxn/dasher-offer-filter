@@ -133,6 +133,7 @@ final class Consent {
     // 58 (0.6.96): with Share anonymous diagnostics on, the dash so far also goes about a minute after Automate dash
     // steps or a message step acts, at most every ten minutes, at most forty a day (the owner, 18 December 2026: "make
     // reports not require dash ends"); precedent 42 (0.6.56). The Privacy says it; the short points stay unchanged.
+    // 0.6.98 adds, under the same notice (no phone had accepted 58 yet), the log lines around every dash step.
     static final int VERSION = 58;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
