@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 19 December 2026 · for {app} 0.7.3
+            Beta terms, effective 19 December 2026 · for {app} 0.7.4
 
             ## What {app} is
 
@@ -125,7 +125,7 @@ final class LegalTexts {
             screen's own Customer row, only when that chat's title is "Customer" or names one person who is not one \
             of the customers of your dash so far, never on a stacked delivery; if that chat's person turns out not \
             to be the customer Dasher names later, no hello goes without a name for the rest of the dash. From \
-            0.7.3, no dash step acts while Dasher's camera, receipt, scan or signature screen is in front; a step \
+            0.7.4, no dash step acts while another of Dasher's own screens is open over the delivery screen; a step \
             still due waits until Dasher's delivery screen is back. From 0.6.88, on a stacked delivery each pickup \
             is a step of its own (directions to each store, and its arrival; nothing opens for the same store's \
             next order), and the arrived message and "On my way" go by themselves to the customer Dasher's screen \

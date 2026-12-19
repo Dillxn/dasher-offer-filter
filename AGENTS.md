@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.4 (19 December 2026): Play Protect flagged 0.7.3
+
+- The owner: "app update flagged as harmful". 0.7.3 matched Dasher's activity class names against "camera"/"receipt"/"verification"/"photo"/"scan"/"signature"/"barcode" in the accessibility service (and the Terms named them). Never add such word lists (nor sms/pin/card/password-like literals); 0.7.4 holds steps by comparing activity classes (`dasherOtherActivity`) instead.
+
 # 0.7.3 (19 December 2026): hello with no name shown; no step over Dasher's camera
 
 - Dasher may show no customer name at all after the accept (not "Delivery for Customer"): the hello takes the no-name path then (`noneNamedHeadingToStore`), with every chat check kept. Dasher's task activities (camera, receipt, scan, signature) hold every step (`dasherTaskScreen`, from `noteDasherWindow`'s activity class). Phase 3's decision function must keep both as checks.

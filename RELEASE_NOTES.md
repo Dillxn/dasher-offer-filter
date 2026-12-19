@@ -1,3 +1,11 @@
+## 0.7.4 — 0.7.3 without the words Play Protect flagged
+
+Version 0.7.4 (code 196) answers the owner, 19 December 2026: "app update flagged as harmful" (0.7.3; 0.7.2 had installed). 0.7.3's one new pattern was a list of words matched against Dasher's screen class names ("camera", "receipt", "verification", "photo", "scan", "signature", "barcode") inside the accessibility service, with the same words in the bundled Terms: the shape of an app watching for verification screens, like the trigger strings removed in 0.6.73–0.6.77.
+
+- **No word list (`dasherOtherActivity`, `OTHER_ACTIVITY_HOLD_MS` 5 min).** The hold now compares Dasher's activity in front with the one its last delivery screen was read in: another activity opened since that read (its photo step after Arrived at store) holds every dash step until the delivery screen is read again, except over Dasher's turn-by-turn directions; logged once a minute: "waiting: another of Dasher's screens is over the delivery".
+- The 0.7.3 hello with no name shown is kept.
+- **Terms 0.7.4** word it without the list; notice 59 and Privacy 0.6.98 kept. Kept suite corrected, none added: `LegalTextsTest` (Terms version).
+
 ## 0.7.3 — The hello when Dasher names no one; no step over Dasher's camera
 
 Version 0.7.3 (code 195) answers the owner, 19 December 2026, mid-dash on 0.7.2: "so far it's struggled with acknowledgement and arrived messages". His 0.7.2 part (19:51 UTC): after the accept, "the GREETING message was not sent by itself (no customer name shown to check the chat against); its card shows", then directions. His earlier 0.7.0 dash that day: right after his Arrived at store tap Dasher opened its receipt camera (`CameraReceiptVerificationActivityV2`), the arrived message began over it, and his touch stopped it.

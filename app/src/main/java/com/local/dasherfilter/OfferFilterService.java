@@ -3808,6 +3808,10 @@ public final class OfferFilterService extends AccessibilityService {
         boolean wasHeading = messageTracker.headingToStore();
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
+        if (!dasherFront.isEmpty()) {
+            deliveryActivity = dasherFront;
+            deliveryReadAt = now;
+        }
         // At the store before the GPS arrival step ran (0.6.96): kept as a problem, with the arrival watch's lines
         // before it, in the next report.
         if (wasHeading && atStore && messageSend == null && dashFlowReady() && !messageTracker.arrivalAttempted()
@@ -3889,23 +3893,29 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /**
-     * Dasher's last activity in front, by its short class name, and when it came (0.7.3): its camera and receipt
-     * screens are tasks of yours, and no step acts over them.
+     * Dasher's last activity in front, by its short class name, and when it came; and the activity its last delivery
+     * screen was read in (0.7.4). Another of Dasher's activities opened since that read (its photo step after Arrived at
+     * store, say) is a screen of yours: no step acts over it.
      */
     private volatile String dasherFront = "";
     private volatile long dasherFrontAt = -1;
-    /** How long a Dasher task screen holds the steps at most, if Dasher never names the screen after it. */
-    private static final long DASHER_TASK_HOLD_MS = 5 * 60_000L;
-    private long taskHoldNotedAt = -1;
+    private String deliveryActivity = "";
+    private long deliveryReadAt = -1;
+    /** How long another Dasher activity holds the steps at most, if Dasher never names the next one. */
+    private static final long OTHER_ACTIVITY_HOLD_MS = 5 * 60_000L;
+    private long otherActivityNotedAt = -1;
 
-    /** Whether Dasher's activity in front is one of its task screens: the camera, a receipt, a scan or a signature. */
-    private boolean dasherTaskScreen(long now) {
+    /**
+     * Whether Dasher opened another activity of its own since its delivery screen was last read, and is on it now
+     * (not its turn-by-turn directions).
+     */
+    private boolean dasherOtherActivity(long now) {
         String front = dasherFront;
-        if (front.isEmpty() || dasherFrontAt < 0 || now - dasherFrontAt > DASHER_TASK_HOLD_MS) return false;
-        String lower = front.toLowerCase(java.util.Locale.US);
-        return lower.contains("camera") || lower.contains("receipt") || lower.contains("verification")
-                || lower.contains("photo") || lower.contains("scan") || lower.contains("signature")
-                || lower.contains("barcode");
+        long at = dasherFrontAt;
+        if (front.isEmpty() || deliveryActivity.isEmpty() || at < 0 || at <= deliveryReadAt) return false;
+        if (now - at > OTHER_ACTIVITY_HOLD_MS || front.equals(deliveryActivity)) return false;
+        List<String> labels = sceneLabels;
+        return labels == null || !DasherScene.showsNavigation(labels);
     }
 
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
@@ -4058,13 +4068,13 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private void maybeAutoStep(List<String> labels, long now) {
         if (!dashFlowReady()) return;
-        // Dasher's camera or receipt screen is up (0.7.3; the owner's dash of 19 December 2026: the arrived message
-        // began over the receipt photo right after his Arrived at store tap, and his touch stopped it): nothing acts
-        // over it; steps still due go once Dasher's delivery screen is back.
-        if (messageSend == null && dasherTaskScreen(now)) {
-            if (taskHoldNotedAt < 0 || now - taskHoldNotedAt > 60_000L) {
-                taskHoldNotedAt = now;
-                DiagnosticLog.log(this, "dashflow", "waiting: Dasher's camera or receipt screen is up");
+        // Another of Dasher's screens is up over the delivery (0.7.4; the owner's dash of 19 December 2026: the arrived
+        // message began over Dasher's photo step right after his Arrived at store tap, and his touch stopped it):
+        // nothing acts over it; steps still due go once Dasher's delivery screen is back.
+        if (messageSend == null && dasherOtherActivity(now)) {
+            if (otherActivityNotedAt < 0 || now - otherActivityNotedAt > 60_000L) {
+                otherActivityNotedAt = now;
+                DiagnosticLog.log(this, "dashflow", "waiting: another of Dasher's screens is over the delivery");
             }
             scheduleDashFlow(now);
             return;
