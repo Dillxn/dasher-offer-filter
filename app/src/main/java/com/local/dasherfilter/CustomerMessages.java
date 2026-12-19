@@ -45,6 +45,8 @@ final class CustomerMessages {
     static final long CARD_SETTLE_MS = 2_000L;
     /** How long Dasher's at-store screen stands before the arrived message goes (0.6.87). */
     static final long ARRIVED_SETTLE_MS = 800L;
+    /** How long after Dasher shows you at the store the arrived message may still go by itself (0.7.9). */
+    static final long ARRIVED_WITHIN_MS = 3 * 60_000L;
     /**
      * How long a stage stands before Automate dash steps acts on it (0.6.93; the owner: "auto steps was too slow after
      * I accepted an order and I accidentally aborted it by interacting manually"): shorter than a card's settle.
@@ -1916,6 +1918,16 @@ final class CustomerMessages {
 
             Stage stage = detectStage(labels, atStoreSinceMs >= 0, leftPickup, atStoreWaitMs, storeDelayCue,
                     proximity, remainingMiles);
+            // Dasher's own directions opened after you reached the store, not to a store (0.7.9; the owner: "it just
+            // missed the ... pickedup/omw messages": he confirms the pickup and opens Directions at once, and his
+            // drive showed no drop-off screen until 400 m past the store): Dasher routes to the customer only once
+            // the pickup is confirmed, so this is the pickup, seen while you are still at the store.
+            if (stage != Stage.ON_THE_WAY && stage != Stage.DROP_OFF && !pickup && arrivedAtStore && !leftPickup
+                    && (DasherScene.showsNavigation(labels) || CustomerMessageSender.isInAppNavScreen(labels))
+                    && !showsAny(labels, HEADING_TO_PICKUP_LABELS, HEADING_TO_PICKUP_PREFIXES)) {
+                stage = Stage.ON_THE_WAY;
+                skipNote("pickup-by-directions", "picked up: Dasher's directions to the customer opened at the store");
+            }
             if (stage == Stage.ON_THE_WAY || stage == Stage.DROP_OFF) {
                 leftPickup = true;
             }
@@ -2200,6 +2212,14 @@ final class CustomerMessages {
                         skipNote("arrived-once", "arrived message: not sent, one already went at this store");
                         return null;
                     }
+                    // Only near the moment you reached the store (0.7.9: the owner's dash of 19 December 2026, a phone
+                    // asleep right after his Arrived at store tap held the message ten minutes, and it began as he
+                    // woke the phone to confirm the pickup): after ARRIVED_WITHIN_MS it is left out.
+                    if (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs > ARRIVED_WITHIN_MS) {
+                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ARRIVED);
+                        skipNote("arrived-late", "arrived message: not sent, 3 minutes at the store passed first");
+                        return null;
+                    }
                     // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
                     // (0.6.88): a stacked delivery's next customer, named on their drop-off screen, never gets it.
                     if (!lastScreenAtStore) return null;
@@ -2407,6 +2427,8 @@ final class CustomerMessages {
                 case GREETING:
                     return !leftPickup && !arrivedAtStore;
                 case ARRIVED:
+                    return !leftPickup && arrivedAtStore
+                            && (atStoreSinceMs < 0 || android.os.SystemClock.uptimeMillis() - atStoreSinceMs <= ARRIVED_WITHIN_MS);
                 case WAITING_UPDATE:
                     return !leftPickup && arrivedAtStore;
                 case ON_THE_WAY:

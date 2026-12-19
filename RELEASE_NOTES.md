@@ -1,3 +1,11 @@
+## 0.7.9 — The pickup seen when you open directions; no late arrived message
+
+Version 0.7.9 (code 201) answers the owner, 19 December 2026: "it just missed the arrived at and pickedup/omw messages". His reports (still 0.7.6 on the phone): GPS's arrival waited on his own taps and he tapped Arrived at store first; the arrived message began ten minutes later, as he woke the phone to confirm the pickup (it had waited for the screen), and his touch stopped it; "On my way" was skipped because the pickup was first seen 400 m past the store, no drop-off screen having shown while he drove under Dasher's directions.
+
+- **The pickup by Dasher's directions (`Tracker.onRouteScreen`).** Dasher's own turn-by-turn directions opened after you reached the store, not heading to a store, are the pickup: Dasher routes to the customer only once it is confirmed. "On my way" is then due while you are still parked at the store, and goes over the directions as 0.7.1 allows. Logged and in the report: "picked up: Dasher's directions to the customer opened at the store".
+- **The arrived message only near its moment (`ARRIVED_WITHIN_MS` 3 min).** More than 3 minutes after Dasher showed you at the store (the phone asleep meanwhile, say), it is left out, with a note, and a send held while the screen was off no longer goes then.
+- **Terms 0.7.9** say both; notice 59 and Privacy 0.7.8 kept. Kept suite corrected, none added: `LegalTextsTest` (Terms version).
+
 ## 0.7.8 — Steps on signals, not timers; arrival that tries again and tells why
 
 Version 0.7.8 (code 200) answers the owner, 19 December 2026: "it did not reliably arrive at store automatically or send arrival message" and "i think in general it's step automation is too slow. maybe base it on signals than a guessed delay". His reports: on 0.7.0 the arrival step left the directions and found no Arrived at store, gave up, and the next try was 90 s away (he tapped it himself); on 0.7.2 GPS tapped Arrived at store and Dasher did not show him at the store for a minute. Each step waited on a 3 s timed look at the phone's last fix, then fixed waits.
