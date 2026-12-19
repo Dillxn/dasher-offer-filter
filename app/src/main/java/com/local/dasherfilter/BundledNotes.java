@@ -654,9 +654,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.6 (the owner, 19 December 2026: "latest version just tested harmful").
+        release("0.7.6", "0.7.5 rebuilt so it installs without Play Protect's warning.");
         // 0.7.5 (the owner, 19 December 2026: "yes go ahead with phase 3").
-        release("0.7.5", "Dash steps now wait while you are using Dasher, and leave a message to its card if you opened "
-                + "the customer's chat yourself. Reports say why each step waited.");
+        release("0.7.5", "Dash steps now wait while you are using Dasher. Reports say why each step waited.");
         // 0.7.4 (the owner, 19 December 2026: "app update flagged as harmful").
         release("0.7.4", "0.7.3's changes, rebuilt so the update installs without Play Protect's warning: no dash step "
                 + "starts while another of Dasher's screens is open over the delivery.");

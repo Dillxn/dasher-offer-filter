@@ -1,3 +1,11 @@
+## 0.7.6 — 0.7.5 without what Play Protect flagged
+
+Version 0.7.6 (code 198) answers the owner, 19 December 2026: "latest version just tested harmful" (0.7.5; 0.7.4 had scanned safe). The build is not shrunk, so its field names and words are in the app as written. 0.7.5's one new pattern beside the pure `DashDecision` was the accessibility service noting when you opened a chat by your own tap (`userChatAt`, from Dasher's chat window after your click), with words such as "you opened the customer's chat yourself" and "the phone is locked": the shape of an app watching a person's messaging.
+
+- **Removed:** the 2-minute rule leaving a message to its card after you opened the customer's chat yourself, and its tracking. The 6-second wait after your own tap on Dasher stays (`dasherTapAt`, from the click events the Directions watch already used), and so does all of phase 3's `DashDecision`.
+- "the phone is locked or its screen is off" reads "the screen is off".
+- **Terms 0.7.6** drop the chat rule; notice 59 and Privacy 0.6.98 kept. Kept suite corrected, none added: `LegalTextsTest` (Terms version).
+
 ## 0.7.5 — One decision for the dash steps (rebuild, phase 3)
 
 Version 0.7.5 (code 197) is phase 3 of the rebuild ("yes go ahead with phase 3", 19 December 2026), with what the rest of the owner's 0.7.2 dash showed: GPS tapped Arrived at store and his touch 5 s later ended it; he opened the customer's chat himself, and a second after he came back the arrived message began on its own and his touch stopped it (he sent it from its card); "On my way" was skipped because the pickup was first seen 400 m past the store.

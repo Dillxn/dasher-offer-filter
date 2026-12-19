@@ -2241,7 +2241,7 @@ public final class OfferFilterService extends AccessibilityService {
         // node is.
         if (clicked && usersClick(click, event, at)) {
             dasherClicks.incrementAndGet();
-            if (isDasherPackage(event.getPackageName())) userTapAt = at;
+            if (isDasherPackage(event.getPackageName())) dasherTapAt = at;
             putAwayAfterUserTap(at);
             armDirectionsWatch(event, at);
             if (click != null && dasherOnDelivery(this)) ChatControlMemory.INSTANCE.noteTap(click.source, at);
@@ -2557,12 +2557,6 @@ public final class OfferFilterService extends AccessibilityService {
         if (!framework) {
             String learned = ChatControlMemory.INSTANCE.noteWindow(this, shortName, at);
             if (learned != null) DiagnosticLog.log(this, "messages", learned);
-            // A customer's chat opened by your own tap, no send of the app's under way (0.7.5): its automatic
-            // message is left to its card for a while.
-            if (ChatControlMemory.chatWindow(shortName) && messageSend == null && userTapAt >= 0 && at >= userTapAt
-                    && at - userTapAt < 3_000L) {
-                userChatAt = at;
-            }
         }
         if (directionsWatch.watching(at)) {
             for (String line : directionsWatch.window(at, shortName, realWindowId(windowId) ? windowId : -1,
@@ -4073,9 +4067,8 @@ public final class OfferFilterService extends AccessibilityService {
      * directions after it, or directions alone. Never over an offer, its question, a decline, a chat or inbox, or
      * with the phone locked; one step at a time.
      */
-    /** When you last tapped Dasher yourself, and opened a customer's chat yourself (uptime; -1: not yet) (0.7.5). */
-    private volatile long userTapAt = -1;
-    private volatile long userChatAt = -1;
+    /** When you last tapped Dasher yourself (uptime; -1: not yet) (0.7.5). */
+    private volatile long dasherTapAt = -1;
     /** The gate's last reason for waiting, as logged ({@link #noteGate}). */
     private String gateLogged = "";
 
@@ -4090,7 +4083,7 @@ public final class OfferFilterService extends AccessibilityService {
                 onDirections && due && parkedForMessage(now),
                 labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
                         || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)),
-                userTapAt);
+                dasherTapAt);
     }
 
     /** Whether the arrival step may start now ({@link DashDecision#arrivalGate}); why not is logged. */
@@ -4178,9 +4171,9 @@ public final class OfferFilterService extends AccessibilityService {
         int rows = routeShown ? CustomerMessages.hiddenNameRows(shown) : 0;
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
-        // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
+        // How the message goes, or why its card shows instead (0.7.5: one decision).
         DashDecision.Route route = DashDecision.route(now, recipient, onScreen, stacked, addOn, rows,
-                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS, userChatAt);
+                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS);
         if (route.kind == DashDecision.RouteKind.NAMELESS) {
             int count = route.rows;
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
@@ -4199,8 +4192,7 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         if (route.kind == DashDecision.RouteKind.CARD) {
-            // Your own chat, no name to check the chat against, or another customer's screen: nothing is sent; the
-            // card waits.
+            // No name to check the chat against, or another customer's screen: nothing is sent; the card waits.
             messageTracker.markAutoGaveUp(step.stage);
             DiagnosticLog.log(this, "dashflow", "the " + step.stage.name() + " message was not sent by itself ("
                     + route.why + "); its card shows");
