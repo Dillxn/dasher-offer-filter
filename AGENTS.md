@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.5 (19 December 2026): the rebuild, phase 3: one decision
+
+- `DashDecision.gate`/`arrivalGate`/`route` decide whether a step runs, or why not, and how its message goes. Add new conditions there (as a `Situation` field and one check with a fixed reason), never as another early return in `maybeAutoStep`/`dashFlowCheck`. Still outside it: which stage is due (`Tracker.autoStep`) and the arrival timers (GPS dwell, nav dwell); phase 4 makes reports replayable, then `autoStep`'s choice moves in.
+
 # 0.7.4 (19 December 2026): Play Protect flagged 0.7.3
 
 - The owner: "app update flagged as harmful". 0.7.3 matched Dasher's activity class names against "camera"/"receipt"/"verification"/"photo"/"scan"/"signature"/"barcode" in the accessibility service (and the Terms named them). Never add such word lists (nor sms/pin/card/password-like literals); 0.7.4 holds steps by comparing activity classes (`dasherOtherActivity`) instead.

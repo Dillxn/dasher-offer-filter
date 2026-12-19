@@ -2241,6 +2241,7 @@ public final class OfferFilterService extends AccessibilityService {
         // node is.
         if (clicked && usersClick(click, event, at)) {
             dasherClicks.incrementAndGet();
+            if (isDasherPackage(event.getPackageName())) userTapAt = at;
             putAwayAfterUserTap(at);
             armDirectionsWatch(event, at);
             if (click != null && dasherOnDelivery(this)) ChatControlMemory.INSTANCE.noteTap(click.source, at);
@@ -2556,6 +2557,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (!framework) {
             String learned = ChatControlMemory.INSTANCE.noteWindow(this, shortName, at);
             if (learned != null) DiagnosticLog.log(this, "messages", learned);
+            // A customer's chat opened by your own tap, no send of the app's under way (0.7.5): its automatic
+            // message is left to its card for a while.
+            if (ChatControlMemory.chatWindow(shortName) && messageSend == null && userTapAt >= 0 && at >= userTapAt
+                    && at - userTapAt < 3_000L) {
+                userChatAt = at;
+            }
         }
         if (directionsWatch.watching(at)) {
             for (String line : directionsWatch.window(at, shortName, realWindowId(windowId) ? windowId : -1,
@@ -4066,54 +4073,71 @@ public final class OfferFilterService extends AccessibilityService {
      * directions after it, or directions alone. Never over an offer, its question, a decline, a chat or inbox, or
      * with the phone locked; one step at a time.
      */
+    /** When you last tapped Dasher yourself, and opened a customer's chat yourself (uptime; -1: not yet) (0.7.5). */
+    private volatile long userTapAt = -1;
+    private volatile long userChatAt = -1;
+    /** The gate's last reason for waiting, as logged ({@link #noteGate}). */
+    private String gateLogged = "";
+
+    /** Everything {@link DashDecision} looks at, read now (0.7.5). */
+    private DashDecision.Situation dashSituation(List<String> labels, long now) {
+        boolean onDirections = messageCardHeldForDriving();
+        boolean due = messageTracker.dueOverDirections(now);
+        boolean held = hasHeld();
+        return new DashDecision.Situation(now, dashFlowReady(), messageSend != null, offerOnScreen,
+                readShowsQuestion, decliningOffer != null, phoneReadable(), dasherOtherActivity(now), held,
+                held && heldSince >= 0 && now - heldSince > HELD_SEND_MS, isRouteForMessages(), onDirections, due,
+                onDirections && due && parkedForMessage(now),
+                labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
+                        || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)),
+                userTapAt);
+    }
+
+    /** Whether the arrival step may start now ({@link DashDecision#arrivalGate}); why not is logged. */
+    private boolean arrivalMayStart(long now) {
+        DashDecision.Gate gate = DashDecision.arrivalGate(dashSituation(sceneLabels, now));
+        if (gate.goes()) return true;
+        noteGate("arrival: " + gate.why);
+        return false;
+    }
+
+    /** Logs why the automation waits, once each time the reason changes (0.7.5: a step not run says why). */
+    private void noteGate(String why) {
+        if (why == null || why.equals(gateLogged)) return;
+        gateLogged = why;
+        if (!why.isEmpty()) DiagnosticLog.log(this, "dashflow", "waiting: " + why);
+    }
+
     private void maybeAutoStep(List<String> labels, long now) {
-        if (!dashFlowReady()) return;
-        // Another of Dasher's screens is up over the delivery (0.7.4; the owner's dash of 19 December 2026: the arrived
-        // message began over Dasher's photo step right after his Arrived at store tap, and his touch stopped it):
-        // nothing acts over it; steps still due go once Dasher's delivery screen is back.
-        if (messageSend == null && dasherOtherActivity(now)) {
-            if (otherActivityNotedAt < 0 || now - otherActivityNotedAt > 60_000L) {
-                otherActivityNotedAt = now;
-                DiagnosticLog.log(this, "dashflow", "waiting: another of Dasher's screens is over the delivery");
+        // One decision (0.7.5, phase 3): whether a step may run now, or why not.
+        DashDecision.Gate gate = DashDecision.gate(dashSituation(labels, now));
+        if (gate.verdict == DashDecision.Verdict.DROP_HELD) {
+            endHeld();
+            gate = DashDecision.gate(dashSituation(labels, now));
+        }
+        if (gate.verdict == DashDecision.Verdict.OFF) return;
+        if (!gate.goes()) {
+            // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88);
+            // a phone readable again with no wait started starts it (an unlock missed).
+            if (gate.verdict == DashDecision.Verdict.HELD && phoneReadable() && heldReadableSince < 0) {
+                heldPhoneBack(now);
             }
+            if (gate.helloBlockedByDirections) {
+                messageTracker.setAutomating(true);
+                messageTracker.noteHelloBlockedByDirections();
+                for (String skipped : messageTracker.takeStepNotes()) {
+                    DiagnosticLog.log(this, "dashflow", skipped);
+                    DashSummary.dashStep(this, skipped, false);
+                }
+            }
+            noteGate(gate.why);
             scheduleDashFlow(now);
             return;
         }
-        // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88): one
-        // held past its time is dropped, and a phone readable again with no wait started starts it (an unlock missed).
-        if (hasHeld()) {
-            if (heldSince >= 0 && now - heldSince > HELD_SEND_MS) {
-                endHeld();
-            } else {
-                if (phoneReadable() && heldReadableSince < 0) heldPhoneBack(now);
-                scheduleDashFlow(now);
-                return;
-            }
-        }
-        // Over Dasher's turn-by-turn directions only while GPS shows you parked, right after the accept or the pickup
-        // (0.7.1): the send leaves them and opens them again after.
-        boolean overDirections = messageSend == null && messageCardHeldForDriving() && !offerOnScreen
-                && !readShowsQuestion && decliningOffer == null && messageTracker.dueOverDirections(now)
-                && parkedForMessage(now);
-        if (overDirections) {
+        noteGate("");
+        if (gate.verdict == DashDecision.Verdict.GO_OVER_DIRECTIONS) {
             DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
                     + "then the directions again");
-        }
-        // Otherwise never while Dasher shows turn-by-turn directions: you are driving, and a send would leave them.
-        if (!overDirections && messageSend == null && messageCardHeldForDriving() && isRouteForMessages()) {
-            messageTracker.setAutomating(true);
-            messageTracker.noteHelloBlockedByDirections();
-            for (String skipped : messageTracker.takeStepNotes()) {
-                DiagnosticLog.log(this, "dashflow", skipped);
-                DashSummary.dashStep(this, skipped, false);
-            }
-        }
-        if (messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null
-                || !phoneReadable() || (!overDirections && (!isRouteForMessages() || messageCardHeldForDriving()))
-                || (labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
-                        || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)))) {
-            scheduleDashFlow(now);
-            return;
         }
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         messageTracker.setAutomating(true);
@@ -4151,13 +4175,14 @@ public final class OfferFilterService extends AccessibilityService {
         boolean addOn = step.stage == CustomerMessages.Stage.ARRIVED && messageTracker.addOnAtStore() && routeShown
                 && !recipient.isEmpty() && CustomerMessages.customerNamesOn(shown)
                         .contains(recipient.toLowerCase(java.util.Locale.US));
-        boolean stale = !recipient.isEmpty() && !addOn && (stacked ? !onScreen.equalsIgnoreCase(recipient)
-                : !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient));
         int rows = routeShown ? CustomerMessages.hiddenNameRows(shown) : 0;
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
-        if (recipient.isEmpty() && !stale && (namelessHelloAllowed(step.stage, now) || stackHello)) {
-            int count = stackHello ? Math.min(rows, MAX_STACK_HELLOS) : 1;
+        // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
+        DashDecision.Route route = DashDecision.route(now, recipient, onScreen, stacked, addOn, rows,
+                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS, userChatAt);
+        if (route.kind == DashDecision.RouteKind.NAMELESS) {
+            int count = route.rows;
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
             messageSend.nameless = true;
             messageSend.earlier = earlierCustomers(now);
@@ -4173,13 +4198,13 @@ public final class OfferFilterService extends AccessibilityService {
             scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
             return;
         }
-        if (recipient.isEmpty() || stale) {
-            // No name to check the chat against, or another customer's screen: nothing is sent; the card waits.
+        if (route.kind == DashDecision.RouteKind.CARD) {
+            // Your own chat, no name to check the chat against, or another customer's screen: nothing is sent; the
+            // card waits.
             messageTracker.markAutoGaveUp(step.stage);
             DiagnosticLog.log(this, "dashflow", "the " + step.stage.name() + " message was not sent by itself ("
-                    + (stale ? (stacked && onScreen.isEmpty() ? "a stacked delivery's screen naming no one customer"
-                            : "the customer changed") : "no customer name shown to check the chat against")
-                    + "); its card shows");
+                    + route.why + "); its card shows");
+            DashSummary.dashStep(this, stepWord(step.stage) + ": card, " + route.why, false);
             if (step.directions) {
                 startDirections(step.stage, now, "the " + step.stage.name() + " step, its message left to you", false);
             } else {
@@ -4326,7 +4351,7 @@ public final class OfferFilterService extends AccessibilityService {
                 && messageTracker.pickupLegSameStore() && !messageTracker.arrivalAttempted()
                 && !messageTracker.arrivalWaiting(now) && screen.area != null && sceneLabels != null
                 && CustomerMessages.showsArriveControl(sceneLabels) && !DasherScene.showsNavigation(sceneLabels)
-                && phoneReadable() && !offerOnScreen && !readShowsQuestion && decliningOffer == null) {
+                && arrivalMayStart(now)) {
             DiagnosticLog.log(this, "dashflow", "the same store's next order asks for Arrived at store again: "
                     + "tapping it now");
             startArrival(deliveryLocation.current(this), now);
@@ -4348,8 +4373,7 @@ public final class OfferFilterService extends AccessibilityService {
                     && !here.drivenFromPickup();
             if (navHere && !here.arrivedAtPickup()) {
                 if (navHereSince < 0) navHereSince = now;
-                if (now - navHereSince >= ARRIVAL_NAV_DWELL_MS && phoneReadable()
-                        && !offerOnScreen && !readShowsQuestion && decliningOffer == null) {
+                if (now - navHereSince >= ARRIVAL_NAV_DWELL_MS && arrivalMayStart(now)) {
                     navHereSince = -1;
                     DiagnosticLog.log(this, "dashflow", "Dasher's directions put you at the store, stopped: "
                             + "the arrival step starts");
@@ -4365,8 +4389,7 @@ public final class OfferFilterService extends AccessibilityService {
                 if (arrivalSeenSince < 0 || moved) {
                     arrivalSeenSince = now;
                     arrivalSeenMeters = here.metersFromPickup;
-                } else if (now - arrivalSeenSince >= ARRIVAL_DWELL_MS && phoneReadable()
-                        && !offerOnScreen && !readShowsQuestion && decliningOffer == null) {
+                } else if (now - arrivalSeenSince >= ARRIVAL_DWELL_MS && arrivalMayStart(now)) {
                     startArrival(here, now);
                     return;
                 }
@@ -6437,6 +6460,19 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /** A step's name in the after-dash summary, in fixed words (0.6.88): never a name, a message or a place. */
+    /** A stage's message in the summary's words. */
+    private static String stepWord(CustomerMessages.Stage stage) {
+        if (stage == null) return "message";
+        switch (stage) {
+            case GREETING: return "hello";
+            case ARRIVED: return "arrived message";
+            case WAITING_UPDATE: return "store wait message";
+            case ON_THE_WAY: return "on my way";
+            case DROP_OFF: return "drop-off message";
+            default: return "message";
+        }
+    }
+
     private static String dashStepName(CustomerMessageSender.Session session) {
         if (session.arriving) return "arrival";
         if (session.text.isEmpty()) return "directions";
