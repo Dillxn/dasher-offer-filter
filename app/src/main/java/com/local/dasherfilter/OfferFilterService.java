@@ -2506,6 +2506,10 @@ public final class OfferFilterService extends AccessibilityService {
     private void noteDasherWindow(AccessibilityEvent event, long at) {
         CharSequence named = event.getClassName();
         if (named != null && named.length() > 0) directionsWindow(named.toString(), event.getWindowId(), at);
+        if (named != null && named.toString().endsWith("Activity") && !frameworkClass(named.toString())) {
+            dasherFront = shortClass(named.toString());
+            dasherFrontAt = at;
+        }
         boolean watching = false;
         for (LaunchWatch watch : launches) {
             if (at - watch.at < LAUNCH_VERDICT_MS) watching = true;
@@ -3880,8 +3884,28 @@ public final class OfferFilterService extends AccessibilityService {
      * (none named yet), the delivery is not stacked, and no earlier nameless hello of the dash went astray.
      */
     private boolean namelessHelloAllowed(CustomerMessages.Stage stage, long now) {
-        return stage == CustomerMessages.Stage.GREETING && messageTracker.namesHidden() && !messageTracker.isStacked()
-                && now >= namelessOffUntil;
+        return stage == CustomerMessages.Stage.GREETING && !messageTracker.isStacked() && now >= namelessOffUntil
+                && (messageTracker.namesHidden() || messageTracker.noneNamedHeadingToStore());
+    }
+
+    /**
+     * Dasher's last activity in front, by its short class name, and when it came (0.7.3): its camera and receipt
+     * screens are tasks of yours, and no step acts over them.
+     */
+    private volatile String dasherFront = "";
+    private volatile long dasherFrontAt = -1;
+    /** How long a Dasher task screen holds the steps at most, if Dasher never names the screen after it. */
+    private static final long DASHER_TASK_HOLD_MS = 5 * 60_000L;
+    private long taskHoldNotedAt = -1;
+
+    /** Whether Dasher's activity in front is one of its task screens: the camera, a receipt, a scan or a signature. */
+    private boolean dasherTaskScreen(long now) {
+        String front = dasherFront;
+        if (front.isEmpty() || dasherFrontAt < 0 || now - dasherFrontAt > DASHER_TASK_HOLD_MS) return false;
+        String lower = front.toLowerCase(java.util.Locale.US);
+        return lower.contains("camera") || lower.contains("receipt") || lower.contains("verification")
+                || lower.contains("photo") || lower.contains("scan") || lower.contains("signature")
+                || lower.contains("barcode");
     }
 
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
@@ -4034,6 +4058,17 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private void maybeAutoStep(List<String> labels, long now) {
         if (!dashFlowReady()) return;
+        // Dasher's camera or receipt screen is up (0.7.3; the owner's dash of 19 December 2026: the arrived message
+        // began over the receipt photo right after his Arrived at store tap, and his touch stopped it): nothing acts
+        // over it; steps still due go once Dasher's delivery screen is back.
+        if (messageSend == null && dasherTaskScreen(now)) {
+            if (taskHoldNotedAt < 0 || now - taskHoldNotedAt > 60_000L) {
+                taskHoldNotedAt = now;
+                DiagnosticLog.log(this, "dashflow", "waiting: Dasher's camera or receipt screen is up");
+            }
+            scheduleDashFlow(now);
+            return;
+        }
         // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88): one
         // held past its time is dropped, and a phone readable again with no wait started starts it (an unlock missed).
         if (hasHeld()) {

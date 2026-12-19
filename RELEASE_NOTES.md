@@ -1,3 +1,11 @@
+## 0.7.3 — The hello when Dasher names no one; no step over Dasher's camera
+
+Version 0.7.3 (code 195) answers the owner, 19 December 2026, mid-dash on 0.7.2: "so far it's struggled with acknowledgement and arrived messages". His 0.7.2 part (19:51 UTC): after the accept, "the GREETING message was not sent by itself (no customer name shown to check the chat against); its card shows", then directions. His earlier 0.7.0 dash that day: right after his Arrived at store tap Dasher opened its receipt camera (`CameraReceiptVerificationActivityV2`), the arrived message began over it, and his touch stopped it.
+
+- **The hello when Dasher names no one (`Tracker.noneNamedHeadingToStore`, `namelessHelloAllowed`).** On a single delivery heading to the store whose screens name no customer at all (not only "Delivery for Customer"), the hello takes the 0.6.88 no-name path: only an unnamed chat control in the delivery's own Customer row (or the learned chat control), a screen naming no one, and a chat titled "Customer" or one person who is none of the dash's earlier customers. Where Dasher offers no such control, the log says what it offered, and the card shows as before.
+- **No step over Dasher's camera or receipt screens (`dasherTaskScreen`, `DASHER_TASK_HOLD_MS` 5 min).** While Dasher's activity in front is its camera, receipt, verification, photo, scan, signature or barcode screen, no dash step starts; one still due goes once Dasher's delivery screen is back. Logged once a minute: "waiting: Dasher's camera or receipt screen is up".
+- **Terms 0.7.3** say both; nothing new read, kept or sent, so notice 59 and Privacy 0.6.98 are kept (precedent 0.6.85). Kept suite corrected, none added: `LegalTextsTest` (Terms version).
+
 ## 0.7.2 — One delivery model: each order with its own messages (rebuild, phase 2)
 
 Version 0.7.2 (code 194) is phase 2 of the rebuild the owner approved, 18 December 2026 ("go ahead with phase 2", 19 December 2026).

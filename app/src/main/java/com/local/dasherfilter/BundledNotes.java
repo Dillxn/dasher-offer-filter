@@ -654,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.3 (the owner, 19 December 2026: "so far it's struggled with acknowledgement and arrived messages").
+        release("0.7.3", "The hello now goes when Dasher shows no customer name at all after you accept, through the "
+                + "same checked Customer chat. No dash step starts while Dasher's camera or receipt screen is up.");
         // 0.7.2 (the owner, 19 December 2026: "go ahead with phase 2").
         release("0.7.2", "Each order of a delivery now keeps its own record of the messages sent, so switching between "
                 + "customers on a stacked delivery can no longer resend or skip one.");

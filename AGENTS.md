@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.3 (19 December 2026): hello with no name shown; no step over Dasher's camera
+
+- Dasher may show no customer name at all after the accept (not "Delivery for Customer"): the hello takes the no-name path then (`noneNamedHeadingToStore`), with every chat check kept. Dasher's task activities (camera, receipt, scan, signature) hold every step (`dasherTaskScreen`, from `noteDasherWindow`'s activity class). Phase 3's decision function must keep both as checks.
+
 # 0.7.2 (19 December 2026): the rebuild, phase 2: one delivery model
 
 - `DeliveryModel` (immutable orders, each with its `Ledger`, phase and acknowledged flag; the delivery's `acceptedDuring` and `arrivedLeg`) replaces the Tracker's per-customer sets, `conversations`, `acknowledged`, `ordersAcceptedDuring` and `arrivedSentLeg`. Switch customers only with `Tracker.follow`/`DeliveryModel.follow`/`followUnnamed`; never clear a ledger. Store, items and drop-off style still live in Tracker fields and are saved into the order on a switch; screen-progress flags (`leftPickup`, `arrivedAtStore`, `detectedStage` …) are still Tracker state: phase 3 folds them, with the guards, into one decision function over the model.

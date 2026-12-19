@@ -2348,6 +2348,16 @@ final class CustomerMessages {
             return namesHidden && customerFirstName.isEmpty();
         }
 
+        /**
+         * Whether this delivery, on its way to the store, names no customer at all (0.7.3; the owner: "so far it's
+         * struggled with acknowledgement": Dasher's screen after his accept showed no name, worded other than "Delivery
+         * for Customer", so the hello was left to its card). The hello then goes as with a hidden name: only through an
+         * unnamed control in the delivery's own Customer row, into a chat titled Customer or one new person.
+         */
+        boolean noneNamedHeadingToStore() {
+            return active && customerFirstName.isEmpty() && !stacked && headingToStore();
+        }
+
         /** The hello's chat, opened with no name to check (0.6.88), showed this one person ("" for none). */
         void noteNamelessChat(String name) {
             namelessChatName = name == null ? "" : name.trim().toLowerCase(Locale.US);
