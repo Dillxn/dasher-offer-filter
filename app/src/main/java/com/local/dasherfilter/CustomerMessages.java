@@ -1581,15 +1581,15 @@ final class CustomerMessages {
         private long stageSinceMs = -1;
         private Stage manualStage;
         private DeliveryLocation.Proximity lastProximity;
-        private final EnumSet<Stage> sent = EnumSet.noneOf(Stage.class);
-        private final EnumSet<Stage> dismissed = EnumSet.noneOf(Stage.class);
-        private final Set<String> usedEmojis = new LinkedHashSet<>();
+        /**
+         * The delivery's orders, each customer's with its own message ledger (0.7.2, phase 2): what was sent, skipped,
+         * started and given up for whom, who was acknowledged, and which store visit had its arrived message.
+         */
+        private DeliveryModel model = DeliveryModel.EMPTY;
+        /** The orders as last logged ({@link #takeOrdersLine}). */
+        private String ordersLogged = "";
         /** Whether Automate dash steps is on (0.6.87): its stages go without a card unless it gave up on one. */
         private boolean automating;
-        /** Stages Automate dash steps has started on this customer's delivery (each at most once). */
-        private final EnumSet<Stage> autoHandled = EnumSet.noneOf(Stage.class);
-        /** Stages it could not send (no name, your touch, no chat): their cards show instead. */
-        private final EnumSet<Stage> autoGaveUp = EnumSet.noneOf(Stage.class);
         /**
          * Arrival steps (leave directions, tap Arrived at store) run for this pickup: a second only after one Dasher did
          * not take, {@link #ARRIVAL_RETRY_MS} later (0.6.88), {@link #MAX_ARRIVAL_ATTEMPTS} at most.
@@ -1597,16 +1597,10 @@ final class CustomerMessages {
         private int arrivalAttempts;
         /** When the last arrival step ended without Dasher's at-store screen (-1: none). */
         private long arrivalMissedAt = -1;
-        /** When each stage first showed for this customer (the hello's and on-my-way's time limit). */
-        private final java.util.EnumMap<Stage, Long> stageFirstSeenAt = new java.util.EnumMap<>(Stage.class);
         /** Whether Dasher showed "Customer" in place of this delivery's customer's name (0.6.88). */
         private boolean namesHidden;
         /** The customer now followed is an add-on named on the at-store screen beside others (0.6.96). */
         private boolean addOnAtStore;
-        /** Orders accepted during this delivery, as offers leaving the screen showed (0.7.1). */
-        private int ordersAcceptedDuring;
-        /** The pickup leg an arrived message last went in, or -1 (0.7.1: one per store visit on a single order). */
-        private int arrivedSentLeg = -1;
         /** Until when a name first seen on Dasher's screens is a newly accepted order's customer (0.6.98). */
         private long newOrderUntilMs = -1;
         /** That customer, as written, while their acknowledgement is due ("" for none). */
@@ -1629,8 +1623,8 @@ final class CustomerMessages {
          * noted once.
          */
         void noteHelloBlockedByDirections() {
-            if (active && automating && !leftPickup && !arrivedAtStore && !autoHandled.contains(Stage.GREETING)
-                    && !sent.contains(Stage.GREETING) && !dismissed.contains(Stage.GREETING)) {
+            if (active && automating && !leftPickup && !arrivedAtStore && !led().started(Stage.GREETING)
+                    && !led().sent(Stage.GREETING) && !led().dismissed(Stage.GREETING)) {
                 skipNote("hello-nav", "hello: waiting, Dasher's directions are up (nothing acts over them)");
             }
         }
@@ -1644,13 +1638,13 @@ final class CustomerMessages {
         boolean dueOverDirections(long uptimeMs) {
             if (!active || !automating || manualStage != null) return false;
             Stage at = detectedStage;
-            if (at == Stage.GREETING && !leftPickup && !arrivedAtStore && !autoHandled.contains(Stage.GREETING)
-                    && !sent.contains(Stage.GREETING) && !dismissed.contains(Stage.GREETING)) {
-                Long since = stageFirstSeenAt.get(Stage.GREETING);
+            if (at == Stage.GREETING && !leftPickup && !arrivedAtStore && !led().started(Stage.GREETING)
+                    && !led().sent(Stage.GREETING) && !led().dismissed(Stage.GREETING)) {
+                Long since = led().firstSeen(Stage.GREETING);
                 return since != null && uptimeMs >= since && uptimeMs - since <= HELLO_OVER_DIRECTIONS_MS;
             }
-            if (at == Stage.ON_THE_WAY && !autoHandled.contains(Stage.ON_THE_WAY) && !sent.contains(Stage.ON_THE_WAY)
-                    && !dismissed.contains(Stage.ON_THE_WAY)) {
+            if (at == Stage.ON_THE_WAY && !led().started(Stage.ON_THE_WAY) && !led().sent(Stage.ON_THE_WAY)
+                    && !led().dismissed(Stage.ON_THE_WAY)) {
                 return !onTheWayPassed(uptimeMs);
             }
             return false;
@@ -1664,8 +1658,6 @@ final class CustomerMessages {
             return out;
         }
 
-        /** Customers an acknowledgement went to, or was tried for, on this delivery (lower case, memory only). */
-        private final Set<String> acknowledged = new HashSet<>();
         /** Whether the latest delivery screen showed you at the store (the arrived message goes only on it, 0.6.88). */
         private boolean lastScreenAtStore;
         /**
@@ -1684,67 +1676,43 @@ final class CustomerMessages {
         private String legStore = "";
         private int pickupLeg;
         private boolean legSameStore;
-        /**
-         * A stacked delivery's other customers, by first name in lower case (0.6.88): what each was sent, skipped and
-         * shown, and their store and order, kept while Dasher shows another customer's stop, so a customer named again
-         * picks up where they were (no message twice, the name only once). In memory only, gone with the delivery.
-         */
-        private final java.util.LinkedHashMap<String, Conversation> conversations = new java.util.LinkedHashMap<>();
-
-        private static final class Conversation {
-            final EnumSet<Stage> sent;
-            final EnumSet<Stage> dismissed;
-            final EnumSet<Stage> autoHandled;
-            final EnumSet<Stage> autoGaveUp;
-            final java.util.EnumMap<Stage, Long> firstSeen;
-            final Set<String> emojis;
-            final String store;
-            final List<String> items;
-            final DropoffStyle style;
-
-            Conversation(Tracker t) {
-                sent = t.sent.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.sent);
-                dismissed = t.dismissed.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.dismissed);
-                autoHandled = t.autoHandled.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.autoHandled);
-                autoGaveUp = t.autoGaveUp.isEmpty() ? EnumSet.noneOf(Stage.class) : EnumSet.copyOf(t.autoGaveUp);
-                firstSeen = new java.util.EnumMap<>(t.stageFirstSeenAt);
-                emojis = new LinkedHashSet<>(t.usedEmojis);
-                store = t.storeName;
-                items = new ArrayList<>(t.foodItems);
-                style = t.dropoffStyle;
-            }
-        }
-
-        /** Keeps the current customer's conversation for when Dasher names them again in this delivery. */
-        private void saveConversation() {
-            if (customerFirstName.isEmpty()) return;
-            String key = customerFirstName.toLowerCase(Locale.US);
-            conversations.remove(key);
-            conversations.put(key, new Conversation(this));
-            while (conversations.size() > 6) conversations.remove(conversations.keySet().iterator().next());
+        /** The followed customer's ledger. */
+        private DeliveryModel.Ledger led() {
+            return model.ledger();
         }
 
         /**
-         * The newly named customer's conversation, when Dasher named them before in this delivery; on a pickup screen,
-         * a customer with no store of their own takes the pickup's.
+         * Dasher's screens now follow {@code name}'s order (0.7.2): what was read of the customer followed until now
+         * stays with their order, and this one's comes back with theirs (a stacked delivery's customer named again
+         * picks up where they were: no message twice, the name only once). On a pickup screen, a customer with no
+         * store of their own takes the pickup's.
          */
-        private void restoreConversation(boolean pickup) {
-            Conversation saved = conversations.remove(customerFirstName.toLowerCase(Locale.US));
-            if (saved != null) {
-                sent.addAll(saved.sent);
-                dismissed.addAll(saved.dismissed);
-                autoHandled.addAll(saved.autoHandled);
-                autoGaveUp.addAll(saved.autoGaveUp);
-                for (java.util.Map.Entry<Stage, Long> one : saved.firstSeen.entrySet()) {
-                    stageFirstSeenAt.putIfAbsent(one.getKey(), one.getValue());
-                }
-                usedEmojis.addAll(saved.emojis);
-                if (storeName.isEmpty()) storeName = saved.store;
-                if (foodItems.isEmpty()) foodItems.addAll(saved.items);
-                if (dropoffStyle == DropoffStyle.UNKNOWN) dropoffStyle = saved.style;
-            }
+        private void follow(String name, boolean pickup) {
+            model = model.details(storeName, foodItems, dropoffStyle).follow(name);
+            loadDetails();
             if (pickup && storeName.isEmpty()) storeName = legStore;
         }
+
+        private void loadDetails() {
+            DeliveryModel.Order order = model.current;
+            storeName = order.store;
+            foodItems.clear();
+            foodItems.addAll(order.items);
+            dropoffStyle = order.style;
+        }
+
+        /**
+         * The orders in fixed words when they changed since the last call (0.7.2: the log shows each order's phase, no
+         * name), else null.
+         */
+        String takeOrdersLine() {
+            if (!active) return null;
+            String line = model.describe();
+            if (line.equals(ordersLogged)) return null;
+            ordersLogged = line;
+            return line;
+        }
+
         /** The one name the hello's chat showed when Dasher hid the customer's (0.6.88), lower case; "" for none. */
         private String namelessChatName = "";
 
@@ -1798,7 +1766,7 @@ final class CustomerMessages {
                 for (String name : customerNames(labels, false)) {
                     String key = name.toLowerCase(Locale.US);
                     if ((!own.isEmpty() && name.equalsIgnoreCase(own)) || name.equalsIgnoreCase(customerFirstName)
-                            || conversations.containsKey(key) || acknowledged.contains(key)) {
+                            || model.knows(key)) {
                         continue;
                     }
                     fresh = name;
@@ -1831,12 +1799,6 @@ final class CustomerMessages {
                 // prior customer's store name, food items, drop-off style, ETA, stages, and emojis never leak over.
                 // On a stacked delivery they are kept for that customer's next stop (0.6.88).
                 if (!customerFirstName.isEmpty()) {
-                    saveConversation();
-                    sent.clear();
-                    dismissed.clear();
-                    foodItems.clear();
-                    storeName = "";
-                    dropoffStyle = DropoffStyle.UNKNOWN;
                     etaText = "";
                     etaSeenAt = -1;
                     storeSaysNotReady = false;
@@ -1849,11 +1811,7 @@ final class CustomerMessages {
                         atStoreSinceMs = -1;
                     }
                     detectedStage = null;
-                    usedEmojis.clear();
                     manualStage = null;
-                    autoHandled.clear();
-                    autoGaveUp.clear();
-                    stageFirstSeenAt.clear();
                     if (pickup) {
                         arrivalAttempts = 0;
                         arrivalMissedAt = -1;
@@ -1861,40 +1819,34 @@ final class CustomerMessages {
                 }
                 customerFirstName = readCustomer;
                 addOnAtStore = false;
-                // Acknowledged as a new order already: no second hello on their way to the store.
-                if (acknowledged.contains(readCustomer.toLowerCase(Locale.US))) autoHandled.add(Stage.GREETING);
-                restoreConversation(pickup);
+                // Acknowledged as a new order already: their order has the hello started, so none goes on their way
+                // to the store.
+                follow(readCustomer, pickup);
             }
 
             // An add-on at the store you are at (0.6.96; the owner: "I accepted an add on order while at the restaurant
             // and it did not attempt to send a message to the new customer"): an at-store screen naming several
             // customers, exactly one of them not yet greeted at this store, switches to that one, whose pickup
             // greeting is then due. Its chat must still be titled with that name before anything is entered.
-            if (atStore && readCustomer.isEmpty() && !customerFirstName.isEmpty() && ordersAcceptedDuring > 0
-                    && (sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)
-                            || autoHandled.contains(Stage.ARRIVED))) {
+            if (atStore && readCustomer.isEmpty() && !customerFirstName.isEmpty() && model.acceptedDuring > 0
+                    && (led().sent(Stage.ARRIVED) || led().dismissed(Stage.ARRIVED)
+                            || led().started(Stage.ARRIVED))) {
                 String fresh = "";
                 int count = 0;
                 String own = firstWordOf(config.dasherName);
                 for (String name : customerNames(labels, false)) {
                     if (!own.isEmpty() && name.equalsIgnoreCase(own)) continue;
                     if (name.equalsIgnoreCase(customerFirstName)) continue;
-                    Conversation saved = conversations.get(name.toLowerCase(Locale.US));
-                    if (saved != null) continue;
+                    if (model.keeps(name)) continue;
                     fresh = name;
                     count++;
                 }
                 if (count == 1) {
-                    saveConversation();
-                    sent.clear();
-                    dismissed.clear();
-                    foodItems.clear();
-                    usedEmojis.clear();
+                    String store = storeName;
                     manualStage = null;
-                    autoHandled.clear();
-                    autoGaveUp.clear();
-                    stageFirstSeenAt.clear();
-                    autoHandled.add(Stage.GREETING);
+                    follow(fresh, true);
+                    if (storeName.isEmpty()) storeName = store;
+                    model = model.mark(DeliveryModel.Mark.STARTED, Stage.GREETING);
                     customerFirstName = fresh;
                     addOnAtStore = true;
                     detectedStage = null;
@@ -1912,7 +1864,7 @@ final class CustomerMessages {
             }
 
             // Self-heal accidental premature leftPickup/DROP_OFF if we return to a pickup screen while still at store.
-            if (pickup && !sent.contains(Stage.ON_THE_WAY) && !sent.contains(Stage.DROP_OFF)
+            if (pickup && !led().sent(Stage.ON_THE_WAY) && !led().sent(Stage.DROP_OFF)
                     && (proximity == null || !proximity.hasLeftPickup())) {
                 leftPickup = false;
                 dropoffNavSeen = false;
@@ -1922,7 +1874,7 @@ final class CustomerMessages {
             }
             // Self-heal premature unsent DROP_OFF if live GPS proves we are still at pickup or far from destination.
             if (proximity != null && proximity.blocksDropOff()
-                    && detectedStage == Stage.DROP_OFF && !sent.contains(Stage.DROP_OFF)) {
+                    && detectedStage == Stage.DROP_OFF && !led().sent(Stage.DROP_OFF)) {
                 detectedStage = (proximity.isAtPickup() && !leftPickup) ? Stage.GREETING : Stage.ON_THE_WAY;
             }
 
@@ -1980,9 +1932,10 @@ final class CustomerMessages {
                 if (detectedStage == null || stage.ordinal() >= detectedStage.ordinal()) {
                     if (stage != detectedStage) stageSinceMs = uptimeMs;
                     detectedStage = stage;
-                    if (!stageFirstSeenAt.containsKey(stage)) stageFirstSeenAt.put(stage, uptimeMs);
+                    model = model.seen(stage, uptimeMs);
                 }
             }
+            model = model.at(phaseNow());
             return currentPrompt(uptimeMs, hourOfDay, config, proximity);
         }
 
@@ -2010,26 +1963,15 @@ final class CustomerMessages {
             if (!sameStore) {
                 // Another store's order is not the last store's customer's until Dasher names them: that customer's
                 // conversation is kept for their own stop, and this pickup starts with none.
-                saveConversation();
+                model = model.details(storeName, foodItems, dropoffStyle).followUnnamed(legStore);
                 customerFirstName = "";
-                sent.clear();
-                dismissed.clear();
-                autoHandled.clear();
-                autoGaveUp.clear();
-                stageFirstSeenAt.clear();
-                usedEmojis.clear();
-                foodItems.clear();
-                storeName = legStore;
-                dropoffStyle = DropoffStyle.UNKNOWN;
+                loadDetails();
                 etaText = "";
                 etaSeenAt = -1;
                 namesHidden = false;
                 namelessChatName = "";
             } else {
-                autoHandled.remove(Stage.GREETING);
-                autoGaveUp.remove(Stage.GREETING);
-                stageFirstSeenAt.remove(Stage.GREETING);
-                stageFirstSeenAt.remove(Stage.WAITING_UPDATE);
+                model = model.nextLegSameStore();
             }
             detectedStage = null;
             manualStage = null;
@@ -2052,11 +1994,11 @@ final class CustomerMessages {
             if (!active || config == null || !config.enabled || manualStage != null) return -1;
             long settleRem = settleRemainingMs(uptimeMs);
             if (settleRem > 0 && detectedStage != null && config.stageEnabled(detectedStage)
-                    && !sent.contains(detectedStage) && !dismissed.contains(detectedStage)) {
+                    && !led().sent(detectedStage) && !led().dismissed(detectedStage)) {
                 return settleRem;
             }
             if (!leftPickup && atStoreSinceMs >= 0 && config.stageEnabled(Stage.WAITING_UPDATE)
-                    && !sent.contains(Stage.WAITING_UPDATE) && !dismissed.contains(Stage.WAITING_UPDATE)) {
+                    && !led().sent(Stage.WAITING_UPDATE) && !led().dismissed(Stage.WAITING_UPDATE)) {
                 long waited = uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
                 long waitRem = Math.max(0, WAIT_PROMPT_MS - waited);
                 if (waitRem > 0) return waitRem;
@@ -2073,7 +2015,7 @@ final class CustomerMessages {
             if (!active || config == null || !config.enabled) return null;
             if (proximity != null) lastProximity = proximity;
             if (lastProximity != null && lastProximity.blocksDropOff()
-                    && detectedStage == Stage.DROP_OFF && !sent.contains(Stage.DROP_OFF)) {
+                    && detectedStage == Stage.DROP_OFF && !led().sent(Stage.DROP_OFF)) {
                 detectedStage = (lastProximity.isAtPickup() && !leftPickup) ? Stage.GREETING : Stage.ON_THE_WAY;
             }
             Stage target = manualStage != null ? manualStage : detectedStage;
@@ -2083,8 +2025,8 @@ final class CustomerMessages {
                 // Promote pickup -> WAITING_UPDATE once actual post-arrival store wait time reaches 5 min.
                 if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
                         && uptimeMs >= atStoreSinceMs && uptimeMs - atStoreSinceMs >= WAIT_PROMPT_MS
-                        && (sent.contains(Stage.GREETING) || dismissed.contains(Stage.GREETING)
-                                || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED))) {
+                        && (led().sent(Stage.GREETING) || led().dismissed(Stage.GREETING)
+                                || led().sent(Stage.ARRIVED) || led().dismissed(Stage.ARRIVED))) {
                     target = Stage.WAITING_UPDATE;
                     detectedStage = Stage.WAITING_UPDATE;
                 }
@@ -2096,7 +2038,7 @@ final class CustomerMessages {
                 if (automating && config.autoSend) {
                     if (target == Stage.GREETING && !leftPickup) {
                         Stage auto = arrivedAtStore ? Stage.ARRIVED : Stage.GREETING;
-                        if (!autoGaveUp.contains(auto)) return null;
+                        if (!led().gaveUp(auto)) return null;
                         // The acknowledgement's card, waiting since the accept (held while you drove), is over once
                         // GPS places you at the store (0.6.96; the owner: "it erroneously wanted to send a greeting
                         // message before clicking arrived at store"): the pickup greeting follows Arrived at store.
@@ -2109,7 +2051,7 @@ final class CustomerMessages {
                         // after I confirmed pickup").
                         if (auto == Stage.ARRIVED && !lastScreenAtStore) return null;
                         target = auto;
-                    } else if (target == Stage.ON_THE_WAY && !autoGaveUp.contains(Stage.ON_THE_WAY)) {
+                    } else if (target == Stage.ON_THE_WAY && !led().gaveUp(Stage.ON_THE_WAY)) {
                         return null;
                     }
                 }
@@ -2120,7 +2062,7 @@ final class CustomerMessages {
                 boolean stepCard = automating && config.autoSend && (target == Stage.GREETING
                         || target == Stage.ARRIVED || target == Stage.ON_THE_WAY);
                 if (!config.cards && !stepCard) return null;
-                if (!on || sent.contains(target) || dismissed.contains(target)) {
+                if (!on || led().sent(target) || led().dismissed(target)) {
                     return null;
                 }
                 // A card for a screen only passing by is never shown (0.6.85): the stage must stand a moment first.
@@ -2139,9 +2081,9 @@ final class CustomerMessages {
             // The acknowledgement's card says what its automatic send would have: no name, never "here at the store".
             if (ackCard) {
                 DeliveryContext plain = snapshot(uptimeMs).withoutName();
-                return buildPrompt(target, plain, config, hourOfDay, 0, sent.contains(target));
+                return buildPrompt(target, plain, config, hourOfDay, 0, led().sent(target));
             }
-            return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, sent.contains(target));
+            return buildPrompt(target, snapshot(uptimeMs), config, hourOfDay, 0, led().sent(target));
         }
 
         /** How long until the stage Dasher's screens moved to has stood {@link #CARD_SETTLE_MS} (0: it has). */
@@ -2177,7 +2119,7 @@ final class CustomerMessages {
         /** Skip on a card: its own stage (the arrived message's card is shown over the pickup stage). */
         void dismiss(Stage shown) {
             Stage target = shown != null ? shown : manualStage != null ? manualStage : detectedStage;
-            if (target != null) dismissed.add(target);
+            if (target != null) model = model.mark(DeliveryModel.Mark.DISMISSED, target);
             manualStage = null;
         }
 
@@ -2212,7 +2154,7 @@ final class CustomerMessages {
             if (!newOrderName.isEmpty()) {
                 String name = newOrderName;
                 newOrderName = "";
-                acknowledged.add(name.toLowerCase(Locale.US));
+                model = model.acknowledge(name);
                 if (config.acknowledge && config.autoSend) {
                     Prompt built = buildPrompt(Stage.GREETING, snapshot(uptimeMs).plain(), config, hourOfDay, 0,
                             false);
@@ -2224,10 +2166,10 @@ final class CustomerMessages {
             if (at == null || autoSettleRemainingMs(uptimeMs) > 0) return null;
             if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
                 if (arrivedAtStore) {
-                    if (autoHandled.contains(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
+                    if (led().started(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
                             || !config.greeting || !config.autoSend
-                            || sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)) {
-                        if (stacked && customerFirstName.isEmpty() && !autoHandled.contains(Stage.ARRIVED)) {
+                            || led().sent(Stage.ARRIVED) || led().dismissed(Stage.ARRIVED)) {
+                        if (stacked && customerFirstName.isEmpty() && !led().started(Stage.ARRIVED)) {
                             skipNote("arrived-stacked", "arrived message: not sent, a stacked delivery naming no one "
                                     + "customer");
                         }
@@ -2236,8 +2178,8 @@ final class CustomerMessages {
                     // One arrived message a store visit on a single order (0.7.1; the owner: "it was trying to send
                     // arrived messages after already sending"): a name a later screen seems to show is not a second
                     // customer unless Dasher shows a stacked delivery or an order was accepted during this one.
-                    if (arrivedSentLeg == pickupLeg && !stacked && ordersAcceptedDuring == 0) {
-                        autoHandled.add(Stage.ARRIVED);
+                    if (model.arrivedLeg == pickupLeg && !stacked && model.acceptedDuring == 0) {
+                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ARRIVED);
                         skipNote("arrived-once", "arrived message: not sent, one already went at this store");
                         return null;
                     }
@@ -2248,7 +2190,7 @@ final class CustomerMessages {
                     return AutoStep.message(buildPrompt(Stage.ARRIVED, snapshot(uptimeMs), config, hourOfDay, 0,
                             false), false);
                 }
-                if (autoHandled.contains(Stage.GREETING)) return null;
+                if (led().started(Stage.GREETING)) return null;
                 if (late(Stage.GREETING, uptimeMs)) {
                     skipNote("hello-late", "hello: not sent, 3 minutes after the accept passed before a delivery "
                             + "screen with no directions up");
@@ -2265,8 +2207,8 @@ final class CustomerMessages {
                 }
                 // A stacked delivery whose names Dasher hides gets the hello in each Customer row's chat (0.6.95).
                 if ((stacked && customerFirstName.isEmpty() && !namesHidden) || !config.acknowledge || !config.autoSend
-                        || sent.contains(Stage.GREETING)
-                        || dismissed.contains(Stage.GREETING) || sent.contains(Stage.ARRIVED)) {
+                        || led().sent(Stage.GREETING)
+                        || led().dismissed(Stage.GREETING) || led().sent(Stage.ARRIVED)) {
                     return AutoStep.directions(Stage.GREETING);
                 }
                 DeliveryContext context = snapshot(uptimeMs);
@@ -2275,7 +2217,7 @@ final class CustomerMessages {
                         named.variantIndex, named.variantCount, false, customerFirstName), true);
             }
             if (at == Stage.ON_THE_WAY) {
-                if (autoHandled.contains(Stage.ON_THE_WAY)) return null;
+                if (led().started(Stage.ON_THE_WAY)) return null;
                 // Past its moment (0.6.97; the owner: "it just sent on my way to a customer when I was at their
                 // house"): GPS well along the drive from the store, or at the customer, or 90 s after the pickup.
                 if (onTheWayPassed(uptimeMs)) {
@@ -2285,7 +2227,7 @@ final class CustomerMessages {
                     boolean onTheRoad = dropoffNavSeen || lastScreenAtDropoff || (lastProximity != null
                             && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup()));
                     if (onTheRoad) {
-                        autoHandled.add(Stage.ON_THE_WAY);
+                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ON_THE_WAY);
                         skipNote("otw-passed", "on my way: not sent, past its moment (" + (lastScreenAtDropoff
                                 ? "Dasher shows the drop-off" : dropoffNavSeen ? "Dasher's directions to the customer "
                                 + "were up" : lastProximity.isNearDestination() ? "GPS near the customer"
@@ -2296,8 +2238,8 @@ final class CustomerMessages {
                     return AutoStep.directions(Stage.ON_THE_WAY);
                 }
                 if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
-                        || sent.contains(Stage.ON_THE_WAY)
-                        || dismissed.contains(Stage.ON_THE_WAY)) {
+                        || led().sent(Stage.ON_THE_WAY)
+                        || led().dismissed(Stage.ON_THE_WAY)) {
                     return AutoStep.directions(Stage.ON_THE_WAY);
                 }
                 DeliveryContext context = snapshot(uptimeMs);
@@ -2320,25 +2262,25 @@ final class CustomerMessages {
             if (lastProximity != null && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup())) {
                 return true;
             }
-            Long since = stageFirstSeenAt.get(Stage.ON_THE_WAY);
+            Long since = led().firstSeen(Stage.ON_THE_WAY);
             if (since != null && uptimeMs >= since && uptimeMs - since > ON_THE_WAY_WITHIN_MS) return true;
             return dropoffNavSeen || lastScreenAtDropoff;
         }
 
         /** Whether {@code stage}'s leg began more than {@link #AUTO_STEP_WITHIN_MS} ago. */
         private boolean late(Stage stage, long uptimeMs) {
-            Long since = stageFirstSeenAt.get(stage);
+            Long since = led().firstSeen(stage);
             return since != null && uptimeMs >= since && uptimeMs - since > AUTO_STEP_WITHIN_MS;
         }
 
         /** The automation started on {@code stage} (sent or not, it is not started again for this customer). */
         void markAutoHandled(Stage stage) {
-            if (stage != null) autoHandled.add(stage);
+            if (stage != null) model = model.mark(DeliveryModel.Mark.STARTED, stage);
         }
 
         /** The automation could not send {@code stage}'s message: its card shows, to send by hand. */
         void markAutoGaveUp(Stage stage) {
-            if (stage != null) autoGaveUp.add(stage);
+            if (stage != null) model = model.mark(DeliveryModel.Mark.GAVE_UP, stage);
         }
 
         /**
@@ -2346,7 +2288,7 @@ final class CustomerMessages {
          * as if never started.
          */
         void unmarkAutoHandled(Stage stage) {
-            if (stage != null) autoHandled.remove(stage);
+            if (stage != null) model = model.unmark(DeliveryModel.Mark.STARTED, stage);
         }
 
         /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
@@ -2379,14 +2321,8 @@ final class CustomerMessages {
         }
 
         void markSent(Stage stage, String sentText, long uptimeMs) {
-            if (stage == Stage.ARRIVED) arrivedSentLeg = pickupLeg;
-            if (stage != null) {
-                sent.add(stage);
-                dismissed.remove(stage);
-            }
-            if (sentText != null && !sentText.isEmpty()) {
-                usedEmojis.addAll(FoodEmoji.extractEmojis(sentText));
-            }
+            Set<String> emojis = sentText == null || sentText.isEmpty() ? null : FoodEmoji.extractEmojis(sentText);
+            model = model.sent(stage, emojis, pickupLeg);
             manualStage = null;
         }
 
@@ -2398,7 +2334,7 @@ final class CustomerMessages {
         void noteOrderAccepted(long uptimeMs) {
             if (active && !customerFirstName.isEmpty()) {
                 newOrderUntilMs = uptimeMs + NEW_ORDER_WINDOW_MS;
-                ordersAcceptedDuring++;
+                model = model.orderAccepted();
             }
         }
 
@@ -2430,7 +2366,7 @@ final class CustomerMessages {
 
         /** Whether {@code stage}'s message went for this customer. */
         boolean sentStage(Stage stage) {
-            return stage != null && sent.contains(stage);
+            return stage != null && led().sent(stage);
         }
 
         /**
@@ -2479,9 +2415,18 @@ final class CustomerMessages {
             return active;
         }
 
+        /** The followed order's phase as this delivery's screens show it, or null before any stage. */
+        private DeliveryModel.Phase phaseNow() {
+            if (completedDropOff()) return DeliveryModel.Phase.DONE;
+            if (detectedStage == Stage.DROP_OFF) return DeliveryModel.Phase.DELIVERING;
+            if (leftPickup) return DeliveryModel.Phase.PICKED_UP;
+            if (arrivedAtStore) return DeliveryModel.Phase.AT_STORE;
+            return detectedStage != null ? DeliveryModel.Phase.TO_STORE : null;
+        }
+
         boolean completedDropOff() {
             return detectedStage == Stage.DROP_OFF
-                    && (sent.contains(Stage.DROP_OFF) || dismissed.contains(Stage.DROP_OFF));
+                    && (led().sent(Stage.DROP_OFF) || led().dismissed(Stage.DROP_OFF));
         }
 
         void clear() {
@@ -2490,9 +2435,8 @@ final class CustomerMessages {
             stepNoted.clear();
             newOrderUntilMs = -1;
             newOrderName = "";
-            acknowledged.clear();
-            ordersAcceptedDuring = 0;
-            arrivedSentLeg = -1;
+            model = DeliveryModel.EMPTY;
+            ordersLogged = "";
             addOnAtStore = false;
             atStoreSinceMs = -1;
             arrivedAtStore = false;
@@ -2513,12 +2457,6 @@ final class CustomerMessages {
             stageSinceMs = -1;
             manualStage = null;
             lastProximity = null;
-            sent.clear();
-            dismissed.clear();
-            usedEmojis.clear();
-            autoHandled.clear();
-            autoGaveUp.clear();
-            stageFirstSeenAt.clear();
             arrivalAttempts = 0;
             arrivalMissedAt = -1;
             namesHidden = false;
@@ -2527,7 +2465,6 @@ final class CustomerMessages {
             pickupLeg = 0;
             legSameStore = false;
             lastScreenAtStore = false;
-            conversations.clear();
         }
 
         private void startNew(long uptimeMs) {
@@ -2543,7 +2480,7 @@ final class CustomerMessages {
                     ? etaText : "";
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMins, seed, !sent.isEmpty(), sent.contains(Stage.WAITING_UPDATE), usedEmojis,
+                    waitMins, seed, led().sentAny(), led().sent(Stage.WAITING_UPDATE), led().emojis(),
                     lastProximity);
         }
     }

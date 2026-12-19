@@ -654,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.2 (the owner, 19 December 2026: "go ahead with phase 2").
+        release("0.7.2", "Each order of a delivery now keeps its own record of the messages sent, so switching between "
+                + "customers on a stacked delivery can no longer resend or skip one.");
         // 0.7.1 (the owner, 19 December 2026: "it was trying to send arrived messages after already sending. and it
         // missed the acknowledgement and omw messages").
         release("0.7.1", "The hello and \"On my way\" now go even when you open Dasher's directions right away, while "

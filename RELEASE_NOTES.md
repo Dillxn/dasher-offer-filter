@@ -1,3 +1,14 @@
+## 0.7.2 — One delivery model: each order with its own messages (rebuild, phase 2)
+
+Version 0.7.2 (code 194) is phase 2 of the rebuild the owner approved, 18 December 2026 ("go ahead with phase 2", 19 December 2026).
+
+- **`DeliveryModel` (new, immutable).** The delivery is a set of orders, one per customer, each with its own message ledger (sent, skipped, started, given up, when each stage first showed, the emojis used), whether it was acknowledged as a new order, and its phase (accepted, heading to store, at store, picked up, at the customer, done; only ever forward). Every change returns a new model. The delivery keeps two facts of its own: how many orders were accepted during it, and the store visit its arrived message went in.
+- **`CustomerMessages.Tracker` now reads and writes that model.** Its six mutable sets for the followed customer, the side map of saved "conversations" copied in and out on every switch, the acknowledged-names set and the 0.7.1 counters are gone. Following another customer only changes which order is followed: nothing is cleared or copied, so one customer's ledger cannot leak into or wipe another's. An order with no name yet becomes its customer's once Dasher names them, joined with anything known of them.
+- **The log names the orders and their phases when they change**, in fixed words and counts ("orders: 2 (1 at store, 1 heading to store); accepted during: 1"), never a name.
+- An add-on picked up at the store you are at no longer inherits the previous customer's drop-off style.
+- Behaviour otherwise as 0.7.1. Nothing new read, kept or sent: Terms 0.7.1, Privacy 0.6.98, notice 59 kept. No kept suite changed.
+- Next: phase 3, one decision function (the next action, or why none) over this model, replacing the guards spread over `autoStep`, `maybeAutoStep` and `dashFlowCheck`.
+
 ## 0.7.1 — Messages while parked over Dasher's directions; one arrived message a visit
 
 Version 0.7.1 (code 193) answers the owner, 19 December 2026: "it was trying to send arrived messages after already sending. and it missed the acknowledgement and omw messages so far this dash". His 0.7.0 part (19:18 UTC) shows the accept counted ("Dasher showed a delivery screen 0 s after it left": phase 1 at work), then his own tap on Directions 5 s later, with reads slow (one of 7.3 s), and "hello: waiting, Dasher's directions are up (nothing acts over them)". The arrived messages came later in the dash; no report of them yet.

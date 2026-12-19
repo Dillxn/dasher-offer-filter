@@ -3812,6 +3812,9 @@ public final class OfferFilterService extends AccessibilityService {
         }
         noteCustomer(now);
         notePickupLeg();
+        // The delivery's orders and their phases, in fixed words, when they changed (0.7.2).
+        String orders = messageTracker.takeOrdersLine();
+        if (orders != null) DiagnosticLog.log(this, "dashflow", orders);
         scheduleMessageCadence(now);
         maybeAutoStep(labels, now);
         // A step whose stage is still settling runs the moment it has (0.6.93), not at the next 3 s tick.
