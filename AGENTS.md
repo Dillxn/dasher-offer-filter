@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.1 (19 December 2026): messages while parked over directions; one arrived a visit
+
+- The owner taps Directions by habit at once after accept and pickup: steps must work over directions while GPS shows him parked (`dueOverDirections`, `parkedForMessage`), never while moving. One arrived message per store visit on a single order (`arrivedSentLeg`). Terms 0.7.1, notice 59. Phase 2's delivery model must carry these as order facts, not flags.
+
 # 0.7.0 (18 December 2026): the rebuild, phase 1: one reading of Dasher's screen
 
 - The owner approved the rebuild ("yes please"): (1) `DasherScreen`, one pure reading of a screen (done here: `DasherScene.showsRoute` is `DasherScreen.onDelivery`); (2) one delivery model, a pure reducer over orders (accepted, heading to store, at store, picked up, delivering, done) with their message ledgers, replacing `CustomerMessages.Tracker`'s flags; (3) one decision function returning the next action or why none, replacing `autoStep`/`maybeAutoStep`/`dashFlowCheck`'s scattered guards; (4) reports carrying the observations so a dash replays. Keep every safety rule as a check on the decision function (touch wins, chat-title check, privacy, consent). New screen words go into `DasherScreen`'s inputs only, never a second list elsewhere.

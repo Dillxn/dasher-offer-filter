@@ -166,8 +166,8 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         int words = 0;
         for (String[] point : Consent.POINTS) words += (point[0] + " " + point[1]).split("\\s+").length;
         assertTrue(words + " words", words <= 420);
-        assertEquals("58 (0.6.96): with Share anonymous diagnostics on, the dash so far also goes during the dash, "
-                + "after its steps", 58, Consent.VERSION);
+        assertEquals("59 (0.7.1): the hello or On my way over Dasher's directions while GPS shows you parked", 59,
+                Consent.VERSION);
         // 0.6.17 (notice 25): what DoorDash's terms say, plainly, and that the app is such a tool.
         String account = point("Your Dasher account.");
         assertEquals(AppName.NAME + " is not made by, endorsed by or affiliated with DoorDash. DoorDash's terms ban "
@@ -409,9 +409,10 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         // 55, optional Automate dash steps and recipient-checked customer messages; 56, Automate dash steps sends the
         // customer messages and taps Arrived at store by itself; 57, Automate dash steps on stacked deliveries, the
         // hello while Dasher hides the name, steps held across a screen-off and their outcomes in the summary; 58,
-        // diagnostics also go during the dash, after its steps.
+        // diagnostics also go during the dash, after its steps; 59, the hello or On my way over Dasher's directions
+        // while GPS shows you parked.
         // A phone that accepted 14 (0.5.0) sees it again too.
-        assertEquals(58, Consent.VERSION);
+        assertEquals(59, Consent.VERSION);
         app.getSharedPreferences(Consent.PREFS, android.content.Context.MODE_PRIVATE).edit()
                 .putInt(Consent.ACCEPTED_VERSION, 14).commit();
         assertFalse("the old notice cannot authorize filtering after this update", Consent.accepted(app));

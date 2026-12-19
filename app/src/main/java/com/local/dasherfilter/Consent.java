@@ -134,7 +134,10 @@ final class Consent {
     // steps or a message step acts, at most every ten minutes, at most forty a day (the owner, 18 December 2026: "make
     // reports not require dash ends"); precedent 42 (0.6.56). The Privacy says it; the short points stay unchanged.
     // 0.6.98 adds, under the same notice (no phone had accepted 58 yet), the log lines around every dash step.
-    static final int VERSION = 58;
+    // 59 (0.7.1): the hello or "On my way" may leave Dasher's turn-by-turn directions while GPS shows you parked, right
+    // after the accept or the pickup, then opens them again (the owner, 19 December 2026: "it missed the
+    // acknowledgement and omw messages so far this dash"). The Terms say it; the short points stay unchanged.
+    static final int VERSION = 59;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

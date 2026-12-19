@@ -351,6 +351,11 @@ final class BundledNotes {
         // 0.6.88 (the owner, 17 December 2026: "it skipped acknowledge message and went straight to gps"; "it's also
         // struggling with multi stop dashes").
         notice(57, DASH_STEPS_FIXED, DASH_STEPS_STACKED);
+        // 0.7.1 (the owner, 19 December 2026: "it missed the acknowledgement and omw messages so far this dash").
+        notice(59, "With Automate dash steps on, the hello after an accept and \"On my way\" after a pickup can now "
+                + "go while Dasher's directions are up, but only while your phone's GPS shows you parked, within 75 "
+                + "seconds of the accept or 90 seconds of the pickup: the app leaves the directions, sends, and opens "
+                + "them again. Never while you are moving; your touch stops it.");
         // 0.6.96 (the owner, 18 December 2026: "make reports not require dash ends").
         notice(58, "With Share anonymous diagnostics on, the dash so far is also sent about a minute after Automate "
                 + "dash steps or a customer message step acts, at most every 10 minutes and 40 times a day, while you "
@@ -649,6 +654,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.1 (the owner, 19 December 2026: "it was trying to send arrived messages after already sending. and it
+        // missed the acknowledgement and omw messages").
+        release("0.7.1", "The hello and \"On my way\" now go even when you open Dasher's directions right away, while "
+                + "GPS shows you parked; one arrived message per store visit.");
         // 0.7.0 (the owner, 18 December 2026: "ideally we have one holistic, deterministic, pure, functional, data
         // driven, well architected simple app"; "yes please").
         release("0.7.0", "One reading of Dasher's screen for the whole app: an accept followed by Dasher's pickup "

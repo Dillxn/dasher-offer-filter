@@ -61,6 +61,10 @@ final class CustomerMessages {
      * by anything else, is not sent at the end of a short drive.
      */
     static final long ON_THE_WAY_WITHIN_MS = 90_000L;
+    /** Faster than this (about 4.5 mph) by GPS: moving, not parked (0.7.1). */
+    static final float MOVING_MPS = 2.0f;
+    /** The hello may go over Dasher's directions, parked, only this soon after the accept (0.7.1). */
+    static final long HELLO_OVER_DIRECTIONS_MS = 75_000L;
     /** How long after an accept during a delivery a first-seen customer name is that order's (0.6.98). */
     static final long NEW_ORDER_WINDOW_MS = 5 * 60_000L;
     /**
@@ -1599,6 +1603,10 @@ final class CustomerMessages {
         private boolean namesHidden;
         /** The customer now followed is an add-on named on the at-store screen beside others (0.6.96). */
         private boolean addOnAtStore;
+        /** Orders accepted during this delivery, as offers leaving the screen showed (0.7.1). */
+        private int ordersAcceptedDuring;
+        /** The pickup leg an arrived message last went in, or -1 (0.7.1: one per store visit on a single order). */
+        private int arrivedSentLeg = -1;
         /** Until when a name first seen on Dasher's screens is a newly accepted order's customer (0.6.98). */
         private long newOrderUntilMs = -1;
         /** That customer, as written, while their acknowledgement is due ("" for none). */
@@ -1625,6 +1633,27 @@ final class CustomerMessages {
                     && !sent.contains(Stage.GREETING) && !dismissed.contains(Stage.GREETING)) {
                 skipNote("hello-nav", "hello: waiting, Dasher's directions are up (nothing acts over them)");
             }
+        }
+
+        /**
+         * Whether a message step is due that may go over Dasher's turn-by-turn directions while you are parked
+         * (0.7.1; the owner: "it missed the acknowledgement and omw messages so far this dash": he taps Directions
+         * by habit as soon as he accepts or picks up). The hello within {@link #HELLO_OVER_DIRECTIONS_MS} of the
+         * accept; "On my way" within {@link #ON_THE_WAY_WITHIN_MS} of the pickup, GPS not yet on the drive.
+         */
+        boolean dueOverDirections(long uptimeMs) {
+            if (!active || !automating || manualStage != null) return false;
+            Stage at = detectedStage;
+            if (at == Stage.GREETING && !leftPickup && !arrivedAtStore && !autoHandled.contains(Stage.GREETING)
+                    && !sent.contains(Stage.GREETING) && !dismissed.contains(Stage.GREETING)) {
+                Long since = stageFirstSeenAt.get(Stage.GREETING);
+                return since != null && uptimeMs >= since && uptimeMs - since <= HELLO_OVER_DIRECTIONS_MS;
+            }
+            if (at == Stage.ON_THE_WAY && !autoHandled.contains(Stage.ON_THE_WAY) && !sent.contains(Stage.ON_THE_WAY)
+                    && !dismissed.contains(Stage.ON_THE_WAY)) {
+                return !onTheWayPassed(uptimeMs);
+            }
+            return false;
         }
 
         /** The step notes since the last call, oldest first. */
@@ -1841,7 +1870,7 @@ final class CustomerMessages {
             // and it did not attempt to send a message to the new customer"): an at-store screen naming several
             // customers, exactly one of them not yet greeted at this store, switches to that one, whose pickup
             // greeting is then due. Its chat must still be titled with that name before anything is entered.
-            if (atStore && readCustomer.isEmpty() && !customerFirstName.isEmpty()
+            if (atStore && readCustomer.isEmpty() && !customerFirstName.isEmpty() && ordersAcceptedDuring > 0
                     && (sent.contains(Stage.ARRIVED) || dismissed.contains(Stage.ARRIVED)
                             || autoHandled.contains(Stage.ARRIVED))) {
                 String fresh = "";
@@ -1938,8 +1967,12 @@ final class CustomerMessages {
             if (stage == Stage.ON_THE_WAY || stage == Stage.DROP_OFF) {
                 leftPickup = true;
             }
+            // Driving to the customer under Dasher's directions (0.7.1: directions opened by your habit's tap right
+            // after the pickup, while still parked, are not the drive; "On my way" may still go then).
             if (leftPickup && !pickup && (DasherScene.showsNavigation(labels)
-                    || CustomerMessageSender.isInAppNavScreen(labels))) {
+                    || CustomerMessageSender.isInAppNavScreen(labels))
+                    && (proximity == null || !proximity.hasFix || proximity.hasLeftPickup()
+                            || (!Float.isNaN(proximity.speedMps) && proximity.speedMps > MOVING_MPS))) {
                 dropoffNavSeen = true;
             }
             if (stage != null) {
@@ -2200,6 +2233,14 @@ final class CustomerMessages {
                         }
                         return null;
                     }
+                    // One arrived message a store visit on a single order (0.7.1; the owner: "it was trying to send
+                    // arrived messages after already sending"): a name a later screen seems to show is not a second
+                    // customer unless Dasher shows a stacked delivery or an order was accepted during this one.
+                    if (arrivedSentLeg == pickupLeg && !stacked && ordersAcceptedDuring == 0) {
+                        autoHandled.add(Stage.ARRIVED);
+                        skipNote("arrived-once", "arrived message: not sent, one already went at this store");
+                        return null;
+                    }
                     // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
                     // (0.6.88): a stacked delivery's next customer, named on their drop-off screen, never gets it.
                     if (!lastScreenAtStore) return null;
@@ -2338,6 +2379,7 @@ final class CustomerMessages {
         }
 
         void markSent(Stage stage, String sentText, long uptimeMs) {
+            if (stage == Stage.ARRIVED) arrivedSentLeg = pickupLeg;
             if (stage != null) {
                 sent.add(stage);
                 dismissed.remove(stage);
@@ -2354,7 +2396,10 @@ final class CustomerMessages {
 
         /** An offer left Dasher's screen as an accepted one leaves it (0.6.98): its customer may be named next. */
         void noteOrderAccepted(long uptimeMs) {
-            if (active && !customerFirstName.isEmpty()) newOrderUntilMs = uptimeMs + NEW_ORDER_WINDOW_MS;
+            if (active && !customerFirstName.isEmpty()) {
+                newOrderUntilMs = uptimeMs + NEW_ORDER_WINDOW_MS;
+                ordersAcceptedDuring++;
+            }
         }
 
         /** Whether the customer followed is an add-on named beside others on the at-store screen (0.6.96). */
@@ -2446,6 +2491,8 @@ final class CustomerMessages {
             newOrderUntilMs = -1;
             newOrderName = "";
             acknowledged.clear();
+            ordersAcceptedDuring = 0;
+            arrivedSentLeg = -1;
             addOnAtStore = false;
             atStoreSinceMs = -1;
             arrivedAtStore = false;

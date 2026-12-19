@@ -4042,8 +4042,17 @@ public final class OfferFilterService extends AccessibilityService {
                 return;
             }
         }
-        // Never while Dasher shows turn-by-turn directions: you are driving, and a send would leave them.
-        if (messageSend == null && messageCardHeldForDriving() && isRouteForMessages()) {
+        // Over Dasher's turn-by-turn directions only while GPS shows you parked, right after the accept or the pickup
+        // (0.7.1): the send leaves them and opens them again after.
+        boolean overDirections = messageSend == null && messageCardHeldForDriving() && !offerOnScreen
+                && !readShowsQuestion && decliningOffer == null && messageTracker.dueOverDirections(now)
+                && parkedForMessage(now);
+        if (overDirections) {
+            DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
+                    + "then the directions again");
+        }
+        // Otherwise never while Dasher shows turn-by-turn directions: you are driving, and a send would leave them.
+        if (!overDirections && messageSend == null && messageCardHeldForDriving() && isRouteForMessages()) {
             messageTracker.setAutomating(true);
             messageTracker.noteHelloBlockedByDirections();
             for (String skipped : messageTracker.takeStepNotes()) {
@@ -4052,7 +4061,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
         if (messageSend != null || offerOnScreen || readShowsQuestion || decliningOffer != null
-                || !phoneReadable() || !isRouteForMessages() || messageCardHeldForDriving()
+                || !phoneReadable() || (!overDirections && (!isRouteForMessages() || messageCardHeldForDriving()))
                 || (labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
                         || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)))) {
             scheduleDashFlow(now);
@@ -4172,6 +4181,26 @@ public final class OfferFilterService extends AccessibilityService {
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
     }
 
+    /** Since when GPS has shown the phone not moving (0.7.1), or -1. */
+    private long parkedSince = -1;
+    /** How long the phone must stay still by GPS before a message goes over Dasher's directions (0.7.1). */
+    private static final long PARKED_MS = 4_000L;
+
+    /**
+     * Whether GPS shows you parked: a fix at most 10 s old with a speed under 0.8 m/s (under 2 mph), held
+     * {@link #PARKED_MS}. No fix or no speed is never parked.
+     */
+    private boolean parkedForMessage(long now) {
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        if (here == null || !here.hasFix || here.fixAgeMs > 10_000L || Float.isNaN(here.speedMps)
+                || here.speedMps > 0.8f) {
+            parkedSince = -1;
+            return false;
+        }
+        if (parkedSince < 0) parkedSince = now;
+        return now - parkedSince >= PARKED_MS;
+    }
+
     /** The automation's watch again in {@link #ARRIVAL_CHECK_MS}, while it may have something to do on this delivery. */
     private void scheduleDashFlow(long now) {
         if (stopped || !dashFlowReady() || !messageTracker.isActive()) {
@@ -4238,7 +4267,8 @@ public final class OfferFilterService extends AccessibilityService {
             arrivalSeenMeters = Double.NaN;
             return;
         }
-        if (messageSend == null && screen.area != null && isRouteForMessages()) {
+        if (messageSend == null && screen.area != null && (isRouteForMessages()
+                || (messageCardHeldForDriving() && messageTracker.dueOverDirections(now)))) {
             maybeAutoStep(sceneLabels, now);
             if (messageSend != null) return;
         }
