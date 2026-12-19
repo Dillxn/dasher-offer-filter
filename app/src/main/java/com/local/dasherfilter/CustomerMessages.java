@@ -44,7 +44,7 @@ final class CustomerMessages {
      */
     static final long CARD_SETTLE_MS = 2_000L;
     /** How long Dasher's at-store screen stands before the arrived message goes (0.6.87). */
-    static final long ARRIVED_SETTLE_MS = 1_500L;
+    static final long ARRIVED_SETTLE_MS = 800L;
     /**
      * How long a stage stands before Automate dash steps acts on it (0.6.93; the owner: "auto steps was too slow after
      * I accepted an order and I accidentally aborted it by interacting manually"): shorter than a card's settle.
@@ -71,8 +71,8 @@ final class CustomerMessages {
      * Arrival steps per pickup at most, and the wait after one Dasher did not take before the next may run (0.6.88:
      * 0.6.87 ran one, and one that came early left you without directions for the rest of the drive).
      */
-    static final int MAX_ARRIVAL_ATTEMPTS = 2;
-    static final long ARRIVAL_RETRY_MS = 90_000L;
+    static final int MAX_ARRIVAL_ATTEMPTS = 3;
+    static final long ARRIVAL_RETRY_MS = 20_000L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -2091,6 +2091,23 @@ final class CustomerMessages {
         long autoSettleRemainingMs(long uptimeMs) {
             if (stageSinceMs < 0 || uptimeMs < stageSinceMs) return 0;
             return Math.max(0, stageSinceMs + AUTO_SETTLE_MS - uptimeMs);
+        }
+
+        /**
+         * How long until the next step may be due by this delivery's own clock (0.7.8): its stage settling, or the
+         * arrived message's moment after Dasher's at-store screen; 0 for none. The service looks again then, not at
+         * its next timed look.
+         */
+        long nextStepInMs(long uptimeMs) {
+            long auto = autoSettleRemainingMs(uptimeMs);
+            long arrived = 0;
+            if (active && arrivedAtStore && !leftPickup && atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs
+                    && !led().started(Stage.ARRIVED) && !led().settled(Stage.ARRIVED)) {
+                arrived = Math.max(0, atStoreSinceMs + ARRIVED_SETTLE_MS - uptimeMs);
+            }
+            if (auto <= 0) return arrived;
+            if (arrived <= 0) return auto;
+            return Math.min(auto, arrived);
         }
 
         private long settleRemainingMs(long uptimeMs) {

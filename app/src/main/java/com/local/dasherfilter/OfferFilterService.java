@@ -1054,12 +1054,12 @@ public final class OfferFilterService extends AccessibilityService {
      * starts (0.6.88: 20 s within {@link #ARRIVAL_DRIFT_METERS}; 0.6.87's 5 s ended directions at a red light near the
      * store, the owner: "ended gps before I arrived at restaurant").
      */
-    private static final long ARRIVAL_CHECK_MS = 3_000L;
-    private static final long ARRIVAL_DWELL_MS = 5_000L;
+    private static final long ARRIVAL_CHECK_MS = 1_500L;
+    private static final long ARRIVAL_DWELL_MS = 2_000L;
     /** Dasher's directions counting at most this far to go: you are at the store (0.6.98). */
     private static final double ARRIVAL_NAV_HERE_MILES = 0.05;
     /** How long they say so, with the phone not moving, before the arrival step (0.6.98). */
-    private static final long ARRIVAL_NAV_DWELL_MS = 8_000L;
+    private static final long ARRIVAL_NAV_DWELL_MS = 3_000L;
     private long navHereSince = -1;
     private static final double ARRIVAL_DRIFT_METERS = 25.0;
     /** Dasher's own directions still showing this far to go (to the store or its next turn): not there yet. */
@@ -3044,6 +3044,7 @@ public final class OfferFilterService extends AccessibilityService {
         stopWaitEstimate();
         boolean first = !stopped;
         stopped = true;
+        listenForFixes(false);
         main.removeCallbacks(scannerRestart);
         if (screenAwake != null) screenAwake.stop();
         if (active == this) {
@@ -3833,7 +3834,7 @@ public final class OfferFilterService extends AccessibilityService {
         scheduleMessageCadence(now);
         maybeAutoStep(labels, now);
         // A step whose stage is still settling runs the moment it has (0.6.93), not at the next 3 s tick.
-        long settle = messageTracker.autoSettleRemainingMs(now);
+        long settle = messageTracker.nextStepInMs(now);
         if (messageSend == null && settle > 0 && dashFlowReady()) {
             scanner.removeCallbacks(dashFlowTick);
             dashFlowScheduled = true;
@@ -4257,7 +4258,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** Since when GPS has shown the phone not moving (0.7.1), or -1. */
     private long parkedSince = -1;
     /** How long the phone must stay still by GPS before a message goes over Dasher's directions (0.7.1). */
-    private static final long PARKED_MS = 4_000L;
+    private static final long PARKED_MS = 2_000L;
 
     /**
      * Whether GPS shows you parked: a fix at most 10 s old with a speed under 0.8 m/s (under 2 mph), held
@@ -4274,9 +4275,62 @@ public final class OfferFilterService extends AccessibilityService {
         return now - parkedSince >= PARKED_MS;
     }
 
+    /**
+     * The automation's next look right after a step ended (0.7.8; the owner: "in general it's step automation is too
+     * slow. maybe base it on signals than a guessed delay"): the next step is decided once Dasher's screen has had a
+     * moment to redraw, not at the next timed look.
+     */
+    private void dashFlowSoon(long now) {
+        if (stopped || !dashFlowReady() || !messageTracker.isActive()) {
+            scheduleDashFlow(now);
+            return;
+        }
+        scanner.removeCallbacks(dashFlowTick);
+        dashFlowScheduled = true;
+        scanner.postDelayed(dashFlowTick, CustomerMessageSender.NAV_SETTLE_MS);
+    }
+
+    /**
+     * Every location fix the phone gets, as it gets it (0.7.8): Android's passive provider tells of fixes other apps
+     * (Dasher's directions) already asked for, so the arrival is decided on each fix, not on a timed look at the last
+     * one. Nothing more is asked of the GPS; the fix is used as {@link DeliveryLocation#currentFix} already used it.
+     */
+    private android.location.LocationListener fixListener;
+    private long fixLookAt = -1;
+
+    private void listenForFixes(boolean on) {
+        android.location.LocationManager manager = getSystemService(android.location.LocationManager.class);
+        if (manager == null) return;
+        if (on && fixListener == null && DeliveryLocation.hasPrecisePermission(this)) {
+            android.location.LocationListener listener = fix -> {
+                long now = SystemClock.uptimeMillis();
+                if (stopped || messageSend != null || (fixLookAt >= 0 && now - fixLookAt < 500L)) return;
+                fixLookAt = now;
+                scanner.removeCallbacks(dashFlowTick);
+                dashFlowScheduled = true;
+                scanner.post(dashFlowTick);
+            };
+            try {
+                manager.requestLocationUpdates(android.location.LocationManager.PASSIVE_PROVIDER, 0L, 0f, listener,
+                        scanner.getLooper());
+                fixListener = listener;
+            } catch (SecurityException | IllegalArgumentException refused) {
+                fixListener = null;
+            }
+        } else if (!on && fixListener != null) {
+            try {
+                manager.removeUpdates(fixListener);
+            } catch (RuntimeException ignored) {
+                // Already gone with the service.
+            }
+            fixListener = null;
+        }
+    }
+
     /** The automation's watch again in {@link #ARRIVAL_CHECK_MS}, while it may have something to do on this delivery. */
     private void scheduleDashFlow(long now) {
         if (stopped || !dashFlowReady() || !messageTracker.isActive()) {
+            listenForFixes(false);
             if (dashFlowScheduled) {
                 scanner.removeCallbacks(dashFlowTick);
                 dashFlowScheduled = false;
@@ -4285,6 +4339,7 @@ public final class OfferFilterService extends AccessibilityService {
             arrivalSeenMeters = Double.NaN;
             return;
         }
+        listenForFixes(true);
         if (dashFlowScheduled) return;
         dashFlowScheduled = true;
         scanner.postDelayed(dashFlowTick, ARRIVAL_CHECK_MS);
@@ -4383,6 +4438,19 @@ public final class OfferFilterService extends AccessibilityService {
             } else {
                 navHereSince = -1;
             }
+            // At the store by GPS 45 s with no arrival step (0.7.8; the owner: "it did not reliably arrive at store
+            // automatically"): kept as a problem with why it waits, so the report comes while the dash goes on.
+            if (here.arrivedAtPickup()) {
+                if (gpsAtStoreSince < 0) gpsAtStoreSince = now;
+                if (!gpsAtStoreNoted && now - gpsAtStoreSince >= 45_000L) {
+                    gpsAtStoreNoted = true;
+                    DashSummary.dashStep(this, "arrival: at the store by GPS 45 s, no arrival step ("
+                            + (gateLogged.isEmpty() ? "waiting to be parked" : gateLogged) + ")", true);
+                }
+            } else if (gpsAtStoreSince >= 0 && !here.arrivedAtPickup()) {
+                gpsAtStoreSince = -1;
+                gpsAtStoreNoted = false;
+            }
             if (here.arrivedAtPickup() && !stillDriving) {
                 boolean moved = !Double.isFinite(arrivalSeenMeters)
                         || Math.abs(here.metersFromPickup - arrivalSeenMeters) > ARRIVAL_DRIFT_METERS;
@@ -4406,7 +4474,13 @@ public final class OfferFilterService extends AccessibilityService {
      * #arriveAway}); once Dasher shows you at the store, the arrived message follows as a send of its own. Once per
      * pickup.
      */
+    /** Since when GPS has placed you at the store on this pickup (-1: not), and whether that wait was kept (0.7.8). */
+    private long gpsAtStoreSince = -1;
+    private boolean gpsAtStoreNoted;
+
     private void startArrival(DeliveryLocation.Proximity here, long now) {
+        gpsAtStoreSince = -1;
+        gpsAtStoreNoted = false;
         messageTracker.markArrivalAttempted();
         long parked = arrivalSeenSince < 0 ? 0 : now - arrivalSeenSince;
         arrivalSeenSince = -1;
@@ -4444,6 +4518,23 @@ public final class OfferFilterService extends AccessibilityService {
     /** How long the arrival step watches an unknown map screen before taking it for Dasher's directions (0.6.93). */
     private static final long ARRIVE_UNKNOWN_MAP_MS = 3_000L;
 
+    /**
+     * What an arrival step that did not end at the store saw, for the next report (0.6.93 at its deadline; from 0.7.8
+     * at every such end): fixed words, Dasher's activity, and its controls' view ids, never a label.
+     */
+    private void logArrivalSaw(Scan scan) {
+        DiagnosticLog.log(this, "dashflow", "arrival step saw: in front "
+                + (lastDasherClass == null ? "unknown" : lastDasherClass)
+                + "; directions " + CustomerMessageSender.isInAppNavScreen(withParts(scan))
+                + ", map " + (scan.prunedMaps > 0) + ", pickup " + CustomerMessages.isPickupScreen(scan.text)
+                + ", at store " + CustomerMessages.isAtStoreScreen(scan.text)
+                + ", route " + DasherScene.showsRoute(scan.text)
+                + ", Arrived control " + (scan.arrivedButton != null)
+                + ", Arrived words " + CustomerMessages.showsArriveControl(scan.text)
+                + ", exit control " + (scan.navExitButton != null)
+                + "; controls " + chatControlShapes(scan));
+    }
+
     private void stepArrive(Scan scan, Look look, long now) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null || !session.arriving) return;
@@ -4458,15 +4549,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.expired(now)) {
             // What the step saw, for the next report (0.6.93; the owner: "gps didn't exit when I arrived at the
             // restaurant"): fixed words, Dasher's activity, and its controls' view ids, never a label.
-            DiagnosticLog.log(this, "dashflow", "arrival step saw: in front "
-                    + (lastDasherClass == null ? "unknown" : lastDasherClass)
-                    + "; directions " + CustomerMessageSender.isInAppNavScreen(withParts(scan))
-                    + ", map " + (scan.prunedMaps > 0) + ", pickup " + CustomerMessages.isPickupScreen(scan.text)
-                    + ", at store " + CustomerMessages.isAtStoreScreen(scan.text)
-                    + ", route " + DasherScene.showsRoute(scan.text)
-                    + ", Arrived control " + (scan.arrivedButton != null)
-                    + ", exit control " + (scan.navExitButton != null)
-                    + "; controls " + chatControlShapes(scan));
+            logArrivalSaw(scan);
             completeMessageSend("arrive_deadline");
             return;
         }
@@ -4508,6 +4591,7 @@ public final class OfferFilterService extends AccessibilityService {
                 return;
             }
             if (session.arriveExits >= CustomerMessageSender.MAX_ARRIVE_EXITS) {
+                logArrivalSaw(scan);
                 completeMessageSend("arrive_directions_stayed");
                 return;
             }
@@ -4520,6 +4604,7 @@ public final class OfferFilterService extends AccessibilityService {
                 how = "Back";
             }
             if (how == null) {
+                logArrivalSaw(scan);
                 completeMessageSend("arrive_no_way_out");
                 return;
             }
@@ -4554,6 +4639,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (exitSettled && session.arrivePickupSince < 0) session.arrivePickupSince = now;
             if (session.arrivePickupSince >= 0
                     && now - session.arrivePickupSince >= CustomerMessageSender.ARRIVED_LOOK_MS) {
+                logArrivalSaw(scan);
                 completeMessageSend("arrive_not_offered (Dasher shows no Arrived at store)");
                 return;
             }
@@ -4573,6 +4659,7 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         if (settled && session.arrivedTaps >= CustomerMessageSender.MAX_ARRIVED_TAPS) {
+            logArrivalSaw(scan);
             completeMessageSend("arrive_gave_up (Dasher still shows Arrived at store)");
             return;
         }
@@ -6335,7 +6422,7 @@ public final class OfferFilterService extends AccessibilityService {
                 && !(session.nameless && session.helloRows > 1 && stackHelloPrompt != null)) {
             holdForTouch(session, true, now);
             scheduleMessageCadence(now);
-            scheduleDashFlow(now);
+            dashFlowSoon(now);
             syncOverlay();
             return;
         }
@@ -6345,7 +6432,7 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         scheduleMessageCadence(now);
-        scheduleDashFlow(now);
+        dashFlowSoon(now);
         if (restoreDirections && dashFlowReady() && phoneReadable() && isRouteForMessages()) {
             DiagnosticLog.log(this, "dashflow", "not at the store by Dasher's screen: directions again");
             startDirections(CustomerMessages.Stage.GREETING, now, "the arrival step, Dasher did not place you at "
@@ -6424,7 +6511,7 @@ public final class OfferFilterService extends AccessibilityService {
                     CustomerMessageStore.load(this), deliveryLocation.current(this));
         }
         scheduleMessageCadence(now);
-        scheduleDashFlow(now);
+        dashFlowSoon(now);
         if (notify) {
             String toastText = reason.startsWith("no_chat_button")
                     ? "Couldn't find Dasher's chat button."

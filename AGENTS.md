@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.8 (19 December 2026): steps on signals, not timers
+
+- The owner: "step automation is too slow. maybe base it on signals than a guessed delay". Prefer a signal (a GPS fix from the passive listener, a screen read, a step ending, the tracker's own next moment) over a timed look or a fixed wait; any wait left should be the shortest that a signal cannot replace, and named in `DashDecision` or as a constant with its reason.
+
 # 0.7.7 (19 December 2026): features over Play Protect
 
 - The owner: "i'd rather have features than passing" (0.7.6, without 0.7.5's own-chat rule, was flagged too). Do not remove features to avoid a Play Protect flag; the 0.7.4 and 0.7.6 notes below are history, not rules. 0.7.7 restores 0.7.5's `OfferFilterService` and `DashDecision`.

@@ -16,7 +16,7 @@ package com.local.dasherfilter;
  */
 final class DashDecision {
     /** How long after your own tap on Dasher no step starts (you are using it). */
-    static final long USER_QUIET_MS = 6_000L;
+    static final long USER_QUIET_MS = 3_000L;
     /** How long after you opened a customer's chat yourself an automatic message is left to its card. */
     static final long USER_CHAT_MS = 120_000L;
 
@@ -139,7 +139,7 @@ final class DashDecision {
         if (s.declining) return Gate.of(Verdict.WAIT, "an offer is being declined");
         if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the phone is locked or its screen is off");
         if (s.chatOrOfferShown) return Gate.of(Verdict.WAIT, "a chat, an offer or a confirmation is in front");
-        if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 6 s ago)");
+        if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 3 s ago)");
         if (s.onDirections) {
             if (s.dueOverDirections && s.parked) {
                 return Gate.of(Verdict.GO_OVER_DIRECTIONS, "parked by GPS with Dasher's directions up");
@@ -163,7 +163,7 @@ final class DashDecision {
         if (s.question) return Gate.of(Verdict.WAIT, "Dasher is asking a question");
         if (s.declining) return Gate.of(Verdict.WAIT, "an offer is being declined");
         if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the phone is locked or its screen is off");
-        if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 6 s ago)");
+        if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 3 s ago)");
         return Gate.of(Verdict.GO, "");
     }
 

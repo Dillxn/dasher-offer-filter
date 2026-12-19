@@ -1,3 +1,14 @@
+## 0.7.8 — Steps on signals, not timers; arrival that tries again and tells why
+
+Version 0.7.8 (code 200) answers the owner, 19 December 2026: "it did not reliably arrive at store automatically or send arrival message" and "i think in general it's step automation is too slow. maybe base it on signals than a guessed delay". His reports: on 0.7.0 the arrival step left the directions and found no Arrived at store, gave up, and the next try was 90 s away (he tapped it himself); on 0.7.2 GPS tapped Arrived at store and Dasher did not show him at the store for a minute. Each step waited on a 3 s timed look at the phone's last fix, then fixed waits.
+
+- **Each GPS fix is a signal (`listenForFixes`).** During a delivery with the automation on, Android's passive location provider tells the app of every fix the phone gets (fixes Dasher's directions already ask for; the GPS is asked for nothing more), and the arrival is decided on that fix. The timed look is every 1.5 s (was 3 s), as a fallback.
+- **The next step right after a step ends (`dashFlowSoon`).** Once a message, directions or arrival step finishes, the next is decided as soon as Dasher's screen has redrawn (0.65 s), not at the next timed look; the arrived message's moment after Dasher's at-store screen is looked at exactly when it comes (`Tracker.nextStepInMs`).
+- **Shorter waits, each on a signal.** Parked at the store by GPS 2 s (was 5 s), Dasher's directions saying you are there 3 s (was 8 s), parked before a message over the directions 2 s (was 4 s), after your own tap on Dasher 3 s (was 6 s), the arrived message 0.8 s after Dasher's at-store screen (was 1.5 s).
+- **Arrival tries again soon (`ARRIVAL_RETRY_MS` 20 s, `MAX_ARRIVAL_ATTEMPTS` 3).** When Dasher's pickup screen offers no Arrived at store yet, the step tries again 20 s later (was 90 s), up to three tries.
+- **Arrival failures tell why.** Every arrival step that does not end at the store logs what it saw in fixed words (whether Dasher showed directions, a pickup, an Arrived control or its words, an exit; never a label), and GPS placing you at the store 45 s with no arrival step is kept as a problem with the reason it waits, so the report comes while the dash goes on.
+- **Terms 0.7.8** state the new timings; **Privacy 0.7.8** states the passive provider. Nothing new is collected (the same fixes, in memory), so notice 59 is kept. Kept suite corrected, none added: `LegalTextsTest` (Terms and Privacy versions, Privacy date).
+
 ## 0.7.7 — Your own chat wins again
 
 Version 0.7.7 (code 199) answers the owner, 19 December 2026: "it did not pass. but that's fine i'd rather have features than passing." 0.7.6 (0.7.5 without its own-chat rule) was flagged by Play Protect too, so that rule was not the cause.

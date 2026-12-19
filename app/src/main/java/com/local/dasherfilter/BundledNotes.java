@@ -654,6 +654,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.8 (the owner, 19 December 2026: "it did not reliably arrive at store automatically"; "step automation is
+        // too slow. maybe base it on signals than a guessed delay").
+        release("0.7.8", "Dash steps are quicker: each GPS fix and each finished step moves the next one on, with "
+                + "shorter waits. The arrival step tries again after 20 seconds when Dasher isn't ready.");
         // 0.7.7 (the owner, 19 December 2026: "i'd rather have features than passing").
         release("0.7.7", "Back from 0.7.5: if you open the customer's chat yourself, the automatic message waits on its "
                 + "card for 2 minutes.");
