@@ -9,14 +9,16 @@ package com.local.dasherfilter;
  * <p>Before, these guards were spread over {@code OfferFilterService.maybeAutoStep}, {@code dashFlowCheck} and the
  * arrival watch, each with its own subset, and a step that did not run left no word of why. Now every reason is one
  * fixed phrase here, the service logs it when it changes, and the safety rules are checks in one place: your touch
- * and your own use of Dasher win (the owner's dash of 19 December 2026: GPS's Arrived at store tap and the arrived
- * message both began while he was using Dasher), no step acts over an offer, a question, a decline,
+ * and your own use of Dasher win (the owner's dash of 19 December 2026: the arrived message began a second after he
+ * came back from the customer's chat he had opened himself), no step acts over an offer, a question, a decline,
  * another of Dasher's screens or its directions while you drive, and a message goes by itself only into a chat that
  * can be checked to be its customer's.
  */
 final class DashDecision {
     /** How long after your own tap on Dasher no step starts (you are using it). */
     static final long USER_QUIET_MS = 6_000L;
+    /** How long after you opened a customer's chat yourself an automatic message is left to its card. */
+    static final long USER_CHAT_MS = 120_000L;
 
     private DashDecision() {
     }
@@ -135,7 +137,7 @@ final class DashDecision {
         if (s.offerOnScreen) return Gate.of(Verdict.WAIT, "an offer is on screen");
         if (s.question) return Gate.of(Verdict.WAIT, "Dasher is asking a question");
         if (s.declining) return Gate.of(Verdict.WAIT, "an offer is being declined");
-        if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the screen is off");
+        if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the phone is locked or its screen is off");
         if (s.chatOrOfferShown) return Gate.of(Verdict.WAIT, "a chat, an offer or a confirmation is in front");
         if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 6 s ago)");
         if (s.onDirections) {
@@ -160,7 +162,7 @@ final class DashDecision {
         if (s.offerOnScreen) return Gate.of(Verdict.WAIT, "an offer is on screen");
         if (s.question) return Gate.of(Verdict.WAIT, "Dasher is asking a question");
         if (s.declining) return Gate.of(Verdict.WAIT, "an offer is being declined");
-        if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the screen is off");
+        if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the phone is locked or its screen is off");
         if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 6 s ago)");
         return Gate.of(Verdict.GO, "");
     }
@@ -204,9 +206,14 @@ final class DashDecision {
      * @param namelessHello the hello may go with no name (a single delivery naming no one, or hiding its name)
      * @param stackHello the hello may go into each of a stacked delivery's hidden Customer rows
      * @param maxStackRows at most this many rows
+     * @param userChatAt when you last opened a customer's chat yourself (uptime), or -1
      */
     static Route route(long now, String recipient, String onScreen, boolean stacked, boolean addOn, int hiddenRows,
-                       boolean namelessHello, boolean stackHello, int maxStackRows) {
+                       boolean namelessHello, boolean stackHello, int maxStackRows, long userChatAt) {
+        if (userChatAt >= 0 && now >= userChatAt && now - userChatAt < USER_CHAT_MS) {
+            return new Route(RouteKind.CARD, recipient, 0, false, "you opened the customer's chat yourself under 2 "
+                    + "minutes ago");
+        }
         boolean stale = !recipient.isEmpty() && !addOn && (stacked ? !onScreen.equalsIgnoreCase(recipient)
                 : !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient));
         if (recipient.isEmpty() && !stale && (namelessHello || stackHello)) {

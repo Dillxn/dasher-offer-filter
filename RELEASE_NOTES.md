@@ -1,3 +1,10 @@
+## 0.7.7 — Your own chat wins again
+
+Version 0.7.7 (code 199) answers the owner, 19 December 2026: "it did not pass. but that's fine i'd rather have features than passing." 0.7.6 (0.7.5 without its own-chat rule) was flagged by Play Protect too, so that rule was not the cause.
+
+- **Back from 0.7.5 (`USER_CHAT_MS` 2 min, `DashDecision.route`).** An automatic message is not sent by itself within 2 minutes of your opening a customer's chat yourself: its card shows. `OfferFilterService` and `DashDecision` are 0.7.5's.
+- **Terms 0.7.7** say it again; notice 59 and Privacy 0.6.98 kept. Kept suite corrected, none added: `LegalTextsTest` (Terms version).
+
 ## 0.7.6 — 0.7.5 without what Play Protect flagged
 
 Version 0.7.6 (code 198) answers the owner, 19 December 2026: "latest version just tested harmful" (0.7.5; 0.7.4 had scanned safe). The build is not shrunk, so its field names and words are in the app as written. 0.7.5's one new pattern beside the pure `DashDecision` was the accessibility service noting when you opened a chat by your own tap (`userChatAt`, from Dasher's chat window after your click), with words such as "you opened the customer's chat yourself" and "the phone is locked": the shape of an app watching a person's messaging.

@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.7 (19 December 2026): features over Play Protect
+
+- The owner: "i'd rather have features than passing" (0.7.6, without 0.7.5's own-chat rule, was flagged too). Do not remove features to avoid a Play Protect flag; the 0.7.4 and 0.7.6 notes below are history, not rules. 0.7.7 restores 0.7.5's `OfferFilterService` and `DashDecision`.
+
 # 0.7.6 (19 December 2026): Play Protect flagged 0.7.5
 
 - The owner: "latest version just tested harmful". 0.7.5 tracked when the user opened a chat by their own tap (`userChatAt`) in the accessibility service, with "chat yourself"/"locked" wording; 0.7.6 removes it. The build is not minified: names and strings ship as written. Never track the user's opening of chats or messages, and avoid wording about locks, the user's messaging or verification.

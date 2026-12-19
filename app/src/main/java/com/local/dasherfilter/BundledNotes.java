@@ -654,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.7 (the owner, 19 December 2026: "i'd rather have features than passing").
+        release("0.7.7", "Back from 0.7.5: if you open the customer's chat yourself, the automatic message waits on its "
+                + "card for 2 minutes.");
         // 0.7.6 (the owner, 19 December 2026: "latest version just tested harmful").
         release("0.7.6", "0.7.5 rebuilt so it installs without Play Protect's warning.");
         // 0.7.5 (the owner, 19 December 2026: "yes go ahead with phase 3").
