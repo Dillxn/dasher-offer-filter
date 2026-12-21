@@ -1640,18 +1640,7 @@ final class CustomerMessages {
          * accept; "On my way" within {@link #ON_THE_WAY_WITHIN_MS} of the pickup, GPS not yet on the drive.
          */
         boolean dueOverDirections(long uptimeMs) {
-            if (!active || !automating || manualStage != null) return false;
-            Stage at = detectedStage;
-            if (at == Stage.GREETING && !leftPickup && !arrivedAtStore && !led().started(Stage.GREETING)
-                    && !led().sent(Stage.GREETING) && !led().dismissed(Stage.GREETING)) {
-                Long since = led().firstSeen(Stage.GREETING);
-                return since != null && uptimeMs >= since && uptimeMs - since <= HELLO_OVER_DIRECTIONS_MS;
-            }
-            if (at == Stage.ON_THE_WAY && !led().started(Stage.ON_THE_WAY) && !led().sent(Stage.ON_THE_WAY)
-                    && !led().dismissed(Stage.ON_THE_WAY)) {
-                return !onTheWayPassed(uptimeMs);
-            }
-            return false;
+            return delivery(uptimeMs, null).dueOverDirections();
         }
 
         /**
@@ -2201,134 +2190,115 @@ final class CustomerMessages {
                           DeliveryLocation.Proximity proximity) {
             if (!active || !automating || config == null || !config.enabled || manualStage != null) return null;
             if (proximity != null) lastProximity = proximity;
-            if (!newOrderName.isEmpty()) {
-                String name = newOrderName;
+            DashDecision.Delivery delivery = delivery(uptimeMs, config);
+            DashDecision.Step next = DashDecision.step(delivery);
+            lastDelivery = delivery;
+            lastStep = next;
+            String newOrder = newOrderName;
+            if (!newOrder.isEmpty()) {
                 newOrderName = "";
-                model = model.acknowledge(name);
-                if (config.acknowledge && config.autoSend) {
+                model = model.acknowledge(newOrder);
+            }
+            if (!next.note.isEmpty()) skipNote(next.noteKey, next.note);
+            switch (next.kind) {
+                case LEFT_OUT:
+                    model = model.mark(DeliveryModel.Mark.STARTED, next.stage);
+                    return null;
+                case DIRECTIONS:
+                    return AutoStep.directions(next.stage);
+                case NEW_ORDER: {
                     Prompt built = buildPrompt(Stage.GREETING, snapshot(uptimeMs).plain(), config, hourOfDay, 0,
                             false);
                     return AutoStep.newOrder(new Prompt(Stage.GREETING, built.badge, built.contextHint, built.message,
-                            built.variantIndex, built.variantCount, false, name));
+                            built.variantIndex, built.variantCount, false, newOrder));
                 }
-            }
-            Stage at = detectedStage;
-            if (at == null || autoSettleRemainingMs(uptimeMs) > 0) return null;
-            if (!leftPickup && (at == Stage.GREETING || at == Stage.WAITING_UPDATE)) {
-                if (arrivedAtStore) {
-                    if (led().started(Stage.ARRIVED) || (stacked && customerFirstName.isEmpty())
-                            || !config.greeting || !config.autoSend
-                            || led().sent(Stage.ARRIVED) || led().dismissed(Stage.ARRIVED)) {
-                        if (stacked && customerFirstName.isEmpty() && !led().started(Stage.ARRIVED)) {
-                            skipNote("arrived-stacked", "arrived message: not sent, a stacked delivery naming no one "
-                                    + "customer");
-                        }
-                        return null;
-                    }
-                    // One arrived message a store visit on a single order (0.7.1; the owner: "it was trying to send
-                    // arrived messages after already sending"): a name a later screen seems to show is not a second
-                    // customer unless Dasher shows a stacked delivery or an order was accepted during this one.
-                    if (model.arrivedLeg == pickupLeg && !stacked && model.acceptedDuring == 0) {
-                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ARRIVED);
-                        skipNote("arrived-once", "arrived message: not sent, one already went at this store");
-                        return null;
-                    }
-                    // Only near the moment you reached the store (0.7.9: the owner's dash of 19 December 2026, a phone
-                    // asleep right after his Arrived at store tap held the message ten minutes, and it began as he
-                    // woke the phone to confirm the pickup): after ARRIVED_WITHIN_MS it is left out.
-                    if (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs > ARRIVED_WITHIN_MS) {
-                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ARRIVED);
-                        skipNote("arrived-late", "arrived message: not sent, 3 minutes at the store passed first");
-                        return null;
-                    }
-                    // Dasher's at-store screen has stood a moment: its tap may still be drawing. Only on that screen
-                    // (0.6.88): a stacked delivery's next customer, named on their drop-off screen, never gets it.
-                    if (!lastScreenAtStore) return null;
-                    if (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs < ARRIVED_SETTLE_MS) return null;
-                    return AutoStep.message(buildPrompt(Stage.ARRIVED, snapshot(uptimeMs), config, hourOfDay, 0,
-                            false), false);
-                }
-                if (led().started(Stage.GREETING)) return null;
-                if (late(Stage.GREETING, uptimeMs)) {
-                    skipNote("hello-late", "hello: not sent, 3 minutes after the accept passed before a delivery "
-                            + "screen with no directions up");
+                case MESSAGE:
+                    return AutoStep.message(stepPrompt(next.stage, uptimeMs, hourOfDay, config), next.directions);
+                default:
                     return null;
-                }
-                if (lastProximity != null && lastProximity.arrivedAtPickup()) {
-                    skipNote("hello-at-store", "hello: not sent, GPS placed you at the store first");
-                    return null;
-                }
-                // The same store's next order: you are at it; its arrival step alone may follow.
-                if (pickupLegSameStore()) {
-                    skipNote("hello-same-store", "hello: not sent, the same store's next order");
-                    return null;
-                }
-                // A stacked delivery whose names Dasher hides gets the hello in each Customer row's chat (0.6.95).
-                if ((stacked && customerFirstName.isEmpty() && !namesHidden) || !config.acknowledge || !config.autoSend
-                        || led().sent(Stage.GREETING)
-                        || led().dismissed(Stage.GREETING) || led().sent(Stage.ARRIVED)) {
-                    return AutoStep.directions(Stage.GREETING);
-                }
-                DeliveryContext context = snapshot(uptimeMs);
-                Prompt named = buildPrompt(Stage.GREETING, context.withoutName(), config, hourOfDay, 0, false);
-                return AutoStep.message(new Prompt(Stage.GREETING, named.badge, named.contextHint, named.message,
-                        named.variantIndex, named.variantCount, false, customerFirstName), true);
             }
-            if (at == Stage.ON_THE_WAY) {
-                if (led().started(Stage.ON_THE_WAY)) return null;
-                // Past its moment (0.6.97; the owner: "it just sent on my way to a customer when I was at their
-                // house"): GPS well along the drive from the store, or at the customer, or 90 s after the pickup.
-                if (onTheWayPassed(uptimeMs)) {
-                    // Already driving to the customer (Dasher's directions were up on this leg, or GPS well along the
-                    // drive), or at their door: nothing (0.6.94). Only late by the clock, still near the store: the
-                    // directions alone.
-                    boolean onTheRoad = dropoffNavSeen || lastScreenAtDropoff || (lastProximity != null
-                            && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup()));
-                    if (onTheRoad) {
-                        model = model.mark(DeliveryModel.Mark.STARTED, Stage.ON_THE_WAY);
-                        skipNote("otw-passed", "on my way: not sent, past its moment (" + (lastScreenAtDropoff
-                                ? "Dasher shows the drop-off" : dropoffNavSeen ? "Dasher's directions to the customer "
-                                + "were up" : lastProximity.isNearDestination() ? "GPS near the customer"
-                                : "GPS 400 m past the store") + ")");
-                        return null;
-                    }
-                    skipNote("otw-late", "on my way: not sent, 90 s after the pickup passed; directions alone");
-                    return AutoStep.directions(Stage.ON_THE_WAY);
-                }
-                if ((stacked && customerFirstName.isEmpty()) || !config.onTheWay || !config.autoSend
-                        || led().sent(Stage.ON_THE_WAY)
-                        || led().dismissed(Stage.ON_THE_WAY)) {
-                    return AutoStep.directions(Stage.ON_THE_WAY);
-                }
-                DeliveryContext context = snapshot(uptimeMs);
-                // The arrived message named the customer: no name again (only an on-my-way with nothing before it
-                // greets by name, as a card's does).
-                DeliveryContext words = context.hasPriorMessage ? context.withoutName() : context;
-                Prompt built = buildPrompt(Stage.ON_THE_WAY, words, config, hourOfDay, 0, false);
-                return AutoStep.message(new Prompt(Stage.ON_THE_WAY, built.badge, built.contextHint, built.message,
-                        built.variantIndex, built.variantCount, false, customerFirstName), true);
-            }
-            return null;
         }
 
-        /**
-         * Whether "On my way" has passed its moment for this customer (0.6.97): GPS places you well along the drive
-         * from the store or near the customer, {@link #ON_THE_WAY_WITHIN_MS} have gone since the pickup, Dasher's
-         * directions on the drop-off leg were seen, or Dasher shows the drop-off.
-         */
-        private boolean onTheWayPassed(long uptimeMs) {
-            if (lastProximity != null && (lastProximity.isNearDestination() || lastProximity.drivenFromPickup())) {
-                return true;
-            }
-            Long since = led().firstSeen(Stage.ON_THE_WAY);
-            if (since != null && uptimeMs >= since && uptimeMs - since > ON_THE_WAY_WITHIN_MS) return true;
-            return dropoffNavSeen || lastScreenAtDropoff;
+        /** The message of a step: the arrived one names the customer; the hello never; on-my-way only when first. */
+        private Prompt stepPrompt(Stage stage, long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
+            DeliveryContext context = snapshot(uptimeMs);
+            if (stage == Stage.ARRIVED) return buildPrompt(stage, context, config, hourOfDay, 0, false);
+            boolean unnamed = stage == Stage.GREETING || context.hasPriorMessage;
+            Prompt built = buildPrompt(stage, unnamed ? context.withoutName() : context, config, hourOfDay, 0, false);
+            return new Prompt(stage, built.badge, built.contextHint, built.message, built.variantIndex,
+                    built.variantCount, false, customerFirstName);
         }
 
-        /** Whether {@code stage}'s leg began more than {@link #AUTO_STEP_WITHIN_MS} ago. */
-        private boolean late(Stage stage, long uptimeMs) {
+        /** What the last {@link #autoStep} looked at and chose (0.7.13), for the reports; null before any. */
+        private DashDecision.Delivery lastDelivery;
+        private DashDecision.Step lastStep;
+
+        DashDecision.Delivery lastDelivery() {
+            return lastDelivery;
+        }
+
+        DashDecision.Step lastStep() {
+            return lastStep;
+        }
+
+        /** Where this delivery stands, as {@link DashDecision#step} looks at it: flags and ages, never a name. */
+        DashDecision.Delivery delivery(long uptimeMs, CustomerMessageStore.Config config) {
+            DashDecision.Delivery d = new DashDecision.Delivery();
+            d.active = active;
+            d.automating = automating;
+            d.manual = manualStage != null;
+            d.newOrder = !newOrderName.isEmpty();
+            d.stage = detectedStage;
+            d.stageAge = age(stageSinceMs, uptimeMs);
+            d.leftPickup = leftPickup;
+            d.atStore = arrivedAtStore;
+            d.atStoreAge = age(atStoreSinceMs, uptimeMs);
+            d.stacked = stacked;
+            d.named = !customerFirstName.isEmpty();
+            d.namesHidden = namesHidden;
+            d.arrivedThisVisit = model.arrivedLeg == pickupLeg;
+            d.acceptedDuring = model.acceptedDuring;
+            d.sameStoreNext = pickupLegSameStore();
+            d.screenAtStore = lastScreenAtStore;
+            d.screenAtDropoff = lastScreenAtDropoff;
+            d.driveSeen = dropoffNavSeen;
+            d.hello = ledgerOf(Stage.GREETING);
+            d.arrived = ledgerOf(Stage.ARRIVED);
+            d.onTheWay = ledgerOf(Stage.ON_THE_WAY);
+            d.helloAge = seenAge(Stage.GREETING, uptimeMs);
+            d.onTheWayAge = seenAge(Stage.ON_THE_WAY, uptimeMs);
+            if (config != null) {
+                d.acknowledge = config.acknowledge;
+                d.greeting = config.greeting;
+                d.onTheWayOn = config.onTheWay;
+                d.autoSend = config.autoSend;
+            }
+            if (lastProximity != null) {
+                d.gpsAtStore = lastProximity.arrivedAtPickup();
+                d.gpsNearCustomer = lastProximity.isNearDestination();
+                d.gpsDriven = lastProximity.drivenFromPickup();
+                if (lastProximity.hasFix && lastProximity.pickupKnown
+                        && Double.isFinite(lastProximity.metersFromPickup)) {
+                    d.metersFromStore = (int) Math.min(99_990, Math.round(lastProximity.metersFromPickup / 10) * 10);
+                }
+                if (lastProximity.hasFix && !Float.isNaN(lastProximity.speedMps)) {
+                    d.metersPerSecond = Math.round(lastProximity.speedMps);
+                }
+            }
+            return d;
+        }
+
+        private DashDecision.Sent ledgerOf(Stage stage) {
+            return new DashDecision.Sent(led().started(stage), led().sent(stage), led().dismissed(stage));
+        }
+
+        private long seenAge(Stage stage, long uptimeMs) {
             Long since = led().firstSeen(stage);
-            return since != null && uptimeMs >= since && uptimeMs - since > AUTO_STEP_WITHIN_MS;
+            return since == null ? -1 : age(since, uptimeMs);
+        }
+
+        private long age(long since, long uptimeMs) {
+            return since < 0 || uptimeMs < since ? -1 : uptimeMs - since;
         }
 
         /** The automation started on {@code stage} (sent or not, it is not started again for this customer). */

@@ -1,3 +1,11 @@
+## 0.7.13 — Dash step decisions that can be replayed
+
+Version 0.7.13 (code 205) is phase 4, the last of the rebuild (the owner, 21 December 2026: "yes it sounds like we need to do all the phases").
+
+- **Replayable reports.** Each summary lists up to 90 of Automate dash steps' latest decisions (`DashTrace`): the kind of screen, flags, ages, the distance from the store to the nearest 10 m, the speed in whole m/s, and the choice. Never a name, a store, a message, a label or a coordinate; in memory only; only with Share anonymous diagnostics on. `tools/replay-report.sh < report.txt` decides each line again with the checkout's own functions and marks what it would now choose differently.
+- **One decision.** Which step is due moved from `CustomerMessages.Tracker.autoStep` into the pure `DashDecision.step`, and `route` now looks at flags alone. No change in behavior: on 300,000 random delivery states the old and new choice, message, notes and records were identical; 200,000 random lines came through the report's masking unchanged and replayed to the same decision.
+- Notice 60 and Privacy 0.7.13 say what a summary now carries; Terms 0.7.12 kept. ConsentGateTest's version pins and LegalTextsTest's Privacy pins follow.
+
 ## 0.7.12 — On my way starts from the screen that is really there
 
 Version 0.7.12 (code 204) answers the owner, 21 December 2026: "dash I just ended didn't send omw" (part d19fc1f4, on 0.7.11). The pickup was known the moment his directions opened, but the message began from a read of the delivery screen they were just covering; Dasher refused the tap on its chat control and the message was dropped. The arrived step and its message both went by themselves on that dash.

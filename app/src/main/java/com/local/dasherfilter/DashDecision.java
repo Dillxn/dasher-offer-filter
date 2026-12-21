@@ -193,60 +193,270 @@ final class DashDecision {
         WAIT_NAME
     }
 
+    /** Whose name the delivery screen in front shows alone. */
+    enum OnScreen { NONE, SAME, OTHER }
+
+    /** What {@link #route} looks at (0.7.13: flags alone, no name, so a report can carry it and replay it). */
+    static final class RouteFacts {
+        /** How long ago you opened a customer's chat yourself, or -1. */
+        final long userChatAge;
+        /** Whether the message has a recipient, and whom the delivery screen names alone. */
+        final boolean named;
+        final OnScreen onScreen;
+        final boolean stacked;
+        /** An add-on at the store, named on its at-store screen beside the others. */
+        final boolean addOn;
+        final int hiddenRows;
+        final boolean namelessHello;
+        final boolean stackHello;
+        final int maxStackRows;
+        final boolean awaitName;
+
+        RouteFacts(long userChatAge, boolean named, OnScreen onScreen, boolean stacked, boolean addOn, int hiddenRows,
+                   boolean namelessHello, boolean stackHello, int maxStackRows, boolean awaitName) {
+            this.userChatAge = userChatAge;
+            this.named = named;
+            this.onScreen = onScreen;
+            this.stacked = stacked;
+            this.addOn = addOn;
+            this.hiddenRows = hiddenRows;
+            this.namelessHello = namelessHello;
+            this.stackHello = stackHello;
+            this.maxStackRows = maxStackRows;
+            this.awaitName = awaitName;
+        }
+    }
+
     /** A step's message routing. */
     static final class Route {
         final RouteKind kind;
-        final String recipient;
         final int rows;
-        final boolean addOn;
         final String why;
 
-        private Route(RouteKind kind, String recipient, int rows, boolean addOn, String why) {
+        private Route(RouteKind kind, int rows, String why) {
             this.kind = kind;
-            this.recipient = recipient;
             this.rows = rows;
-            this.addOn = addOn;
             this.why = why;
         }
     }
 
     /**
-     * How the step's message goes, from the recipient its prompt names (or the delivery screen's one customer), what
-     * the screen in front shows, and your own use of the chat.
-     *
-     * @param recipient the customer the message is for, "" for none
-     * @param onScreen the one customer the delivery screen names, "" for none
-     * @param stacked a stacked delivery
-     * @param addOn an add-on at the store, named on the at-store screen beside others
-     * @param hiddenRows how many customer rows show Dasher's word "Customer" in place of a name
-     * @param namelessHello the hello may go with no name (a single delivery naming no one, or hiding its name)
-     * @param stackHello the hello may go into each of a stacked delivery's hidden Customer rows
-     * @param maxStackRows at most this many rows
-     * @param userChatAt when you last opened a customer's chat yourself (uptime), or -1
+     * How the step's message goes, from whether its prompt has a recipient, whom the screen in front names, and your
+     * own use of the chat.
      */
-    static Route route(long now, String recipient, String onScreen, boolean stacked, boolean addOn, int hiddenRows,
-                       boolean namelessHello, boolean stackHello, int maxStackRows, long userChatAt,
-                       boolean awaitName) {
-        if (userChatAt >= 0 && now >= userChatAt && now - userChatAt < USER_CHAT_MS) {
-            return new Route(RouteKind.CARD, recipient, 0, false, "you opened the customer's chat yourself under 2 "
-                    + "minutes ago");
+    static Route route(RouteFacts f) {
+        if (f.userChatAge >= 0 && f.userChatAge < USER_CHAT_MS) {
+            return new Route(RouteKind.CARD, 0, "you opened the customer's chat yourself under 2 minutes ago");
         }
-        boolean stale = !recipient.isEmpty() && !addOn && (stacked ? !onScreen.equalsIgnoreCase(recipient)
-                : !onScreen.isEmpty() && !onScreen.equalsIgnoreCase(recipient));
-        if (recipient.isEmpty() && !stale && (namelessHello || stackHello)) {
-            int rows = stackHello ? Math.min(hiddenRows, maxStackRows) : 1;
-            return new Route(RouteKind.NAMELESS, "", Math.max(1, rows), false, "");
+        boolean stale = f.named && !f.addOn && (f.stacked ? f.onScreen != OnScreen.SAME : f.onScreen == OnScreen.OTHER);
+        if (!f.named && (f.namelessHello || f.stackHello)) {
+            int rows = f.stackHello ? Math.min(f.hiddenRows, f.maxStackRows) : 1;
+            return new Route(RouteKind.NAMELESS, Math.max(1, rows), "");
         }
         if (stale) {
-            return new Route(RouteKind.CARD, recipient, 0, false, stacked && onScreen.isEmpty()
+            return new Route(RouteKind.CARD, 0, f.stacked && f.onScreen == OnScreen.NONE
                     ? "a stacked delivery's screen naming no one customer" : "the customer changed");
         }
-        if (recipient.isEmpty() && awaitName) {
-            return new Route(RouteKind.WAIT_NAME, "", 0, false, "Dasher's screen shows no customer name yet");
+        if (!f.named && f.awaitName) {
+            return new Route(RouteKind.WAIT_NAME, 0, "Dasher's screen shows no customer name yet");
         }
-        if (recipient.isEmpty()) {
-            return new Route(RouteKind.CARD, "", 0, false, "no customer name shown to check the chat against");
+        if (!f.named) return new Route(RouteKind.CARD, 0, "no customer name shown to check the chat against");
+        return new Route(RouteKind.NAMED, 0, "");
+    }
+
+    // ---- Which step is due (0.7.13; it was CustomerMessages.Tracker.autoStep's) ----
+
+    /** What became of one message for the customer followed. */
+    static final class Sent {
+        final boolean started;
+        final boolean sent;
+        final boolean dismissed;
+
+        Sent(boolean started, boolean sent, boolean dismissed) {
+            this.started = started;
+            this.sent = sent;
+            this.dismissed = dismissed;
         }
-        return new Route(RouteKind.NAMED, recipient, 0, addOn, "");
+
+        boolean settled() {
+            return sent || dismissed;
+        }
+    }
+
+    /** Where the delivery stands, as {@link #step} looks at it: flags and ages (ms; -1: never), never a name. */
+    static final class Delivery {
+        boolean active;
+        boolean automating;
+        /** You picked a message by hand. */
+        boolean manual;
+        /** An order accepted during this delivery has its customer named and not yet acknowledged. */
+        boolean newOrder;
+        CustomerMessages.Stage stage;
+        long stageAge = -1;
+        boolean leftPickup;
+        boolean atStore;
+        long atStoreAge = -1;
+        boolean stacked;
+        boolean named;
+        boolean namesHidden;
+        /** The arrived message went at this store visit already; orders accepted during this delivery. */
+        boolean arrivedThisVisit;
+        int acceptedDuring;
+        boolean sameStoreNext;
+        /** The last delivery screen read: Dasher's at-store one, its drop-off; its directions seen on the drive. */
+        boolean screenAtStore;
+        boolean screenAtDropoff;
+        boolean driveSeen;
+        Sent hello = new Sent(false, false, false);
+        Sent arrived = new Sent(false, false, false);
+        Sent onTheWay = new Sent(false, false, false);
+        long helloAge = -1;
+        long onTheWayAge = -1;
+        /** The switches: the acknowledgement, the arrived message, On my way, and sending by itself. */
+        boolean acknowledge;
+        boolean greeting;
+        boolean onTheWayOn;
+        boolean autoSend;
+        /** GPS: parked at the store, near the customer, well along the drive. */
+        boolean gpsAtStore;
+        boolean gpsNearCustomer;
+        boolean gpsDriven;
+        /** For the reports alone, no decision looks at them: to the nearest 10 m and in whole m/s (-1: not known). */
+        int metersFromStore = -1;
+        int metersPerSecond = -1;
+
+        /** Whether "On my way" is past its moment (0.6.97). */
+        boolean onTheWayPassed() {
+            return gpsNearCustomer || gpsDriven || onTheWayAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
+                    || screenAtDropoff;
+        }
+
+        /** Whether a message is due that may go over Dasher's directions while you are parked (0.7.1). */
+        boolean dueOverDirections() {
+            if (!active || !automating || manual) return false;
+            if (stage == CustomerMessages.Stage.GREETING && !leftPickup && !atStore && !hello.started
+                    && !hello.settled()) {
+                return helloAge >= 0 && helloAge <= CustomerMessages.HELLO_OVER_DIRECTIONS_MS;
+            }
+            return stage == CustomerMessages.Stage.ON_THE_WAY && !onTheWay.started && !onTheWay.settled()
+                    && !onTheWayPassed();
+        }
+    }
+
+    enum StepKind {
+        /** Nothing is due now. */
+        NONE,
+        /** The message's moment has passed: it is marked started, so it never comes later. */
+        LEFT_OUT,
+        /** The stage's message, then directions when {@link Step#directions}. */
+        MESSAGE,
+        /** Directions alone. */
+        DIRECTIONS,
+        /** The acknowledgement of an order accepted during this delivery. */
+        NEW_ORDER
+    }
+
+    /** The next step, with its note's key and fixed words when it is one worth telling ("" for none). */
+    static final class Step {
+        final StepKind kind;
+        final CustomerMessages.Stage stage;
+        final boolean directions;
+        final String noteKey;
+        final String note;
+
+        private Step(StepKind kind, CustomerMessages.Stage stage, boolean directions, String noteKey, String note) {
+            this.kind = kind;
+            this.stage = stage;
+            this.directions = directions;
+            this.noteKey = noteKey;
+            this.note = note;
+        }
+
+        private static final Step NOTHING = new Step(StepKind.NONE, null, false, "", "");
+
+        private static Step skip(StepKind kind, CustomerMessages.Stage stage, String key, String note) {
+            return new Step(kind, stage, false, key, note);
+        }
+    }
+
+    /**
+     * The delivery's next step. To the store: the hello, then directions. At it: the arrived message, a moment after
+     * Dasher shows you there and within 3 minutes. Picked up: on-my-way, then directions, unless the drive is under
+     * way. The drop-off is left to you.
+     */
+    static Step step(Delivery d) {
+        if (!d.active || !d.automating || d.manual) return Step.NOTHING;
+        if (d.newOrder && d.acknowledge && d.autoSend) {
+            return new Step(StepKind.NEW_ORDER, CustomerMessages.Stage.GREETING, false, "", "");
+        }
+        if (d.stage == null || (d.stageAge >= 0 && d.stageAge < CustomerMessages.AUTO_SETTLE_MS)) return Step.NOTHING;
+        if (d.stage == CustomerMessages.Stage.GREETING || d.stage == CustomerMessages.Stage.WAITING_UPDATE) {
+            if (d.leftPickup) return Step.NOTHING;
+            return d.atStore ? arrivedStep(d) : helloStep(d);
+        }
+        return d.stage == CustomerMessages.Stage.ON_THE_WAY ? onTheWayStep(d) : Step.NOTHING;
+    }
+
+    private static Step arrivedStep(Delivery d) {
+        CustomerMessages.Stage stage = CustomerMessages.Stage.ARRIVED;
+        if (d.stacked && !d.named && !d.arrived.started) {
+            return Step.skip(StepKind.NONE, stage, "arrived-stacked", "arrived message: not sent, a stacked delivery "
+                    + "naming no one customer");
+        }
+        if (d.arrived.started || d.arrived.settled() || !d.greeting || !d.autoSend) return Step.NOTHING;
+        // One arrived message a store visit on a single order (0.7.1): a name a later screen seems to show is not a
+        // second customer unless Dasher shows a stacked delivery or an order was accepted during this one.
+        if (d.arrivedThisVisit && !d.stacked && d.acceptedDuring == 0) {
+            return Step.skip(StepKind.LEFT_OUT, stage, "arrived-once", "arrived message: not sent, one already went at "
+                    + "this store");
+        }
+        if (d.atStoreAge > CustomerMessages.ARRIVED_WITHIN_MS) {
+            return Step.skip(StepKind.LEFT_OUT, stage, "arrived-late", "arrived message: not sent, 3 minutes at the "
+                    + "store passed first");
+        }
+        // Only on Dasher's at-store screen (0.6.88), once it has stood a moment.
+        if (!d.screenAtStore || (d.atStoreAge >= 0 && d.atStoreAge < CustomerMessages.ARRIVED_SETTLE_MS)) {
+            return Step.NOTHING;
+        }
+        return new Step(StepKind.MESSAGE, stage, false, "", "");
+    }
+
+    private static Step helloStep(Delivery d) {
+        CustomerMessages.Stage stage = CustomerMessages.Stage.GREETING;
+        if (d.hello.started) return Step.NOTHING;
+        if (d.helloAge > CustomerMessages.AUTO_STEP_WITHIN_MS) {
+            return Step.skip(StepKind.NONE, stage, "hello-late", "hello: not sent, 3 minutes after the accept passed "
+                    + "before a delivery screen with no directions up");
+        }
+        if (d.gpsAtStore) {
+            return Step.skip(StepKind.NONE, stage, "hello-at-store", "hello: not sent, GPS placed you at the store "
+                    + "first");
+        }
+        if (d.sameStoreNext) {
+            return Step.skip(StepKind.NONE, stage, "hello-same-store", "hello: not sent, the same store's next order");
+        }
+        // A stacked delivery whose names Dasher hides gets the hello in each Customer row's chat (0.6.95).
+        boolean message = !(d.stacked && !d.named && !d.namesHidden) && d.acknowledge && d.autoSend
+                && !d.hello.settled() && !d.arrived.sent;
+        return new Step(message ? StepKind.MESSAGE : StepKind.DIRECTIONS, stage, true, "", "");
+    }
+
+    private static Step onTheWayStep(Delivery d) {
+        CustomerMessages.Stage stage = CustomerMessages.Stage.ON_THE_WAY;
+        if (d.onTheWay.started) return Step.NOTHING;
+        if (d.onTheWayPassed()) {
+            // Already driving to the customer, or at their door: nothing (0.6.94). Only late by the clock, still near
+            // the store: the directions alone.
+            if (d.driveSeen || d.screenAtDropoff || d.gpsNearCustomer || d.gpsDriven) {
+                return Step.skip(StepKind.LEFT_OUT, stage, "otw-passed", "on my way: not sent, past its moment ("
+                        + (d.screenAtDropoff ? "Dasher shows the drop-off" : d.driveSeen ? "Dasher's directions to the "
+                        + "customer were up" : d.gpsNearCustomer ? "GPS near the customer" : "GPS 400 m past the store")
+                        + ")");
+            }
+            return new Step(StepKind.DIRECTIONS, stage, true, "otw-late", "on my way: not sent, 90 s after the pickup "
+                    + "passed; directions alone");
+        }
+        boolean message = !(d.stacked && !d.named) && d.onTheWayOn && d.autoSend && !d.onTheWay.settled();
+        return new Step(message ? StepKind.MESSAGE : StepKind.DIRECTIONS, stage, true, "", "");
     }
 }

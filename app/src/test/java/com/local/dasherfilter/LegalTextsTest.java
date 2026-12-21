@@ -99,8 +99,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "19 December 2026";
-    static final String PRIVACY_VERSION = "0.7.8";
+    static final String PRIVACY_EFFECTIVE = "21 December 2026";
+    static final String PRIVACY_VERSION = "0.7.13";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

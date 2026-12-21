@@ -371,7 +371,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 19 December 2026 · for {app} 0.7.8
+            Beta privacy policy, effective 21 December 2026 · for {app} 0.7.13
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -719,7 +719,8 @@ final class LegalTexts {
             from a screen. It is kept for 24 hours; Clear history removes it.
             - With **Share anonymous diagnostics** on: counts of the current dash's problems by fixed category, and \
             the masked read lines of up to six recent problems, until that dash's summary is queued. Turning the \
-            option off or Clear history removes them.
+            option off or Clear history removes them. From 0.7.13, also Automate dash steps' latest 90 decisions, \
+            as the facts described under What leaves the phone, in memory only.
             - Your Day, Night, System or Auto theme choice. Auto is the default for new choices; it calculates the \
             local sun cycle using only an existing permitted approximate location, without a network request or a \
             separate saved location. When none is available it uses a disclosed local-clock fallback: day from 6 am \
@@ -927,9 +928,14 @@ final class LegalTexts {
             the dash's end then covers the rest. From 0.6.96 it also sends one about a minute after Automate dash \
             steps or a customer message step acts (sent, not sent, an arrival), covering the dash so far in the \
             same form, at most one every ten minutes, while the dash goes on; its log lines include, in fixed words \
-            and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a place). At \
-            most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off discards summaries not yet \
-            sent and the timing study's data.
+            and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a place). \
+            From 0.7.13 each summary also lists up to 90 of Automate dash steps' latest decisions, so they can be \
+            run again to find a mistake: when (from the dash's start), the kind of screen Dasher showed, yes-or-no \
+            facts (such as at the store, stacked, a customer's name shown or not, a message sent, GPS shows you \
+            parked), how long ago each happened, your distance from the store to the nearest 10 meters, your speed \
+            in whole meters per second, and what was chosen; never a name, a store, a message, screen text or a \
+            coordinate. At most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off discards \
+            summaries not yet sent and the timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

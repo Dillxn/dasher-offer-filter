@@ -137,7 +137,10 @@ final class Consent {
     // 59 (0.7.1): the hello or "On my way" may leave Dasher's turn-by-turn directions while GPS shows you parked, right
     // after the accept or the pickup, then opens them again (the owner, 19 December 2026: "it missed the
     // acknowledgement and omw messages so far this dash"). The Terms say it; the short points stay unchanged.
-    static final int VERSION = 59;
+    // 60 (0.7.13): with Share anonymous diagnostics on, a summary also lists Automate dash steps' latest decisions as
+    // yes-or-no facts, ages, a rounded distance from the store and a speed (the owner, 21 December 2026: "yes it sounds
+    // like we need to do all the phases"). The Privacy says it; the short points stay unchanged.
+    static final int VERSION = 60;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

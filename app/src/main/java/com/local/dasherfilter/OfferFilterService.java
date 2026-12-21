@@ -4180,7 +4180,11 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Whether the arrival step may start now ({@link DashDecision#arrivalGate}); why not is logged. */
     private boolean arrivalMayStart(long now) {
-        DashDecision.Gate gate = DashDecision.arrivalGate(dashSituation(sceneLabels, now));
+        DashDecision.Situation situation = dashSituation(sceneLabels, now);
+        DashDecision.Gate gate = DashDecision.arrivalGate(situation);
+        if (situation.ready && DashSummary.collecting(this)) {
+            DashTrace.keep(System.currentTimeMillis(), DashTrace.arrival(DasherScreen.read(sceneLabels).kind, situation));
+        }
         if (gate.goes()) return true;
         noteGate("arrival: " + gate.why);
         return false;
@@ -4193,15 +4197,26 @@ public final class OfferFilterService extends AccessibilityService {
         if (!why.isEmpty()) DiagnosticLog.log(this, "dashflow", "waiting: " + why);
     }
 
+    /** Keeps what a decision looked at and chose, for the report's replay (0.7.13): flags and ages, never a name. */
+    private void traceFlow(List<String> labels, DashDecision.Situation situation, DashDecision.Delivery delivery,
+                           DashDecision.RouteFacts route) {
+        if (!DashSummary.collecting(this)) return;
+        DashTrace.keep(System.currentTimeMillis(),
+                DashTrace.flow(DasherScreen.read(labels).kind, situation, delivery, route));
+    }
+
     private void maybeAutoStep(List<String> labels, long now) {
         // One decision (0.7.5, phase 3): whether a step may run now, or why not.
-        DashDecision.Gate gate = DashDecision.gate(dashSituation(labels, now));
+        DashDecision.Situation situation = dashSituation(labels, now);
+        DashDecision.Gate gate = DashDecision.gate(situation);
         if (gate.verdict == DashDecision.Verdict.DROP_HELD) {
             endHeld();
-            gate = DashDecision.gate(dashSituation(labels, now));
+            situation = dashSituation(labels, now);
+            gate = DashDecision.gate(situation);
         }
         if (gate.verdict == DashDecision.Verdict.OFF) return;
         if (!gate.goes()) {
+            traceFlow(labels, situation, messageTracker.delivery(now, CustomerMessageStore.load(this)), null);
             // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88);
             // a phone readable again with no wait started starts it (an unlock missed).
             if (gate.verdict == DashDecision.Verdict.HELD && phoneReadable() && heldReadableSince < 0) {
@@ -4231,6 +4246,10 @@ public final class OfferFilterService extends AccessibilityService {
         for (String skipped : messageTracker.takeStepNotes()) {
             DiagnosticLog.log(this, "dashflow", skipped);
             DashSummary.dashStep(this, skipped, false);
+        }
+        // A message's line is kept once its route is known, below.
+        if (step == null || step.newOrder || step.prompt == null) {
+            traceFlow(labels, situation, messageTracker.lastDelivery(), null);
         }
         if (step == null) {
             nameWaitStage = null;
@@ -4265,9 +4284,14 @@ public final class OfferFilterService extends AccessibilityService {
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
-        DashDecision.Route route = DashDecision.route(now, recipient, onScreen, stacked, addOn, rows,
-                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS, userChatAt,
+        long chatAt = userChatAt;
+        DashDecision.RouteFacts facts = new DashDecision.RouteFacts(chatAt < 0 || now < chatAt ? -1 : now - chatAt,
+                !recipient.isEmpty(), onScreen.isEmpty() ? DashDecision.OnScreen.NONE
+                        : onScreen.equalsIgnoreCase(recipient) ? DashDecision.OnScreen.SAME : DashDecision.OnScreen.OTHER,
+                stacked, addOn, rows, namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS,
                 DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
+        DashDecision.Route route = DashDecision.route(facts);
+        traceFlow(labels, situation, messageTracker.lastDelivery(), facts);
         if (route.kind == DashDecision.RouteKind.WAIT_NAME) {
             waitForName(step.stage, now, config);
             return;

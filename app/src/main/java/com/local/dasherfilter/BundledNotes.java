@@ -351,6 +351,11 @@ final class BundledNotes {
         // 0.6.88 (the owner, 17 December 2026: "it skipped acknowledge message and went straight to gps"; "it's also
         // struggling with multi stop dashes").
         notice(57, DASH_STEPS_FIXED, DASH_STEPS_STACKED);
+        // 0.7.13 (the owner, 21 December 2026: "yes it sounds like we need to do all the phases").
+        notice(60, "With Share anonymous diagnostics on, each dash summary also lists Automate dash steps' latest "
+                + "decisions, so a missed message can be traced: the kind of screen, yes-or-no facts such as at the "
+                + "store or parked, times, your distance from the store to the nearest 10 meters and your speed. Never "
+                + "a name, a store, a message or your location.");
         // 0.7.1 (the owner, 19 December 2026: "it missed the acknowledgement and omw messages so far this dash").
         notice(59, "With Automate dash steps on, the hello after an accept and \"On my way\" after a pickup can now "
                 + "go while Dasher's directions are up, but only while your phone's GPS shows you parked, within 75 "
@@ -654,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.13 (the owner, 21 December 2026: "yes it sounds like we need to do all the phases").
+        release("0.7.13", "Diagnostic reports now show what each automatic dash step looked at and chose, so a missed "
+                + "message can be traced and its fix checked. The steps themselves work as before.");
         // 0.7.12 (the owner, 21 December 2026: "dash I just ended didn't send omw").
         release("0.7.12", "\"On my way\" now tries again when Dasher's chat button doesn't take the tap, and starts "
                 + "sooner after you open directions while parked.");

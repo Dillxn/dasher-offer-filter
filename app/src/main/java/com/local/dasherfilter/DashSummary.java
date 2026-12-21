@@ -64,6 +64,8 @@ final class DashSummary {
     /** How long after an unread offer its summary goes: its log lines after it are kept by then. */
     private static final long UNREAD_AFTER_MS = 90_000L;
     private static final int MAX_ANOMALIES = 6;
+    /** The replay lines' share of a summary's characters (0.7.13). */
+    private static final int MAX_TRACE_CHARS = 12_000;
     private static final int MAX_EXCERPT_LINES = 25;
     private static final int MAX_EXCERPT_CHARS = 2_000;
     private static final long EXCERPT_BEFORE_MS = 30_000L;
@@ -472,6 +474,7 @@ final class DashSummary {
         if (category.length() > 80) category = category.substring(0, 80);
         String kept = category;
         long at = System.currentTimeMillis();
+        DashTrace.outcome(at, kept);
         record(context, at, model -> {
             increment(model, "steps", kept);
             // Every step keeps the log lines around it (0.6.98: a dash whose steps were all stopped by touches came with
@@ -784,6 +787,9 @@ final class DashSummary {
         String study = DispatchStudyStore.section(app, start, end);
         // Reserve its separator too: even a cut-to-fit marker must not join the first allowlisted study row.
         if (!study.isEmpty()) study = "\n" + study;
+        // Automate dash steps' decisions, to replay (0.7.13): their own lines, within their own share of the summary.
+        String trace = DashTrace.section(start, end, MAX_TRACE_CHARS);
+        if (!trace.isEmpty()) study = "\n" + PersonalText.maskLine(trace) + study;
         int budget = Feedback.MAX_SUMMARY_CHARS - study.length();
         int omitted = 0;
         while (true) {
@@ -1296,6 +1302,7 @@ final class DashSummary {
         synchronized (DashSummary.class) {
             prefs(app).edit().remove(START).remove(COUNTS).remove(ANOMALIES).commit();
         }
+        DashTrace.clear();
         synchronized (WINDOW) {
             windowMs.clear();
             windowLayout = null;
