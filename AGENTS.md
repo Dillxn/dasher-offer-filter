@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.11 (21 December 2026): wait for the name; directions known by their window
+
+- A due arrived or on-my-way message with no name on screen yet waits (`WAIT_NAME`, `waitForName`); it is not marked started. Do not give up on the first look.
+- Dasher's directions screen shows no speed or turn while parked: `directionsFront` (window class) knows it at once. `directionsOpenedAtStore` is for single orders only: a stacked delivery's directions may be to another store.
+
 # 0.7.10 (21 December 2026): a touch before the chat is up holds the message
 
 - The owner taps Directions by habit within seconds of accepting; a touch that lands after the app tapped the chat control but before the chat is in front holds the message (`Session.chatReached`) instead of dropping it to its card.

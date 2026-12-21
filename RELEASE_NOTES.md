@@ -1,3 +1,11 @@
+## 0.7.11 — The arrived message waits for the name; on my way sees the directions open
+
+Version 0.7.11 (code 203) answers the owner, 21 December 2026: "it just missed sending the arrived message" and "missed the omw message too", both on 0.7.9 (parts of 21:43 and 21:53 UTC).
+
+- **Arrived.** 4 s after the Arrived at store tap Dasher's screen named no customer yet, and the message was left to its card for good; his own Send 45 s later found the name. It now waits and is decided again at every look (`DashDecision.RouteKind.WAIT_NAME`), and goes once the name shows, within the 3 minutes it already had. Its card shows meanwhile after 5 s. "On my way" waits up to 10 s the same way, then its card and the directions as before.
+- **On my way.** Dasher's directions were in front at least 26 s before the app knew them: their words say directions only once they show a speed or a turn, when he was already driving. Their window's own class name (GoToLocationInAppNavigationActivity, already received) now tells at once: on a single order, 20 s or more after reaching the store, it is the pickup, and the message goes while GPS shows him parked, then the directions again. Never on a stacked delivery or with an order accepted during it. Already moving: still nothing.
+- Not yet seen on a phone. Nothing new read, kept or sent: Terms 0.7.9, Privacy 0.7.8, notice 59 kept. No kept suite changed.
+
 ## 0.7.10 — A touch no longer loses the acknowledgement
 
 Version 0.7.10 (code 202) answers the owner, 21 December 2026: "it just missed an acknowledgement message (offer accepted)". His 0.7.9 part (21:33 UTC): the hello with no name shown began after his accept and his touch stopped it ("hello, no name shown: not sent, user touch"), with Dasher's directions up 8 s later, his habit's tap. The app had tapped Dasher's chat control and the chat had not come up yet; since 0.6.98 a touch-stopped message was decided again only if the app had tapped nothing, so it fell to its card.

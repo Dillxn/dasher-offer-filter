@@ -63,6 +63,8 @@ final class CustomerMessages {
      * by anything else, is not sent at the end of a short drive.
      */
     static final long ON_THE_WAY_WITHIN_MS = 90_000L;
+    /** How long after you reach the store Dasher's directions window opening counts as the pickup (0.7.11). */
+    static final long DIRECTIONS_PICKUP_MS = 20_000L;
     /** Faster than this (about 4.5 mph) by GPS: moving, not parked (0.7.1). */
     static final float MOVING_MPS = 2.0f;
     /** The hello may go over Dasher's directions, parked, only this soon after the accept (0.7.1). */
@@ -1650,6 +1652,25 @@ final class CustomerMessages {
                 return !onTheWayPassed(uptimeMs);
             }
             return false;
+        }
+
+        /**
+         * Dasher's directions window opened by your own tap (0.7.11). On a single order, {@link #DIRECTIONS_PICKUP_MS}
+         * or more after you reached the store, that is the pickup confirmed: Dasher routes to the customer only then.
+         * Never on a stacked delivery or with an order accepted during it, whose directions may be to another store.
+         */
+        boolean directionsOpenedAtStore(long uptimeMs) {
+            if (!active || !arrivedAtStore || leftPickup || stacked || model.acceptedDuring > 0
+                    || atStoreSinceMs < 0 || uptimeMs - atStoreSinceMs < DIRECTIONS_PICKUP_MS
+                    || detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF) {
+                return false;
+            }
+            leftPickup = true;
+            detectedStage = Stage.ON_THE_WAY;
+            stageSinceMs = uptimeMs;
+            model = model.seen(Stage.ON_THE_WAY, uptimeMs).at(phaseNow());
+            skipNote("pickup-by-directions", "picked up: Dasher's directions to the customer opened at the store");
+            return true;
         }
 
         /** The step notes since the last call, oldest first. */

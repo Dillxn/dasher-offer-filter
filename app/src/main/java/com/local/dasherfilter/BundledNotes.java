@@ -654,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.11 (the owner, 21 December 2026: "it just missed sending the arrived message", "missed the omw message too").
+        release("0.7.11", "The arrived message now waits for Dasher to show the customer's name instead of giving up. "
+                + "\"On my way\" goes when you open directions after the pickup, while you are still parked.");
         // 0.7.10 (the owner, 21 December 2026: "it just missed an acknowledgement message (offer accepted)").
         release("0.7.10", "A tap of yours right after you accept no longer loses the acknowledgement: it goes once you "
                 + "leave the phone alone.");

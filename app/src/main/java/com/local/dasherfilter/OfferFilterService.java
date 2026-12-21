@@ -2510,6 +2510,10 @@ public final class OfferFilterService extends AccessibilityService {
         if (named != null && named.toString().endsWith("Activity") && !frameworkClass(named.toString())) {
             dasherFront = shortClass(named.toString());
             dasherFrontAt = at;
+            boolean directions = dasherFront.endsWith(DIRECTIONS_ACTIVITY);
+            boolean opened = directions && !directionsFront && messageSend == null;
+            directionsFront = directions;
+            if (opened) scanner.post(this::directionsOpened);
         }
         boolean watching = false;
         for (LaunchWatch watch : launches) {
@@ -3709,8 +3713,42 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private boolean messageCardHeldForDriving() {
         List<String> labels = sceneLabels;
-        return labels != null && (DasherScene.showsNavigation(labels)
-                || CustomerMessageSender.isInAppNavScreen(labels));
+        if (labels != null && (DasherScene.showsNavigation(labels)
+                || CustomerMessageSender.isInAppNavScreen(labels))) {
+            return true;
+        }
+        // Their window is in front and no delivery screen was read since (0.7.11): before they show a speed or a turn.
+        return directionsFront && (dasherFrontAt > deliveryReadAt || labels == null
+                || !DasherScene.showsRoute(labels));
+    }
+
+    /** The end of the class name of Dasher's turn-by-turn directions window (GoToLocationInAppNavigationActivity). */
+    private static final String DIRECTIONS_ACTIVITY = "InAppNavigationActivity";
+    /** Whether Dasher's last window in front was its directions, by the window's own class (0.7.11). */
+    private volatile boolean directionsFront;
+
+    /**
+     * Whether a screen just read during a step is Dasher's directions: by its words, or, before they show a speed or
+     * a turn, by the window in front, never on a delivery screen or a chat (0.7.11).
+     */
+    private boolean directionsShown(List<String> read) {
+        if (CustomerMessageSender.isInAppNavScreen(read)) return true;
+        return directionsFront && read != null && !DasherScene.showsRoute(read)
+                && !CustomerMessageSender.isChatOrInboxScreen(read);
+    }
+
+    /**
+     * Scanner thread: Dasher's directions window opened, not by the app (0.7.11; the owner: "missed the omw message
+     * too": his directions to the customer were known only by their speed, once he drove, 26 s and more after they
+     * opened). On a single order at the store it is the pickup, seen while he is still parked.
+     */
+    private void directionsOpened() {
+        if (stopped || messageSend != null || !dashFlowReady() || !CustomerMessageStore.tracking(this)) return;
+        long now = SystemClock.uptimeMillis();
+        if (!messageTracker.directionsOpenedAtStore(now)) return;
+        String orders = messageTracker.takeOrdersLine();
+        if (orders != null) DiagnosticLog.log(this, "dashflow", orders);
+        dashFlowSoon(now);
     }
 
     /**
@@ -3922,6 +3960,7 @@ public final class OfferFilterService extends AccessibilityService {
         long at = dasherFrontAt;
         if (front.isEmpty() || deliveryActivity.isEmpty() || at < 0 || at <= deliveryReadAt) return false;
         if (now - at > OTHER_ACTIVITY_HOLD_MS || front.equals(deliveryActivity)) return false;
+        if (directionsFront) return false;
         List<String> labels = sceneLabels;
         return labels == null || !DasherScene.showsNavigation(labels);
     }
@@ -4149,6 +4188,7 @@ public final class OfferFilterService extends AccessibilityService {
             DashSummary.dashStep(this, skipped, false);
         }
         if (step == null) {
+            nameWaitStage = null;
             scheduleDashFlow(now);
             return;
         }
@@ -4156,8 +4196,8 @@ public final class OfferFilterService extends AccessibilityService {
             startNewOrderAck(step, now);
             return;
         }
-        messageTracker.markAutoHandled(step.stage);
         if (step.prompt == null) {
+            messageTracker.markAutoHandled(step.stage);
             startDirections(step.stage, now, "the " + step.stage.name() + " step, no message", false);
             return;
         }
@@ -4181,7 +4221,14 @@ public final class OfferFilterService extends AccessibilityService {
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
         DashDecision.Route route = DashDecision.route(now, recipient, onScreen, stacked, addOn, rows,
-                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS, userChatAt);
+                namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS, userChatAt,
+                DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
+        if (route.kind == DashDecision.RouteKind.WAIT_NAME) {
+            waitForName(step.stage, now, config);
+            return;
+        }
+        nameWaitStage = null;
+        messageTracker.markAutoHandled(step.stage);
         if (route.kind == DashDecision.RouteKind.NAMELESS) {
             int count = route.rows;
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
@@ -4225,6 +4272,33 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Inside a read: the send's first read comes from its tick.
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
+    /** The message waiting for Dasher to name its customer, and since when (0.7.11); null for none. */
+    private CustomerMessages.Stage nameWaitStage;
+    private long nameWaitSince;
+
+    /**
+     * A message is due and Dasher's screen names no customer yet (0.7.11; the owner: "it just missed sending the
+     * arrived message": the at-store screen was read before it drew the name, and the message was left to its card for
+     * good). It is not started: every later look decides it again, and it goes once the name shows. The arrived
+     * message's card shows meanwhile after {@link DashDecision#ARRIVED_NAME_CARD_MS}.
+     */
+    private void waitForName(CustomerMessages.Stage stage, long now, CustomerMessageStore.Config config) {
+        if (stage != nameWaitStage) {
+            nameWaitStage = stage;
+            nameWaitSince = now;
+            DiagnosticLog.log(this, "dashflow", "the " + stage.name() + " message waits: Dasher's screen shows no "
+                    + "customer name yet");
+            DashSummary.dashStep(this, stepWord(stage) + ": waiting for the customer's name", false);
+        } else if (stage == CustomerMessages.Stage.ARRIVED
+                && now - nameWaitSince >= DashDecision.ARRIVED_NAME_CARD_MS) {
+            messageTracker.markAutoGaveUp(stage);
+            messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(), config,
+                    deliveryLocation.current(this));
+            syncOverlay();
+        }
+        scheduleDashFlow(now);
     }
 
     /**
@@ -4571,7 +4645,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             return;
         }
-        boolean navUp = scan.chatInput == null && CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        boolean navUp = scan.chatInput == null && directionsShown(withParts(scan));
         // Dasher's directions in a form not recognised by their words (0.6.93: the owner's 0.6.89 arrival read 40 s of
         // screens, none known, and ended with directions still up): a map on Dasher's screen, no pickup screen, no
         // Arrived at store and no message box, for 3 s of the step, counts as its directions.
@@ -4610,6 +4684,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             session.arriveExits++;
             session.arriveExitAt = now;
+            directionsFront = false;
             DiagnosticLog.log(this, "dashflow", "left Dasher's directions (" + how + ")");
             scheduleMessageSendTick(CustomerMessageSender.NAV_SETTLE_MS);
             return;
@@ -5743,7 +5818,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
 
         String screenKey = screenNavSignature(scan.text);
-        boolean inAppNav = CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        boolean inAppNav = directionsShown(withParts(scan));
         boolean inChatOverlay = CustomerMessageSender.isChatOverlayOrInbox(scan.text);
 
         boolean navSettled = session.navTaps == 0
@@ -5924,6 +5999,7 @@ public final class OfferFilterService extends AccessibilityService {
                 }
                 if (exited) {
                     session.exitedNavigation = true;
+                    directionsFront = false;
                     session.navExitAttempts++;
                     session.navTaps++;
                     session.lastNavWasBridge = false;
@@ -6066,7 +6142,7 @@ public final class OfferFilterService extends AccessibilityService {
             session.sawInputBeforeLastBack = false;
         }
 
-        boolean inAppNav = CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        boolean inAppNav = directionsShown(withParts(scan));
         boolean inChatOverlay = CustomerMessageSender.isChatOverlayOrInbox(scan.text);
 
         if (scan.chatInput == null && !inChatOverlay && inAppNav) {
@@ -6241,7 +6317,7 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("nav_stopped_screen");
             return;
         }
-        boolean navUp = scan.chatInput == null && CustomerMessageSender.isInAppNavScreen(withParts(scan));
+        boolean navUp = scan.chatInput == null && directionsShown(withParts(scan));
         if (navUp) {
             noteNavUp(session, now, "Dasher's directions");
             if (now - session.navUpSince >= CustomerMessageSender.NAV_HOLD_MS) {

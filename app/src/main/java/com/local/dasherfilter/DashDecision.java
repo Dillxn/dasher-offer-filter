@@ -20,7 +20,21 @@ final class DashDecision {
     /** How long after you opened a customer's chat yourself an automatic message is left to its card. */
     static final long USER_CHAT_MS = 120_000L;
 
+    /** How long the arrived message waits for a name before its card shows too; it still goes once named (0.7.11). */
+    static final long ARRIVED_NAME_CARD_MS = 5_000L;
+    /** How long "On my way" waits for a name before its card and the directions come instead (0.7.11). */
+    static final long ON_THE_WAY_NAME_MS = 10_000L;
+
     private DashDecision() {
+    }
+
+    /**
+     * Whether {@code stage}'s message, due with no customer name on screen for {@code waitedMs}, still waits for one:
+     * the arrived message as long as it is due, "On my way" {@link #ON_THE_WAY_NAME_MS} (its directions wait with it).
+     */
+    static boolean awaitsName(CustomerMessages.Stage stage, long waitedMs) {
+        return stage == CustomerMessages.Stage.ARRIVED
+                || (stage == CustomerMessages.Stage.ON_THE_WAY && waitedMs < ON_THE_WAY_NAME_MS);
     }
 
     /** What the gate lets happen now. */
@@ -174,7 +188,9 @@ final class DashDecision {
         /** With no name to check: through the delivery's own Customer row(s), {@link Route#rows} of them. */
         NAMELESS,
         /** Not by itself: its card shows, for {@link Route#why}. */
-        CARD
+        CARD,
+        /** Not yet (0.7.11): Dasher's screen has not drawn the customer's name; looked at again. */
+        WAIT_NAME
     }
 
     /** A step's message routing. */
@@ -209,7 +225,8 @@ final class DashDecision {
      * @param userChatAt when you last opened a customer's chat yourself (uptime), or -1
      */
     static Route route(long now, String recipient, String onScreen, boolean stacked, boolean addOn, int hiddenRows,
-                       boolean namelessHello, boolean stackHello, int maxStackRows, long userChatAt) {
+                       boolean namelessHello, boolean stackHello, int maxStackRows, long userChatAt,
+                       boolean awaitName) {
         if (userChatAt >= 0 && now >= userChatAt && now - userChatAt < USER_CHAT_MS) {
             return new Route(RouteKind.CARD, recipient, 0, false, "you opened the customer's chat yourself under 2 "
                     + "minutes ago");
@@ -223,6 +240,9 @@ final class DashDecision {
         if (stale) {
             return new Route(RouteKind.CARD, recipient, 0, false, stacked && onScreen.isEmpty()
                     ? "a stacked delivery's screen naming no one customer" : "the customer changed");
+        }
+        if (recipient.isEmpty() && awaitName) {
+            return new Route(RouteKind.WAIT_NAME, "", 0, false, "Dasher's screen shows no customer name yet");
         }
         if (recipient.isEmpty()) {
             return new Route(RouteKind.CARD, "", 0, false, "no customer name shown to check the chat against");
