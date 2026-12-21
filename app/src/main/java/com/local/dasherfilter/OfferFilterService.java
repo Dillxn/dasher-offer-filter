@@ -6470,11 +6470,12 @@ public final class OfferFilterService extends AccessibilityService {
         // Automate dash steps' message, not sent: its card waits to send by hand (0.6.87), and when its step opens
         // directions, they still open from the delivery screen, unless you, an offer or another screen stopped it.
         boolean thenDirections = false;
-        // Your touch before the app opened a chat or entered anything (0.6.98): the message is decided again once you
-        // leave the phone alone, once per stage and customer; a chat already opened is left to you.
+        // Your touch before a chat was in front or anything entered (0.6.98; from 0.7.10 also after the app tapped
+        // Dasher's chat control and before the chat came up, the owner: "it just missed an acknowledgement message
+        // (offer accepted)": his habit's tap on Directions landed in that second): the message is decided again once
+        // you leave the phone alone, once per stage and customer; a chat already in front is left to you.
         if (session.automatic && !session.arriving && !session.newOrder && reason.startsWith("user")
-                && !session.filledText
-                && !session.openedChatNav && session.navDepth == 0 && session.helloRows <= 1) {
+                && !session.filledText && !session.chatReached() && session.helloRows <= 1) {
             holdForTouch(session, false, now);
             if (heldAutomatic) {
                 scheduleMessageCadence(now);

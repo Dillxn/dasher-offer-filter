@@ -1,3 +1,10 @@
+## 0.7.10 — A touch no longer loses the acknowledgement
+
+Version 0.7.10 (code 202) answers the owner, 21 December 2026: "it just missed an acknowledgement message (offer accepted)". His 0.7.9 part (21:33 UTC): the hello with no name shown began after his accept and his touch stopped it ("hello, no name shown: not sent, user touch"), with Dasher's directions up 8 s later, his habit's tap. The app had tapped Dasher's chat control and the chat had not come up yet; since 0.6.98 a touch-stopped message was decided again only if the app had tapped nothing, so it fell to its card.
+
+- **Decided again until a chat is in front (`Session.chatReached`).** A touch of yours before any chat's title was read and before anything was entered holds the automatic message as 0.6.98 does (it goes once you leave the phone alone 4 s, over Dasher's directions too while parked within 75 s of the accept); a touch once a chat is in front still leaves it to you.
+- Nothing new read, kept or sent: Terms 0.7.9 (its "before a chat opened" holds), Privacy 0.7.8, notice 59 kept. No kept suite changed.
+
 ## 0.7.9 — The pickup seen when you open directions; no late arrived message
 
 Version 0.7.9 (code 201) answers the owner, 19 December 2026: "it just missed the arrived at and pickedup/omw messages". His reports (still 0.7.6 on the phone): GPS's arrival waited on his own taps and he tapped Arrived at store first; the arrived message began ten minutes later, as he woke the phone to confirm the pickup (it had waited for the screen), and his touch stopped it; "On my way" was skipped because the pickup was first seen 400 m past the store, no drop-off screen having shown while he drove under Dasher's directions.

@@ -319,6 +319,14 @@ final class CustomerMessageSender {
         String titleWaitWhy = "";
         /** Chats backed out of because their title named someone else. */
         int verifyBackouts;
+
+        /**
+         * Whether a chat was in front with its title read (0.7.10): before that, a touch of yours was on Dasher's
+         * delivery screen or its directions, not in a chat.
+         */
+        boolean chatReached() {
+            return titleVerified || titleOkSince >= 0 || titleBadSince >= 0 || titleWaitLogged || titleWindowId >= 0;
+        }
         /** Whether the delivery was stacked when the send began (several customers possible). */
         boolean stacked;
         /**

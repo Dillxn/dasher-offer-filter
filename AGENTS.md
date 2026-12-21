@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.10 (21 December 2026): a touch before the chat is up holds the message
+
+- The owner taps Directions by habit within seconds of accepting; a touch that lands after the app tapped the chat control but before the chat is in front holds the message (`Session.chatReached`) instead of dropping it to its card.
+
 # 0.7.9 (19 December 2026): pickup by directions; arrived message's 3 minutes
 
 - The owner confirms the pickup and opens Directions at once; Dasher's directions to the customer carry no drop-off words. After the at-store screen, Dasher's directions not heading to a store mean picked up. A message held past its moment (arrived after 3 min) is left out, never sent late.
