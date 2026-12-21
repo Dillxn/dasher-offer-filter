@@ -1,3 +1,12 @@
+## 0.7.14 — The hello no longer refuses its own customer; no arrival away from the store
+
+Version 0.7.14 (code 206) answers the owner, 21 December 2026: "that one I accepted and it took a long time and then opened the dash chat and struggled but sent the message and then just stopped" (part f27094c8, on 0.7.13, the first with decisions to replay).
+
+- **The hello with no name shown** (since 0.6.95): once its chat was checked, the person in the chat's title was added to those this hello already went to, before it was sent; the next read then took its own customer for one already greeted, and stopped ("wrong chat"). So it could go only into a chat titled "Customer". They are now added once the hello is sent. A checked chat must go on naming the same person.
+- **A false arrival.** The chat it left open read as Dasher's at-store screen 250 m from the store; the arrived message went to the customer, and no directions opened. On the way to the store, an at-store screen is now not believed while a fresh precise fix is more than 150 m from the store's pin: never while you move, and parked only once it has stood 10 s (a pin can be wrong). Neither the arrival nor the store's place is taken from it.
+- A chat the send opened itself is backed out of when its title is wrong, whatever its words read as.
+- Nothing new read, kept or sent: Terms 0.7.12, Privacy 0.7.13, notice 60 kept. No kept suite changed. Not yet seen on a phone.
+
 ## 0.7.13 — Dash step decisions that can be replayed
 
 Version 0.7.13 (code 205) is phase 4, the last of the rebuild (the owner, 21 December 2026: "yes it sounds like we need to do all the phases").

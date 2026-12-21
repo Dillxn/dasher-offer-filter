@@ -297,6 +297,12 @@ final class CustomerMessageSender {
         int helloRows = 1;
         /** The people the round's earlier chats named (lower case, memory only): never greeted twice. */
         java.util.Set<String> greeted = new java.util.HashSet<>();
+        /**
+         * The one person this nameless hello's checked chat names (lower case, memory only), "" for none. They join
+         * {@link #greeted} once the hello is sent, never before (0.7.14): added at the check, the next read took this
+         * hello's own customer for one it already went to, and a chat titled with a name never got it.
+         */
+        String chatPerson = "";
         /** First names of this dash's earlier customers, lower case (a nameless chat naming one is theirs). */
         java.util.Set<String> earlier = java.util.Collections.emptySet();
         /** The hello with no name logged what the delivery screen offered it, once a send. */

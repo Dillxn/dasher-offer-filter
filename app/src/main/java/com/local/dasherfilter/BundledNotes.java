@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.14 (the owner, 21 December 2026: "it took a long time and then opened the dash chat and struggled").
+        release("0.7.14", "The hello after you accept no longer stops when its chat shows the customer's name, and the "
+                + "arrived message no longer goes while GPS shows you're still away from the store.");
         // 0.7.13 (the owner, 21 December 2026: "yes it sounds like we need to do all the phases").
         release("0.7.13", "Diagnostic reports now show what each automatic dash step looked at and chose, so a missed "
                 + "message can be traced and its fix checked. The steps themselves work as before.");

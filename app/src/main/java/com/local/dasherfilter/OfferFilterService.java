@@ -3830,6 +3830,50 @@ public final class OfferFilterService extends AccessibilityService {
         });
     }
 
+    /** Since when a screen read as the at-store one while GPS placed you away from the store (0.7.14), or -1. */
+    private long awayFromStoreSince = -1;
+    private long awayFromStoreSeenAt = -1;
+    /** How long such a screen must stand, with you not driving, before Dasher is believed over the store's pin. */
+    private static final long AWAY_FROM_STORE_MS = 10_000L;
+
+    /**
+     * Whether GPS contradicts a screen that reads as Dasher's at-store one, on the way to the store (0.7.14; the
+     * owner's dash of 21 December 2026: a chat the hello had left open read as the at-store screen 250 m from the
+     * store, and the arrived message went to the customer): a fresh precise fix outside the store's radius. While you
+     * are moving, always; parked, for {@link #AWAY_FROM_STORE_MS}, since a store's pin can be wrong. Nothing of the
+     * screen is taken in then, neither the arrival nor the store's place; it is read again once that has passed.
+     */
+    private boolean arrivalContradicted(long now) {
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        boolean away = here != null && here.hasFix && here.preciseFix && here.pickupKnown
+                && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS && Double.isFinite(here.metersFromPickup)
+                && here.metersFromPickup - here.fixAccuracyMeters > 150.0;
+        if (!away) {
+            awayFromStoreSince = -1;
+            return false;
+        }
+        boolean moving = !Float.isNaN(here.speedMps) && here.speedMps > 1.5f;
+        if (awayFromStoreSince < 0 || now - awayFromStoreSeenAt > 60_000L) {
+            awayFromStoreSince = now;
+            DiagnosticLog.log(this, "dashflow", "a screen reads as at the store, but GPS places you "
+                    + Math.round(here.metersFromPickup / 10) * 10 + " m from it: not taken as arrived");
+            DashSummary.dashStep(this, "arrival: an at-store screen not believed, GPS away from the store", false);
+        }
+        awayFromStoreSeenAt = now;
+        // Its time counts from when you stopped.
+        if (moving) awayFromStoreSince = now;
+        if (!moving && now - awayFromStoreSince >= AWAY_FROM_STORE_MS) return false;
+        scanner.removeCallbacks(awayFromStoreTick);
+        scanner.postDelayed(awayFromStoreTick, moving ? 5_000L : AWAY_FROM_STORE_MS + 100 - (now - awayFromStoreSince));
+        return true;
+    }
+
+    private final Runnable awayFromStoreTick = () -> {
+        if (!stopped && messageSend == null && messageTracker.headingToStore()) {
+            scanNow(SystemClock.uptimeMillis(), "at-store check");
+        }
+    };
+
     /** Updates in-memory pickup/destination GPS anchors and derives the factually grounded customer message prompt. */
     private void updateMessagePromptFromRoute(List<String> labels, long now) {
         // Dasher's chat or Messages inbox is no delivery screen: an earlier customer's name there must never become
@@ -3840,6 +3884,7 @@ public final class OfferFilterService extends AccessibilityService {
         String nextCustomer = DasherScene.showsRoute(labels)
                 ? CustomerMessages.soleCustomerFirstName(labels, config.dasherName) : "";
         boolean atStore = CustomerMessages.isAtStoreScreen(labels);
+        if (atStore && messageTracker.headingToStore() && arrivalContradicted(now)) return;
         boolean pickup = atStore || CustomerMessages.isPickupScreen(labels);
         boolean dropoffCtx = !pickup
                 && (messageTracker.hasLeftPickup() || CustomerMessages.isActiveDropoffLeg(labels));
@@ -5558,7 +5603,9 @@ public final class OfferFilterService extends AccessibilityService {
                 if (session.greeted.contains(name.name)) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names a customer this hello already went to", counts);
                 }
-                if (!person.isEmpty() && !person.equals(name.name)) {
+                // Once checked, the chat must go on naming the same person (0.7.14).
+                if ((!person.isEmpty() && !person.equals(name.name)) || (session.titleVerified
+                        && !session.chatPerson.isEmpty() && !session.chatPerson.equals(name.name))) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names more than one person", counts);
                 }
                 person = name.name;
@@ -5725,7 +5772,7 @@ public final class OfferFilterService extends AccessibilityService {
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
                     if (session.nameless && session.helloRows <= 1) messageTracker.noteNamelessChat(title.person);
-                    if (session.nameless && !title.person.isEmpty()) session.greeted.add(title.person);
+                    session.chatPerson = session.nameless ? title.person : "";
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
                 }
@@ -5771,7 +5818,10 @@ public final class OfferFilterService extends AccessibilityService {
                     return;
                 }
                 // Never Back out of the delivery screen itself: only out of a chat.
-                boolean deliveryScreen = DasherScene.showsRoute(scan.text)
+                // A chat the send opened, with a back arrow and no Directions, is one whatever its words (0.7.14).
+                boolean openedChat = session.openedChatNav && scan.directionsButton == null
+                        && scan.chatBackButton != null;
+                boolean deliveryScreen = !openedChat && DasherScene.showsRoute(scan.text)
                         && !CustomerMessageSender.isChatOrInboxScreen(scan.text);
                 if (!deliveryScreen && session.verifyBackouts < CustomerMessageSender.MAX_VERIFY_BACKOUTS
                         && stepBackFromChat(scan, look, now)) {
@@ -6290,6 +6340,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void onMessageSentTapped(CustomerMessageSender.Session session, long now) {
         clearTransientClipboard(session);
         if (!session.newOrder) messageTracker.markSent(session.stage, session.text, now);
+        if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
         messagePrompt = null;
         scheduleMessageCadence(now);
         DiagnosticLog.log(this, "messages", "customer message sent: stage=" + session.stage.name()
