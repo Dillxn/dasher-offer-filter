@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.15 (the owner, 21 December 2026: "it sent the greeting message twice").
+        release("0.7.15", "A customer no longer gets the same message twice when Offer Filter misreads where you are on "
+                + "the way to the store.");
         // 0.7.14 (the owner, 21 December 2026: "it took a long time and then opened the dash chat and struggled").
         release("0.7.14", "The hello after you accept no longer stops when its chat shows the customer's name, and the "
                 + "arrived message no longer goes while GPS shows you're still away from the store.");

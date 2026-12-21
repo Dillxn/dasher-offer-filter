@@ -1757,6 +1757,7 @@ final class CustomerMessages {
             // skipped the "Finding offers" screen in between. So is one hiding its customer's name after the drop-off
             // leg of a delivery whose customer was named (0.6.88): never that customer's.
             boolean hidden = pickup && !atStore && CustomerMessages.namesHidden(labels);
+            if (hidden && sameOrderAgain(labels)) backToStore();
             if (pickup && (completedDropOff() || (hidden && !stacked && !customerFirstName.isEmpty()
                     && (leftPickup || detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF)))) {
                 startNew(uptimeMs);
@@ -2462,6 +2463,36 @@ final class CustomerMessages {
             if (leftPickup) return DeliveryModel.Phase.PICKED_UP;
             if (arrivedAtStore) return DeliveryModel.Phase.AT_STORE;
             return detectedStage != null ? DeliveryModel.Phase.TO_STORE : null;
+        }
+
+        /**
+         * Whether a pickup screen hiding its customer's name is still the order followed, its arrival or pickup having
+         * been taken in wrongly (0.7.15; the owner, 21 December 2026: "it sent the greeting message twice": a false
+         * arrival and pickup made his drive to the store look like a new delivery, whose empty ledger sent the arrived
+         * message again): the same store, no order accepted since, and neither "On my way" sent nor a drop-off reached.
+         */
+        private boolean sameOrderAgain(List<String> labels) {
+            if (!active || stacked || customerFirstName.isEmpty() || legStore.isEmpty() || !leftPickup
+                    || model.acceptedDuring > 0 || detectedStage == Stage.DROP_OFF
+                    || led().sent(Stage.ON_THE_WAY) || led().sent(Stage.DROP_OFF)) {
+                return false;
+            }
+            String store = extractStoreName(labels, "", customerFirstName);
+            return !store.isEmpty() && sameStore(store, legStore);
+        }
+
+        /** The order followed is on its way to the store after all: what was sent stays sent, its arrival is due. */
+        private void backToStore() {
+            leftPickup = false;
+            dropoffNavSeen = false;
+            arrivedAtStore = false;
+            activelyShopping = false;
+            atStoreSinceMs = -1;
+            arrivalAttempts = 0;
+            arrivalMissedAt = -1;
+            detectedStage = null;
+            manualStage = null;
+            skipNote("same-order", "still on the way to the store: an arrival and pickup taken in wrongly, undone");
         }
 
         boolean completedDropOff() {

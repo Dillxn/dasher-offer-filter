@@ -1,3 +1,11 @@
+## 0.7.15 — An order is not started over on the way to its store
+
+Version 0.7.15 (code 207) answers the owner, 21 December 2026: "it sent the greeting message twice" (parts f27094c8, 61b19f71 and 61a8451b, one dash on 0.7.13). No hello was sent in it; the arrived message was, twice: once by a false arrival (0.7.14), and again at the store.
+
+- The false arrival, then directions opened for the drive to the store, read as the pickup. Dasher's next pickup screen, its customer's name hidden, was then taken for a new delivery, and its empty record sent the message again. Such a screen for the same store, with no order accepted since and neither "On my way" sent nor a drop-off reached, is now the same order: what was sent stays sent, and its arrival is due.
+- A screen whose store cannot be read, or an order accepted during the delivery, is decided as before.
+- Nothing new read, kept or sent: Terms 0.7.12, Privacy 0.7.13, notice 60 kept. No kept suite changed. Not yet seen on a phone.
+
 ## 0.7.14 — The hello no longer refuses its own customer; no arrival away from the store
 
 Version 0.7.14 (code 206) answers the owner, 21 December 2026: "that one I accepted and it took a long time and then opened the dash chat and struggled but sent the message and then just stopped" (part f27094c8, on 0.7.13, the first with decisions to replay).

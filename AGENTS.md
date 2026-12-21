@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.15 (21 December 2026): an order is not started over on the way to its store
+
+- `Tracker.sameOrderAgain` and `backToStore`: a hidden-name pickup screen for the same store undoes a wrong arrival and pickup, and never clears the ledger.
+
 # 0.7.14 (21 December 2026): greeted only once sent; GPS contradicts a false arrival
 
 - `Session.greeted` is filled in `onMessageSentTapped` only. `chatPerson` is who the checked chat names; never test a chat against state its own check wrote.
