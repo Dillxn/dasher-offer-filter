@@ -3856,7 +3856,8 @@ public final class OfferFilterService extends AccessibilityService {
                 config, prox);
         if (!dasherFront.isEmpty()) {
             deliveryActivity = dasherFront;
-            deliveryReadAt = now;
+            // When the read began (0.7.12): a window that opened during it is newer than what it read.
+            deliveryReadAt = readBeganAt >= 0 && readBeganAt <= now ? readBeganAt : now;
         }
         // At the store before the GPS arrival step ran (0.6.96): kept as a problem, with the arrival watch's lines
         // before it, in the next report.
@@ -3947,6 +3948,8 @@ public final class OfferFilterService extends AccessibilityService {
     private volatile long dasherFrontAt = -1;
     private String deliveryActivity = "";
     private long deliveryReadAt = -1;
+    /** When the read under way, or the last one, began (0.7.12). */
+    private long readBeganAt = -1;
     /** How long another Dasher activity holds the steps at most, if Dasher never names the next one. */
     private static final long OTHER_ACTIVITY_HOLD_MS = 5 * 60_000L;
     private long otherActivityNotedAt = -1;
@@ -4130,7 +4133,49 @@ public final class OfferFilterService extends AccessibilityService {
                 onDirections && due && parkedForMessage(now),
                 labels != null && (CustomerMessageSender.isChatOrInboxScreen(labels)
                         || DasherScene.showsNewOffer(labels) || DeclineConfirmation.isSurface(labels)),
-                userTapAt);
+                tapStillYours(now));
+    }
+
+    /** How long after your tap on Directions opened them a due message may start (0.7.12): the tap has its answer. */
+    private static final long DIRECTIONS_TAP_QUIET_MS = 1_000L;
+
+    /**
+     * Your last tap on Dasher as {@link DashDecision} waits after it, or -1 (0.7.12): the tap that opened Dasher's
+     * directions is answered once they are up {@link #DIRECTIONS_TAP_QUIET_MS}, since you drive off soon after it.
+     */
+    private long tapStillYours(long now) {
+        long tap = userTapAt;
+        long opened = dasherFrontAt;
+        boolean openedThem = directionsFront && tap >= 0 && opened >= tap - 300 && opened - tap < 2_000L;
+        return openedThem && now - Math.max(opened, tap) >= DIRECTIONS_TAP_QUIET_MS ? -1 : tap;
+    }
+
+    /** The automatic message whose chat control refused the tap, and how often in a row (0.7.12). */
+    private CustomerMessages.Stage refusedStage;
+    private int refusedTaps;
+    private long chatRefusedAt = -1;
+    private static final int REFUSED_TAPS_MOST = 3;
+
+    /**
+     * Whether an automatic message whose chat control refused the tap is decided again (0.7.12; the owner: "dash I
+     * just ended didn't send omw": the control was of the delivery screen his directions were just covering): nothing
+     * was opened or entered. At most {@link #REFUSED_TAPS_MOST} times for a stage within a minute.
+     */
+    private boolean retryRefused(CustomerMessageSender.Session session, String reason, long now) {
+        if (!session.automatic || session.arriving || session.newOrder || !reason.startsWith("chat_open_refused")
+                || session.filledText || session.chatReached() || session.navDepth > 0 || session.helloRows > 1) {
+            return false;
+        }
+        if (session.stage != refusedStage || now - chatRefusedAt > 60_000L) {
+            refusedStage = session.stage;
+            refusedTaps = 0;
+        }
+        chatRefusedAt = now;
+        if (++refusedTaps > REFUSED_TAPS_MOST) return false;
+        messageTracker.unmarkAutoHandled(session.stage);
+        DiagnosticLog.log(this, "dashflow", "Dasher's chat control refused the tap: the " + session.stage.name()
+                + " message is decided again (" + refusedTaps + " of " + REFUSED_TAPS_MOST + ")");
+        return true;
     }
 
     /** Whether the arrival step may start now ({@link DashDecision#arrivalGate}); why not is logged. */
@@ -6558,6 +6603,12 @@ public final class OfferFilterService extends AccessibilityService {
                 syncOverlay();
                 return;
             }
+        }
+        if (retryRefused(session, reason, now)) {
+            scheduleMessageCadence(now);
+            dashFlowSoon(now);
+            syncOverlay();
+            return;
         }
         if (session.automatic && !session.newOrder) {
             messageTracker.markAutoGaveUp(session.stage);
@@ -10147,6 +10198,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         readingAgain();
         long started = SystemClock.uptimeMillis();
+        readBeganAt = started;
         long overlayAtStart = overlayTransition.get();
         long startedNanos = System.nanoTime();
         currentReadStartedAt = started;

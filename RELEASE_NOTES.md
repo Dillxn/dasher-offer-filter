@@ -1,3 +1,12 @@
+## 0.7.12 — On my way starts from the screen that is really there
+
+Version 0.7.12 (code 204) answers the owner, 21 December 2026: "dash I just ended didn't send omw" (part d19fc1f4, on 0.7.11). The pickup was known the moment his directions opened, but the message began from a read of the delivery screen they were just covering; Dasher refused the tap on its chat control and the message was dropped. The arrived step and its message both went by themselves on that dash.
+
+- A Dasher window that opens during a read is newer than that read, so the message waits for the parked rule over directions and leaves them first.
+- A refused tap on the chat control, with nothing opened or entered, is decided again, up to 3 times in a minute, not dropped.
+- When your own tap opened the directions, a due message may start 1 second later, not 3 (parked by GPS as before). Any later touch of yours still stops it.
+- Terms 0.7.12 (the 1 second). Privacy 0.7.8 and notice 59 kept. LegalTextsTest's version and date pins follow the Terms.
+
 ## 0.7.11 — The arrived message waits for the name; on my way sees the directions open
 
 Version 0.7.11 (code 203) answers the owner, 21 December 2026: "it just missed sending the arrived message" and "missed the omw message too", both on 0.7.9 (parts of 21:43 and 21:53 UTC).

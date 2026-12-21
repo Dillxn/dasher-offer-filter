@@ -654,6 +654,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.12 (the owner, 21 December 2026: "dash I just ended didn't send omw").
+        release("0.7.12", "\"On my way\" now tries again when Dasher's chat button doesn't take the tap, and starts "
+                + "sooner after you open directions while parked.");
         // 0.7.11 (the owner, 21 December 2026: "it just missed sending the arrived message", "missed the omw message too").
         release("0.7.11", "The arrived message now waits for Dasher to show the customer's name instead of giving up. "
                 + "\"On my way\" goes when you open directions after the pickup, while you are still parked.");

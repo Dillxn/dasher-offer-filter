@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.12 (21 December 2026): refused taps retry; reads are dated by their start
+
+- `deliveryReadAt` is when the read began, so a window opened during it counts as newer. `retryRefused`: a refused chat control before anything opened is decided again, never dropped at once.
+
 # 0.7.11 (21 December 2026): wait for the name; directions known by their window
 
 - A due arrived or on-my-way message with no name on screen yet waits (`WAIT_NAME`, `waitForName`); it is not marked started. Do not give up on the first look.
