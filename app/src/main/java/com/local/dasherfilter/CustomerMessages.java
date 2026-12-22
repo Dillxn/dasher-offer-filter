@@ -1030,16 +1030,23 @@ final class CustomerMessages {
     static boolean navAtEnd(List<String> labels, double maxMiles) {
         if (labels == null) return false;
         double far = -1;
+        boolean at = false;
+        boolean soon = false;
         for (String rawLabel : labels) {
             String raw = cleanLabel(rawLabel);
             if (raw.isEmpty() || raw.length() > 60) continue;
             if (NAV_ENDED.matcher(raw).find()) return true;
+            // "Arriving at" over the store, "Arriving soon" in place of the time and distance (0.7.22, the owner's
+            // screenshot from the drive-through): its end, with no distance anywhere.
+            String lower = raw.toLowerCase(Locale.US);
+            if (lower.startsWith("arriving at")) at = true;
+            if (lower.startsWith("arriving soon")) soon = true;
             Matcher mi = NAV_MILES.matcher(raw);
             while (mi.find()) far = Math.max(far, Double.parseDouble(mi.group(1)));
             Matcher ft = NAV_FEET.matcher(raw);
             while (ft.find()) far = Math.max(far, Integer.parseInt(ft.group(1)) / 5280.0);
         }
-        return far >= 0 && far <= maxMiles;
+        return far < 0 ? at && soon : far <= maxMiles;
     }
 
     static Double extractRemainingMiles(List<String> labels) {

@@ -1,3 +1,12 @@
+## 0.7.22 — Arriving at a store on a numbered road
+
+Version 0.7.22 (code 214) answers the owner, 22 December 2026, with two screenshots from a drive-through: "the app did not automatically arrive".
+
+- **The store's place:** its address, "1162 U.S. 31 W Bypass", was not read as an address, so the store had no pin and GPS nothing to compare with. Addresses on numbered roads are read now ("KY-185", "US-31W", "Highway 68 80"), and are masked in logs and reports like any other.
+- **Dasher's directions:** at their end they said "Arriving at" and "Arriving soon", with no distance; the app waited for one. That now counts as the end, the phone still for 3 s, unless the store's pin is over 150 m away. With no pin, a stop at a light just short of the store can count too.
+- **The arrived message:** GPS lost "at the store" for a moment while he walked at the counter, and the message was left out after 3 minutes. Within 150 m of the store it now keeps its 10 minutes.
+- Terms 0.7.22 say so; Privacy 0.7.13 and notice 60 kept: the same address goes to the same lookup. LegalTextsTest's version pin follows. Not yet seen on a phone.
+
 ## 0.7.21 — The pickup steps are yours
 
 Version 0.7.21 (code 213) answers the owner, 22 December 2026: "two screens where it just sat. also it tried to go through pickup steps before I was ready. that's manual". The dash's report shows each cause.

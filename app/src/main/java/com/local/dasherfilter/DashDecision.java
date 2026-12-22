@@ -271,6 +271,7 @@ final class DashDecision {
     /** Between two tries at the same leg, and how many. */
     static final long STALL_AGAIN_MS = 10_000L;
     static final int STALL_TRIES = 3;
+    static final int NEAR_STORE_METERS = 150;
     static final long ARRIVED_BY_GPS_WITHIN_MS = 10 * 60_000L;
 
     /** What moves a delivery on when no step is due. */
@@ -375,6 +376,14 @@ final class DashDecision {
         int metersPerSecond = -1;
 
         /** Whether "On my way" is past its moment (0.6.97). */
+        /**
+         * Within {@link #NEAR_STORE_METERS} of the store, whether standing or walking (0.7.22): a step at the counter
+         * faster than parked left the arrived message out for good.
+         */
+        boolean nearStore() {
+            return metersFromStore >= 0 && metersFromStore <= NEAR_STORE_METERS;
+        }
+
         boolean onTheWayPassed() {
             return gpsNearCustomer || gpsDriven || onTheWayAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
                     || screenAtDropoff;
@@ -461,7 +470,7 @@ final class DashDecision {
                     + "this store");
         }
         // While GPS still shows you at the store, "I'm at the store" stays true (0.7.18).
-        if (d.atStoreAge > (d.gpsAtStore ? ARRIVED_BY_GPS_WITHIN_MS : CustomerMessages.ARRIVED_WITHIN_MS)) {
+        if (d.atStoreAge > (d.gpsAtStore || d.nearStore() ? ARRIVED_BY_GPS_WITHIN_MS : CustomerMessages.ARRIVED_WITHIN_MS)) {
             return Step.skip(StepKind.LEFT_OUT, stage, "arrived-late", "arrived message: not sent, 3 minutes at the "
                     + "store passed first");
         }

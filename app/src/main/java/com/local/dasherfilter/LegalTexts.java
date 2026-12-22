@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.21
+            Beta terms, effective 22 December 2026 · for {app} 0.7.22
 
             ## What {app} is
 
@@ -145,26 +145,28 @@ final class LegalTexts {
             which are yours; a message it sends by itself looks for the chat only by Dasher's own chat control and \
             the Messages list, not behind other controls; a chat it opened and left unused it leaves again; and \
             Dasher's screen to deliver to the customer, with its Directions, counts as the pickup confirmed. From \
-            0.6.88, on a stacked delivery each pickup is a step of its own (directions to each store, and its \
-            arrival; nothing opens for the same store's next order), and the arrived message and "On my way" go by \
-            themselves to the customer Dasher's screen names alone at that stop; no hello goes on a stacked \
-            delivery, and a card that could not be sent is not shown. The store-wait and drop-off messages stay \
-            cards for you to send. From 0.6.88, if the screen goes off or the phone locks during a step, nothing is \
-            read or tapped until you unlock it (the app never wakes or unlocks your phone); once it is unlocked and \
-            you have not touched it for 2 seconds, with Dasher's delivery screen in front, the step goes on: a \
-            message you approved is sent as approved if its stage is still current (within 10 minutes), an \
-            automatic step is decided again from what Dasher shows, and directions it was about to open open \
-            (within 3 minutes). Directions open as from 0.6.84: if Dasher drops back to the delivery screen, it \
-            taps Directions again, three taps at most within 45 seconds, and once they are open it never presses \
-            Back. Your touch, an incoming offer or another app in front stops a step; one your touch stopped goes \
-            on once you have left the phone alone for a few seconds (from 0.7.20, about 2.5, and up to three times \
-            for a message). From 0.7.20, the arrival step also starts, the phone not moving for 3 seconds, when \
-            Dasher's own directions say you have arrived or show no distance over about 260 feet, and the store's \
-            address is looked up again while you drive if it was not found. It taps on Dasher's screen and messages \
-            customers for you, and it can misread a screen or a GPS fix: a message or an Arrived at store tap you \
-            did not want is possible. Turn it off in Settings to send every message yourself. From 0.6.88, while \
-            Dasher's own turn-by-turn directions head to a pickup, the floating tab shows that store's name beside \
-            it, as Dasher names it.
+            0.7.22, Dasher's directions also count as at their end when they say "Arriving at" and "Arriving soon" \
+            with no distance, not while the store's known place is over about 150 metres away; and within that \
+            distance the arrived message keeps its 10 minutes while you move about. From 0.6.88, on a stacked \
+            delivery each pickup is a step of its own (directions to each store, and its arrival; nothing opens for \
+            the same store's next order), and the arrived message and "On my way" go by themselves to the customer \
+            Dasher's screen names alone at that stop; no hello goes on a stacked delivery, and a card that could \
+            not be sent is not shown. The store-wait and drop-off messages stay cards for you to send. From 0.6.88, \
+            if the screen goes off or the phone locks during a step, nothing is read or tapped until you unlock it \
+            (the app never wakes or unlocks your phone); once it is unlocked and you have not touched it for 2 \
+            seconds, with Dasher's delivery screen in front, the step goes on: a message you approved is sent as \
+            approved if its stage is still current (within 10 minutes), an automatic step is decided again from \
+            what Dasher shows, and directions it was about to open open (within 3 minutes). Directions open as from \
+            0.6.84: if Dasher drops back to the delivery screen, it taps Directions again, three taps at most \
+            within 45 seconds, and once they are open it never presses Back. Your touch, an incoming offer or \
+            another app in front stops a step; one your touch stopped goes on once you have left the phone alone \
+            for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the \
+            arrival step also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have \
+            arrived or show no distance over about 260 feet, and the store's address is looked up again while you \
+            drive if it was not found. It taps on Dasher's screen and messages customers for you, and it can \
+            misread a screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn \
+            it off in Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn \
+            directions head to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \

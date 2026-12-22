@@ -1059,6 +1059,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** Dasher's directions counting at most this far to go: you are at the store (0.6.98). */
     private static final double ARRIVAL_NAV_HERE_MILES = 0.05;
     /** How long they say so, with the phone not moving, before the arrival step (0.6.98). */
+    private static final double ARRIVAL_NAV_PIN_METERS = 150.0;
     private static final long ARRIVAL_NAV_DWELL_MS = 3_000L;
     private long navHereSince = -1;
     private static final double ARRIVAL_DRIFT_METERS = 25.0;
@@ -4812,6 +4813,8 @@ public final class OfferFilterService extends AccessibilityService {
                     && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS
                     && (Float.isNaN(here.speedMps) || here.speedMps <= DeliveryLocation.ARRIVAL_SPEED_MPS)
                     && !here.drivenFromPickup();
+            // Not while the store's pin, when there is one, is clearly farther: a light down the road from it.
+            if (navHere && here.pickupKnown && here.metersFromPickup > ARRIVAL_NAV_PIN_METERS) navHere = false;
             if (navHere && !here.arrivedAtPickup()) {
                 if (navHereSince < 0) navHereSince = now;
                 if (now - navHereSince >= ARRIVAL_NAV_DWELL_MS && arrivalMayStart(now)) {

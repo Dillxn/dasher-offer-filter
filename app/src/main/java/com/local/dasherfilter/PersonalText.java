@@ -198,7 +198,8 @@ final class PersonalText {
             + "(?: (?:[NSEW]|NE|NW|SE|SW)\\b\\.?)?";
     /** A house number and the street's words ending in its type: "100 Example St", "4201 N Example Parkway NW". */
     private static final Pattern HOUSE_AND_STREET = Pattern.compile(
-            "(?<![\\w$:.,/#-])\\d{1,6}[A-Za-z]?(?:-\\d{1,5})? " + STREET_WORDS);
+            "(?:(?<![\\w$:.,/#-])\\d{1,6}[A-Za-z]?(?:-\\d{1,5})? " + STREET_WORDS + ")|(?:"
+                    + DeliveryLocation.NUMBERED_ROAD + ")");
     /** "Apt/Suite: 504", "Apt 5B", "Suite 200", "Gate code 1234": the heading stays, the value goes. */
     private static final Pattern UNIT = Pattern.compile(
             "\\b((?i:apt/suite|apt|apartment|suite|ste|unit|bldg|building|room|rm|gate code|door code|access code"

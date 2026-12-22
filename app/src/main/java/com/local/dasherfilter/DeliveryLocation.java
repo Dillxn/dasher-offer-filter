@@ -64,8 +64,17 @@ final class DeliveryLocation {
     private static final String STREET_WORDS = "(?:" + DIRECTION + " )?"
             + "(?:(?:[\\p{L}][\\p{L}'’.-]*|\\d{1,3}(?:st|nd|rd|th)) ){1,4}" + STREET_TYPE + "\\b\\.?"
             + "(?: (?:[NSEW]|NE|NW|SE|SW)\\b\\.?)?";
+    /**
+     * An address on a numbered road (0.7.22): "1162 U.S. 31 W Bypass", "3065 KY-185", "500 Highway 68 80". Two digits of
+     * house number at least, and a road number of one to four, so no figure of an offer reads as one.
+     */
+    static final String NUMBERED_ROAD = "(?<![\\w$:.,/#-])\\d{2,6}[A-Za-z]? (?:" + DIRECTION + " )?"
+            + "(?:U\\.? ?S\\.?|(?i:Hwy|Highway|Route|Rte|Rt|State Route|State Road|County Road|SR|CR)\\.?"
+            + "|(?:" + STATES + "))"
+            + "(?: (?i:Hwy|Highway|Route|Rte|Rt)\\.?)?[ -]\\d{1,4}(?!\\d| ?(?i:mi|min|mins|hr|items?)\\b)(?:[ -]?[NSEW]\\b\\.?| (?:North|South|East|West)\\b)?"
+            + "(?:[ /-]\\d{1,3}(?!\\d))?(?: (?i:Bypass|Byp|By-Pass|Business|Bus|" + STREET_TYPE.substring(4) + ")?\\b\\.?";
     private static final Pattern HOUSE_AND_STREET = Pattern.compile(
-            "(?<![\\w$:.,/#-])\\d{1,6}[A-Za-z]?(?:-\\d{1,5})? " + STREET_WORDS);
+            "(?:(?<![\\w$:.,/#-])\\d{1,6}[A-Za-z]?(?:-\\d{1,5})? " + STREET_WORDS + ")|(?:" + NUMBERED_ROAD + ")");
     private static final String TOWN = "(?:[\\p{Lu}][\\p{L}'’.-]*(?: [\\p{Lu}][\\p{L}'’.-]*){0,3}, ?)?";
     private static final Pattern CITY_STATE_ZIP = Pattern.compile(
             "(?iu)(?<![\\p{L}\\d'’.-])" + TOWN + "\\b(?:" + STATES + ") "
