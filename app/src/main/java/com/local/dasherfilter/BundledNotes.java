@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.27 (the owner, 22 December 2026: "it also didn't arrive at restaurant automatically").
+        release("0.7.27", "The first message looks up the customer's name in Dasher's Current dash. A touch while the "
+                + "app arrives at the store only pauses it.");
         // 0.7.26 (the owner, 22 December 2026: "wording is too redundant").
         release("0.7.26", "The first customer message greets by name when Dasher shows it. Later ones are shorter, "
                 + "with no second hello.");

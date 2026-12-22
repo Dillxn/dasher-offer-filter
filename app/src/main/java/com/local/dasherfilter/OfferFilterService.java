@@ -1463,7 +1463,7 @@ public final class OfferFilterService extends AccessibilityService {
         @Override public void run() {
             boolean wanted = !stopped && (decliningOffer != null || peekWatched || autoAcceptWatched
                     || SystemClock.uptimeMillis() < lateCompletionUntil || gearWatched || declineWaitWatched
-                    || messageSendWatched || heldWatched);
+                    || messageSendWatched || heldWatched || arrivalTouchedOff);
             if (wanted) touchWatch.start();
             else touchWatch.stop();
             boolean up = touchWatch.isWatching();
@@ -2251,7 +2251,10 @@ public final class OfferFilterService extends AccessibilityService {
             }
             putAwayAfterUserTap(at);
             armDirectionsWatch(event, at);
-            if (click != null && dasherOnDelivery(this)) ChatControlMemory.INSTANCE.noteTap(click.source, at);
+            if (click != null && dasherOnDelivery(this)) {
+                ChatControlMemory.INSTANCE.noteTap(click.source, at);
+                armNameTrail(event, click.source, at);
+            }
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
         // during a peek leaves Dasher up.
@@ -2596,6 +2599,73 @@ public final class OfferFilterService extends AccessibilityService {
             if (!framework) describeDasherActivity(full);
         }
         if (!framework) lastDasherClass = shortName;
+    }
+
+    /** Your tap before the store, Dasher naming no customer: what it was on, and until when its screens are noted. */
+    private String trailTap = "";
+    private long trailUntil = -1;
+    private String trailLast = "";
+    private int trailLines;
+    private boolean trailNamed;
+    private String trailLeg = "";
+    private int trailTaps;
+    static final long TRAIL_MS = 12_000L;
+
+    /** Main thread: see {@link NameTrail}; the control's class, view id and Dasher's own words only. */
+    private void armNameTrail(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
+        if (!DashSummary.collecting(this)) return;
+        String id = "";
+        try {
+            CharSequence own = source == null ? null : source.getViewIdResourceName();
+            if (own != null) id = ChatControlMemory.entry(own.toString()).replaceAll("[0-9]", "#");
+        } catch (RuntimeException gone) {
+            id = "";
+        }
+        CharSequence kind = event.getClassName();
+        CharSequence words = event.getContentDescription();
+        if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
+        String tap = (kind == null ? "a control" : kind.toString().substring(kind.toString().lastIndexOf('.') + 1))
+                + (id.isEmpty() ? " (no id)" : "#" + id)
+                + (words == null ? "" : " \"" + NameTrail.shape(words.toString()) + "\"");
+        scanner.post(() -> {
+            if (stopped || !messageTracker.isActive() || !messageTracker.headingToStore()
+                    || !messageTracker.customerFirstName().isEmpty()) return;
+            String leg = messageTracker.legKey();
+            if (!leg.equals(trailLeg)) {
+                trailLeg = leg;
+                trailTaps = 0;
+            }
+            if (++trailTaps > 6) return;
+            trailTap = tap;
+            trailUntil = at + TRAIL_MS;
+            trailLast = "";
+            trailLines = 0;
+            trailNamed = false;
+            DiagnosticLog.log(this, "dashflow", "before the store, no customer named: you tapped " + tap);
+        });
+    }
+
+    /** Scanner thread: a Dasher screen read, noted by its shape while {@link #armNameTrail} has it watched. */
+    private void noteNameTrail(List<String> labels, long now) {
+        if (trailUntil < 0) return;
+        if (now > trailUntil || trailLines >= 5 || !messageTracker.isActive()) {
+            trailUntil = -1;
+            return;
+        }
+        if (labels == null || labels.isEmpty() || offerOnScreen || CustomerMessageSender.isChatOrInboxScreen(labels)
+                || chatInFront(now)) return;
+        String shape = PersonalText.hardAccountScreen(labels) ? "an account screen" : NameTrail.shape(labels);
+        if (shape.equals(trailLast)) return;
+        trailLast = shape;
+        trailLines++;
+        boolean named = !CustomerMessages.customerNamesOn(labels).isEmpty();
+        DiagnosticLog.log(this, "dashflow", "after that tap, on " + (dasherFront.isEmpty() ? "?" : dasherFront)
+                + ", customer named: " + (named ? "yes" : "no") + ": " + shape);
+        if (trailLines == 1 || (named && !trailNamed)) {
+            DashSummary.dashStep(this, named ? "a screen you opened before the store names the customer"
+                    : "a screen you opened before the store", false);
+        }
+        trailNamed |= named;
     }
 
     /**
@@ -4427,6 +4497,12 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private void maybeAutoStep(List<String> labels, long now) {
+        // Dasher's Current dash (0.7.27) is a list you are reading: every step waits for the delivery screen.
+        if (messageSend == null && CustomerMessages.isCurrentDashScreen(labels)) {
+            noteGate("Dasher's Current dash is open");
+            scheduleDashFlow(now);
+            return;
+        }
         // One decision (0.7.5, phase 3): whether a step may run now, or why not.
         DashDecision.Situation situation = dashSituation(labels, now);
         DashDecision.Gate gate = DashDecision.gate(situation);
@@ -4512,6 +4588,14 @@ public final class OfferFilterService extends AccessibilityService {
                 && !recipient.isEmpty() && CustomerMessages.customerNamesOn(shown)
                         .contains(recipient.toLowerCase(java.util.Locale.US));
         int rows = routeShown ? CustomerMessages.hiddenNameRows(shown) : 0;
+        // Known from Current dash, which you opened, while the delivery screen and its chat still say "Customer"
+        // (0.7.27): the hello goes by the Customer row as one with no name does, and greets by it.
+        String hiddenAs = "";
+        if (step.stage == CustomerMessages.Stage.GREETING && !stacked && rows == 1 && onScreen.isEmpty()
+                && !recipient.isEmpty() && now >= namelessOffUntil) {
+            hiddenAs = recipient;
+            recipient = "";
+        }
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
@@ -4519,7 +4603,7 @@ public final class OfferFilterService extends AccessibilityService {
         DashDecision.RouteFacts facts = new DashDecision.RouteFacts(chatAt < 0 || now < chatAt ? -1 : now - chatAt,
                 !recipient.isEmpty(), onScreen.isEmpty() ? DashDecision.OnScreen.NONE
                         : onScreen.equalsIgnoreCase(recipient) ? DashDecision.OnScreen.SAME : DashDecision.OnScreen.OTHER,
-                stacked, addOn, rows, namelessHelloAllowed(step.stage, now), stackHello, MAX_STACK_HELLOS,
+                stacked, addOn, rows, namelessHelloAllowed(step.stage, now) || !hiddenAs.isEmpty(), stackHello, MAX_STACK_HELLOS,
                 DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
         DashDecision.Route route = DashDecision.route(facts);
         traceFlow(labels, situation, messageTracker.lastDelivery(), facts);
@@ -4533,6 +4617,7 @@ public final class OfferFilterService extends AccessibilityService {
             int count = route.rows;
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
             messageSend.nameless = true;
+            messageSend.dashName = hiddenAs;
             messageSend.earlier = earlierCustomers(now);
             messageSend.helloRows = count;
             if (count > 1) {
@@ -4771,7 +4856,8 @@ public final class OfferFilterService extends AccessibilityService {
         noteDirectionsStayed(now);
         // Parked is known from before directions open (0.7.21), so a message over them does not start counting then.
         if (dashFlowReady() && messageTracker.dueOverDirections(now)) parkedForMessage(now);
-        if (messageSend == null && dashFlowReady() && messageTracker.isActive() && leaveOwnChat(now)) {
+        if (messageSend == null && dashFlowReady() && messageTracker.isActive()
+                && (leaveOwnChat(now) || leaveOwnDash(now))) {
             scheduleDashFlow(now);
             return;
         }
@@ -4839,6 +4925,16 @@ public final class OfferFilterService extends AccessibilityService {
                 gpsAtStoreSince = -1;
                 gpsAtStoreNoted = false;
             }
+            if (arrivalTouchedOff && !here.arrivedAtPickup()) endArrivalTouch();
+            if (arrivalTouchedOff) {
+                if (!stillDriving && now - arrivalTouchAt >= CustomerMessages.ARRIVAL_TOUCH_RETRY_MS
+                        && arrivalMayStart(now)) {
+                    startArrival(here, now);
+                    return;
+                }
+                scheduleDashFlow(now);
+                return;
+            }
             if (here.arrivedAtPickup() && !stillDriving) {
                 boolean moved = !Double.isFinite(arrivalSeenMeters)
                         || Math.abs(here.metersFromPickup - arrivalSeenMeters) > ARRIVAL_DRIFT_METERS;
@@ -4866,7 +4962,21 @@ public final class OfferFilterService extends AccessibilityService {
     private long gpsAtStoreSince = -1;
     private boolean gpsAtStoreNoted;
 
+    /** Your touch stopped this pickup's arrival step, the wait to be parked already done (0.7.27). */
+    private volatile boolean arrivalTouchedOff;
+    /** Your last touch since then; each one starts the {@link CustomerMessages#ARRIVAL_TOUCH_RETRY_MS} again. */
+    private volatile long arrivalTouchAt = -1;
+    private final Runnable arrivalTouchOver = this::endArrivalTouch;
+
+    private void endArrivalTouch() {
+        scanner.removeCallbacks(arrivalTouchOver);
+        if (!arrivalTouchedOff) return;
+        arrivalTouchedOff = false;
+        main.post(syncWatch);
+    }
+
     private void startArrival(DeliveryLocation.Proximity here, long now) {
+        endArrivalTouch();
         gpsAtStoreSince = -1;
         gpsAtStoreNoted = false;
         messageTracker.markArrivalAttempted();
@@ -5836,7 +5946,11 @@ public final class OfferFilterService extends AccessibilityService {
         for (CustomerMessageSender.ChatName name : names) {
             if (!name.placeholder) {
                 if (!session.self.isEmpty() && name.name.equals(session.self)) continue;
-                if (session.earlier.contains(name.name)) {
+                String known = session.dashName.toLowerCase(Locale.US);
+                if (!known.isEmpty() && !known.equals(name.name)) {
+                    return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else than Current dash does", counts);
+                }
+                if (known.isEmpty() && session.earlier.contains(name.name)) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names a customer from earlier in the dash", counts);
                 }
                 if (session.greeted.contains(name.name)) {
@@ -5890,6 +6004,103 @@ public final class OfferFilterService extends AccessibilityService {
         }
         return scan.chatClickables.size() + " (" + noId + " without an id)"
                 + (shapes.isEmpty() ? "" : ": " + String.join(", ", shapes));
+    }
+
+    /** The leg whose Current dash was looked at for the name already, and when the app last opened that screen. */
+    private String dashLookLeg = "";
+    private long ownDashAt = -1;
+    private int ownDashBacks;
+    private static final long DASH_LOOK_MS = 3_000L;
+
+    /**
+     * The customer's name for a hello Dasher's delivery screen gives none for (0.7.27; the owner: "one area is in the
+     * cog wheel button"): its cog, labelled Current dash, is tapped, the name read from the tasks there, and Back.
+     * Once a pickup, on one order, from the pickup screen only; nothing on that screen is tapped. Without a name after
+     * {@link #DASH_LOOK_MS} the hello goes as before. Whether this read was the look's.
+     */
+    private boolean lookUpDashName(CustomerMessageSender.Session session, Scan scan, Look look, long now) {
+        if (session.dashLookOver) return false;
+        boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
+        boolean pickup = !tasks && scan.chatInput == null && CustomerMessages.isPickupScreen(scan.text);
+        if (session.dashLookAt < 0) {
+            boolean wanted = session.automatic && session.nameless && session.helloRows <= 1 && !session.stacked
+                    && session.stage == CustomerMessages.Stage.GREETING && session.dashName.isEmpty()
+                    && session.navTaps == 0 && !session.exitedNavigation && !session.openedChatNav
+                    && !session.filledText && !messageTracker.legKey().equals(dashLookLeg);
+            // Over directions, or once any other step of the send was taken, the hello goes straight on.
+            if (!wanted || !pickup || directionsShown(withParts(scan))) {
+                session.dashLookOver = true;
+                return false;
+            }
+            session.dashLookOver = true;
+            AccessibilityNodeInfo control = scan.dashControl == null || hasClickAction(scan.dashControl)
+                    ? scan.dashControl : clickTarget(scan.dashControl);
+            if (control == null || look == null || look.split || !tapChatControl(control, now)) {
+                DiagnosticLog.log(this, "dashflow", "the hello's name: no Current dash control to tap; controls "
+                        + chatControlShapes(scan));
+                return false;
+            }
+            session.dashLookOver = false;
+            dashLookLeg = messageTracker.legKey();
+            session.dashLookAt = now;
+            ownDashAt = now;
+            ownDashBacks = 0;
+            session.deadlineAt += DASH_LOOK_MS + 3_000L;
+            DiagnosticLog.log(this, "dashflow", "the hello's name: opened Dasher's Current dash");
+            scheduleMessageSendTick(300L);
+            return true;
+        }
+        if (session.dashBackAt < 0) {
+            if (tasks) {
+                session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
+            }
+            boolean late = now - session.dashLookAt >= DASH_LOOK_MS;
+            if (session.dashName.isEmpty() && !late) {
+                scheduleMessageSendTick(300L);
+                return true;
+            }
+            if (!pickup) {
+                if (look != null && !look.split && look.dasherActive && performGlobalBackForChat(now)) {
+                    session.dashBackAt = now;
+                }
+                scheduleMessageSendTick(400L);
+                return true;
+            }
+        } else if (!pickup) {
+            // Back once more only while that very screen still shows.
+            if (tasks && now - session.dashBackAt >= 1_500L && ownDashBacks++ < 1 && look != null && !look.split
+                    && look.dasherActive && performGlobalBackForChat(now)) {
+                session.dashBackAt = now;
+            }
+            scheduleMessageSendTick(300L);
+            return true;
+        }
+        session.dashLookOver = true;
+        String word = session.dashName.isEmpty() ? "no name found" : "name found";
+        DiagnosticLog.log(this, "dashflow", "the hello's name: " + word + " in "
+                + Math.round((now - session.dashLookAt) / 100.0) / 10.0 + " s, back on the delivery");
+        DashSummary.dashStep(this, "the hello's name, Current dash: " + word, false);
+        return false;
+    }
+
+    /**
+     * Dasher's Current dash, opened by the app and left up by a step your touch or an offer stopped: left again once
+     * you leave Dasher alone, twice at most. Never one you opened.
+     */
+    private boolean leaveOwnDash(long now) {
+        if (ownDashAt < 0) return false;
+        if (now - ownDashAt > 60_000L || userTapAt > ownDashAt || ownDashBacks >= 2) {
+            ownDashAt = -1;
+            return false;
+        }
+        if (!CustomerMessages.isCurrentDashScreen(sceneLabels) || screen.area == null || offerOnScreen
+                || readShowsQuestion || decliningOffer != null || !phoneReadable()
+                || now - Math.max(stepEndedAt, heldLastTouchAt) < 2_500L) return false;
+        ownDashBacks++;
+        boolean left = performGlobalBackForChat(now);
+        DiagnosticLog.log(this, "dashflow", "Dasher's Current dash, opened by the app, was still up: "
+                + (left ? "left" : "Back refused"));
+        return left;
     }
 
     private void stepMessageSend(Scan primaryScan, Look look, long now) {
@@ -5946,6 +6157,7 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("account_screen", true);
             return;
         }
+        if (lookUpDashName(session, primaryScan, look, now)) return;
         Scan scan = primaryScan;
         boolean needElse = (!session.filledText && scan.chatInput == null)
                 || (session.filledText && scan.chatSend == null && scan.chatAdjacentSend == null);
@@ -6017,7 +6229,7 @@ public final class OfferFilterService extends AccessibilityService {
                     // the person's own whatever Dasher's delivery screen hid. Never one read elsewhere in the chat.
                     if (session.automatic && session.stage == CustomerMessages.Stage.GREETING) {
                         session.text = CustomerMessages.greetByName(session.written, !session.nameless
-                                ? session.recipient : title.counts.endsWith(",person") ? title.person : "");
+                                ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person : "");
                     }
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
@@ -6858,6 +7070,18 @@ public final class OfferFilterService extends AccessibilityService {
         boolean restoreDirections = false;
         if (session.arriving && !"arrived".equals(outcome)) {
             messageTracker.arrivalMissed(now, outcome.startsWith("arrive_paused"));
+            if (outcome.startsWith("return_user") && session.arrivedTaps == 0) {
+                // The owner, 22 December 2026: "it also didn't arrive at restaurant automatically": a touch 4 s into
+                // the step, Dasher still drawing, ended it, and its next try was 20 s off. Your touch still stops it.
+                messageTracker.arrivalTouched(now);
+                arrivalTouchAt = now;
+                arrivalTouchedOff = true;
+                main.post(syncWatch);
+                scanner.removeCallbacks(arrivalTouchOver);
+                scanner.postDelayed(arrivalTouchOver, 60_000L);
+                DiagnosticLog.log(this, "dashflow", "your touch stopped the arrival step: it goes on once the phone "
+                        + "is left alone 2.5 s, still at the store");
+            }
             restoreDirections = (session.arriveExits > 0 || session.dasherOpened) && session.arrivedTaps == 0
                     ? outcome.startsWith("arrive_not_offered")
                     : (session.arriveExits > 0 || session.dasherOpened) && outcome.startsWith("arrive_gave_up");
@@ -7537,10 +7761,11 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // A step held while the screen was off waits for the user to leave the screen alone (0.6.88).
         if (heldWatched && echo == null) heldLastTouchAt = Math.max(heldLastTouchAt, touchAt);
+        if (arrivalTouchedOff && echo == null) arrivalTouchAt = Math.max(arrivalTouchAt, touchAt);
         boolean peeking = peekWatched;
         // Up for Dasher's gear, a decline's wait, a customer message send or a held step alone: nothing of a decline's
         // to judge.
-        if ((gearWatched || declineWaitWatched || messageSendWatched || heldWatched) && !peeking
+        if ((gearWatched || declineWaitWatched || messageSendWatched || heldWatched || arrivalTouchedOff) && !peeking
                 && decliningOffer == null && !autoAcceptWatched && SystemClock.uptimeMillis() >= lateCompletionUntil) {
             return;
         }
@@ -11462,6 +11687,7 @@ public final class OfferFilterService extends AccessibilityService {
             return tooBigToRead(scan);
         }
         sceneLabels = scan.text;
+        noteNameTrail(scan.text, now);
         readGear = scan.gear;
         episode.readDuration(SystemClock.uptimeMillis() - currentReadStartedAt);
         noteEndDashRead(scan, now);
@@ -14473,6 +14699,8 @@ public final class OfferFilterService extends AccessibilityService {
         AccessibilityNodeInfo decline;
         /** The node labelled as Dasher's gear ({@link #GEAR_LABEL}), else null: its click target is found only to tap it. */
         AccessibilityNodeInfo gear;
+        /** The node labelled {@link CustomerMessages#CURRENT_DASH}: the delivery screen's cog (0.7.27), else null. */
+        AccessibilityNodeInfo dashControl;
         /** Prioritized clickable candidate for screen-scoped chat navigation. */
         static final class NavCandidate {
             final AccessibilityNodeInfo node;
@@ -15127,6 +15355,7 @@ public final class OfferFilterService extends AccessibilityService {
             } else {
                 if (!text.contains(label)) text.add(label);
                 if (gear == null && GEAR_LABEL.equalsIgnoreCase(label)) gear = node;
+                if (dashControl == null && CustomerMessages.CURRENT_DASH.equalsIgnoreCase(label)) dashControl = node;
             }
             if (collectChatControls && label.length() <= OfferEvidence.MAX_LABEL_LENGTH) {
                 checkChatLabel(node, label);

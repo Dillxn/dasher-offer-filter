@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.27 (22 December 2026): the arrival step after a touch, and the name's trail
+
+- `Tracker.arrivalTouched`: a touch before Arrived at store was tapped holds the arrival step 2.5 s, not `ARRIVAL_RETRY_MS`; `arrivalTouchedOff` skips the parked wait only while GPS still places you at the store.
+- `NameTrail` logs the shape of screens the owner opens before the store. Its `WORDS` are the only words that may leave: add Dasher's button words, never anything a customer or store could be called.
+- `lookUpDashName`, at the start of a nameless hello: Dasher's cog ("Current dash", activity TaskAgendaActivity) from the pickup screen, the name from its tasks, Back. Nothing on that screen is ever tapped. The label is from a 0.6.11 report; if a report says "no Current dash control to tap", its control ids and `NameTrail`'s lines show the real one.
+
 # 0.7.26 (22 December 2026): later messages say only what is new
 
 - `DeliveryContext.hasPriorMessage` picks the short wordings: no greeting, no "your order", one emoji. The hello's name comes only from the checked chat's title (`greetByName`), never from the delivery screen of a hidden customer. A new wording goes in both forms, and claims nothing Dasher or GPS did not show.

@@ -83,6 +83,8 @@ final class CustomerMessages {
      */
     static final int MAX_ARRIVAL_ATTEMPTS = 3;
     static final long ARRIVAL_RETRY_MS = 20_000L;
+    /** After your touch stopped the step, or stopped it again: the phone left alone this long, it goes on (0.7.27). */
+    static final long ARRIVAL_TOUCH_RETRY_MS = 2_500L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
     static final long ETA_FRESH_MS = 60_000L;
     /** Maximum food item labels kept in memory for emoji matching during one delivery. */
@@ -888,6 +890,40 @@ final class CustomerMessages {
     /** Whether {@code lower} is a heading Dasher puts over its customer's name or its word for them. */
     static boolean isHiddenNameHeading(String lower) {
         return lower != null && HIDDEN_NAME_HEADINGS.contains(lower);
+    }
+
+    /** The cog on Dasher's delivery screen, by its own words, and the title of the list of tasks it opens. */
+    static final String CURRENT_DASH = "Current dash";
+    private static final Pattern DASH_TASK = Pattern.compile("(?i)^(?:pickup for|deliver to)\\s+(\\S.*)$");
+
+    /**
+     * Whether Dasher's own Current dash screen shows (0.7.27, the owner's screenshot of 22 December 2026): its title,
+     * "Deliver to Sam P" rows, and "Current task" or "Pause orders after delivery".
+     */
+    static boolean isCurrentDashScreen(List<String> labels) {
+        if (labels == null) return false;
+        boolean title = false;
+        boolean task = false;
+        boolean own = false;
+        for (String raw : labels) {
+            String label = cleanLabel(raw);
+            String lower = label.toLowerCase(Locale.US);
+            if (lower.equals("current dash")) title = true;
+            else if (lower.equals("current task") || lower.startsWith("pause orders")) own = true;
+            else if (DASH_TASK.matcher(label).matches()) task = true;
+        }
+        return title && task && own;
+    }
+
+    /** The one customer the Current dash screen's tasks are for, as written, else "" (none named, or several). */
+    static String currentDashCustomer(List<String> labels, String self) {
+        if (!isCurrentDashScreen(labels)) return "";
+        List<String> tasks = new ArrayList<>();
+        for (String raw : labels) {
+            Matcher task = DASH_TASK.matcher(cleanLabel(raw));
+            if (task.matches()) tasks.add("Deliver to " + task.group(1));
+        }
+        return soleCustomerFirstName(tasks, self);
     }
 
     /** Whether {@code lower} is the heading and Dasher's word "Customer" in one label ("delivery for customer"). */
@@ -2485,7 +2521,12 @@ final class CustomerMessages {
 
         /** Whether the last arrival step, one Dasher did not take, ended less than {@link #ARRIVAL_RETRY_MS} ago. */
         boolean arrivalWaiting(long uptimeMs) {
-            return arrivalMissedAt >= 0 && uptimeMs >= arrivalMissedAt && uptimeMs - arrivalMissedAt < ARRIVAL_RETRY_MS;
+            return arrivalMissedAt != -1 && uptimeMs >= arrivalMissedAt && uptimeMs - arrivalMissedAt < ARRIVAL_RETRY_MS;
+        }
+
+        /** Your touch at {@code uptimeMs} stopped the arrival step before Arrived at store was tapped (0.7.27). */
+        void arrivalTouched(long uptimeMs) {
+            arrivalMissedAt = uptimeMs - (ARRIVAL_RETRY_MS - ARRIVAL_TOUCH_RETRY_MS);
         }
 
         void markArrivalAttempted() {

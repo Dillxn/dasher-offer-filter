@@ -1,3 +1,13 @@
+## 0.7.27 — The name from Current dash, and an arrival a touch only pauses
+
+Version 0.7.27 (code 219) answers the owner, 22 December 2026: "it also didn't arrive at restaurant automatically", and, of the customer's name behind Dasher's cog wheel, "id rather you solve this question via logs".
+
+- His 0.7.26 report: GPS had him parked 14 m from the store and the app left the directions; Dasher took over 3 seconds to draw its pickup screen, a touch in that time stopped the step, and its next try was 20 seconds away. He tapped Arrived himself after 13. A touch still stops the step at once, but it now goes on once the phone is left alone 2.5 seconds, if you are still parked at the store. Three tries a pickup at most, as before.
+- The first message finds the name itself. While Dasher's pickup screen says only "Customer", the app taps its cog (Current dash), reads "Deliver to" there, goes back and greets by that name. It taps nothing on that screen. No name in 3 seconds, and it says "Hey!" as before; over directions, or with several orders, it does not look. A chat titled with another name is still never written in.
+- Current dash opened by you is only read: no step runs over it.
+- With Share anonymous diagnostics on, a control you tap in Dasher before the store, while it names no customer, is noted with what opens: Dasher's own button words, with every other word an X and every number a #. Never a name, an address or a customer's words.
+- Terms 0.7.27 say the hello may greet by name and how the app finds it; Privacy's version follows; notice kept, and LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.26 — Shorter messages after the first
 
 Version 0.7.26 (code 218) answers the owner, 22 December 2026, with a chat that said "your order" in all three messages and hello in two: "wording is too redundant".

@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.25
+            Beta terms, effective 22 December 2026 · for {app} 0.7.27
 
             ## What {app} is
 
@@ -98,8 +98,10 @@ final class LegalTexts {
             While dashing, with or without them. From 0.6.87, while it is on, the app sends your default customer \
             messages by itself, without a tap (from 0.6.92 only while its own "Send messages automatically" switch, \
             on unless you turn it off, is on; with it off the steps below run with no message sent), and moves a \
-            delivery through Dasher's steps: after you accept, a hello that does not name the customer (from 0.6.90 \
-            under its own Order acknowledgement switch), then Dasher's Directions to the store (from 0.6.91 only \
+            delivery through Dasher's steps: after you accept, a hello (from 0.6.90 under its own Order \
+            acknowledgement switch; from 0.7.26 it greets by first name when the customer's chat shows it, and from \
+            0.7.27, when Dasher's pickup screen hides the name, the app may open Dasher's Current dash screen, read \
+            the name there, tap nothing on it and go back), then Dasher's Directions to the store (from 0.6.91 only \
             after that hello is sent, or after you send or skip its card when it could not be; from 0.7.18, a hello \
             that could not be sent is tried once more, and the directions then open without it); when your phone's \
             precise GPS places you at the store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, \
@@ -390,7 +392,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.25
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.27
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \

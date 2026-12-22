@@ -258,6 +258,14 @@ final class CustomerMessageSender {
         String text;
         final String written;
         /**
+         * A hello whose customer Dasher's delivery screen hides (0.7.27): the name its Current dash screen gave, "" for
+         * none; when that screen was asked for and left (-1: not); and whether that is over.
+         */
+        String dashName = "";
+        long dashLookAt = -1;
+        long dashBackAt = -1;
+        boolean dashLookOver;
+        /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The
          * message goes only into this customer's chat (0.6.84). In memory only.
          */
@@ -265,7 +273,7 @@ final class CustomerMessageSender {
         /** The Dasher's own sign-off first name, lower case ("" if not set): never a chat partner or a customer. */
         final String self;
         final long beganAt;
-        final long deadlineAt;
+        long deadlineAt;
         /**
          * The recipient's last initial as the delivery screen showed it ("p" for "Sam P."), lower case, else "": a chat
          * titled with the same first name and another initial is someone else's (0.6.85). In memory only.
