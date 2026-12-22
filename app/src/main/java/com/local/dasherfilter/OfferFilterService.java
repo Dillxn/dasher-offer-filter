@@ -1095,14 +1095,14 @@ public final class OfferFilterService extends AccessibilityService {
     static final long HELD_DIRECTIONS_MS = 3 * 60_000L;
     static final long HELD_QUIET_MS = 2_000L;
     /** After your touch stopped a step: how long you leave the phone alone before it picks up again (0.6.98). */
-    static final long TOUCH_QUIET_MS = 4_000L;
+    // Never equal to HELD_QUIET_MS: the two waits are told apart by it.
+    static final long TOUCH_QUIET_MS = 2_500L;
     /** A step your touch held is dropped after this long: by then you have taken it over. */
     static final long TOUCH_HELD_MS = 90_000L;
     /** The quiet the held step waits for: {@link #HELD_QUIET_MS}, or {@link #TOUCH_QUIET_MS} after a touch. */
     private long heldQuietMs = HELD_QUIET_MS;
     /** Stages whose automatic message a touch already held once for this customer: the next touch leaves its card. */
-    private final java.util.EnumSet<CustomerMessages.Stage> touchHeld =
-            java.util.EnumSet.noneOf(CustomerMessages.Stage.class);
+    private final List<CustomerMessages.Stage> touchHeld = new ArrayList<>();
     private String touchHeldFor = "";
     private final Runnable heldTick = this::resumeHeld;
 
@@ -2241,7 +2241,14 @@ public final class OfferFilterService extends AccessibilityService {
         // node is.
         if (clicked && usersClick(click, event, at)) {
             dasherClicks.incrementAndGet();
-            if (isDasherPackage(event.getPackageName())) userTapAt = at;
+            if (isDasherPackage(event.getPackageName())) {
+                userTapAt = at;
+                // Your first tap in a chat you opened yourself.
+                if (userChatAt >= 0 && userChatTapAt < userChatAt && at > userChatAt
+                        && ChatControlMemory.chatWindow(dasherFront)) {
+                    userChatTapAt = at;
+                }
+            }
             putAwayAfterUserTap(at);
             armDirectionsWatch(event, at);
             if (click != null && dasherOnDelivery(this)) ChatControlMemory.INSTANCE.noteTap(click.source, at);
@@ -2508,8 +2515,17 @@ public final class OfferFilterService extends AccessibilityService {
         CharSequence named = event.getClassName();
         if (named != null && named.length() > 0) directionsWindow(named.toString(), event.getWindowId(), at);
         if (named != null && named.toString().endsWith("Activity") && !frameworkClass(named.toString())) {
+            String before = dasherFront;
             dasherFront = shortClass(named.toString());
             dasherFrontAt = at;
+            // Your own look into the chat, left within 8 s with nothing tapped in it but its way out (0.7.20; the
+            // owner: "here it just never sent"): you wrote nothing, so the message is still the app's to send.
+            if (ChatControlMemory.chatWindow(before) && !ChatControlMemory.chatWindow(dasherFront) && userChatAt >= 0
+                    && at - userChatAt < CHAT_LOOK_MS
+                    && (userChatTapAt < userChatAt || at - userChatTapAt < CHAT_WAY_OUT_MS)) {
+                userChatAt = -1;
+                DiagnosticLog.log(this, "dashflow", "you looked into the chat and wrote nothing: its message still goes");
+            }
             boolean directions = dasherFront.endsWith(DIRECTIONS_ACTIVITY);
             boolean opened = directions && !directionsFront && messageSend == null;
             directionsFront = directions;
@@ -3895,6 +3911,8 @@ public final class OfferFilterService extends AccessibilityService {
         } else if (!prevCustomer.isEmpty() && !nextCustomer.isEmpty() && !prevCustomer.equalsIgnoreCase(nextCustomer)) {
             deliveryLocation.clearDestination(pickup);
         }
+        // Before this read pins the store by where you stand.
+        String pinBefore = deliveryLocation.pickupPin();
         DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
@@ -3910,7 +3928,8 @@ public final class OfferFilterService extends AccessibilityService {
         // before it, in the next report.
         if (wasHeading && atStore && messageSend == null && dashFlowReady() && !messageTracker.arrivalAttempted()
                 && !messageTracker.headingToStore()) {
-            DashSummary.dashStep(this, "arrival: Dasher showed you at the store before the GPS arrival step", true);
+            DashSummary.dashStep(this, "arrival: Dasher showed you at the store before the GPS arrival step"
+                    + ", store pin " + pinBefore, true);
         }
         noteCustomer(now);
         notePickupLeg();
@@ -4188,6 +4207,9 @@ public final class OfferFilterService extends AccessibilityService {
     /** When you last tapped Dasher yourself, and opened a customer's chat yourself (uptime; -1: not yet) (0.7.5). */
     private volatile long userTapAt = -1;
     private volatile long userChatAt = -1;
+    private volatile long userChatTapAt = -1;
+    private static final long CHAT_LOOK_MS = 8_000L;
+    private static final long CHAT_WAY_OUT_MS = 1_500L;
     /** The gate's last reason for waiting, as logged ({@link #noteGate}). */
     private String gateLogged = "";
 
@@ -4661,6 +4683,10 @@ public final class OfferFilterService extends AccessibilityService {
                     + (Float.isNaN(here.speedMps) ? "" : ", " + Math.round(here.speedMps * 10) / 10.0 + " m/s");
         }
         arrivalWaitLoggedAt = now;
+        if (here != null && !here.pickupKnown) {
+            why = "no store pin (" + deliveryLocation.pickupPin() + ")";
+            deliveryLocation.lookUpPickupAgain(this, () -> scanner.post(this::refreshMessagePromptForGps));
+        }
         DiagnosticLog.log(this, "dashflow", "arrival watch: " + why);
     }
 
@@ -4713,7 +4739,8 @@ public final class OfferFilterService extends AccessibilityService {
             boolean stillDriving = navMiles != null && navMiles >= ARRIVAL_NAV_MILES;
             // Dasher's own directions say you are there, and the phone is not moving (0.6.98: no arrival step ran in
             // the owner's dash of 18 December 2026, three pickups): the store's pin is not needed.
-            boolean navHere = shown != null && CustomerMessages.navSaysArrived(shown, ARRIVAL_NAV_HERE_MILES)
+            boolean navHere = shown != null && (CustomerMessages.navSaysArrived(shown, ARRIVAL_NAV_HERE_MILES)
+                    || (directionsShown(shown) && CustomerMessages.navAtEnd(shown, ARRIVAL_NAV_HERE_MILES)))
                     && here != null && here.hasFix
                     && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS
                     && (Float.isNaN(here.speedMps) || here.speedMps <= DeliveryLocation.ARRIVAL_SPEED_MPS)
@@ -4952,6 +4979,10 @@ public final class OfferFilterService extends AccessibilityService {
             scheduleMessageSendTick(CustomerMessageSender.ARRIVED_TAP_SETTLE_MS);
             return;
         }
+        if (session.arrivedTaps > 0 && settled && !session.arriveMapNoted) {
+            session.arriveMapNoted = true;
+            logArrivalSaw(scan);
+        }
         if (settled && session.arrivedTaps >= CustomerMessageSender.MAX_ARRIVED_TAPS) {
             logArrivalSaw(scan);
             completeMessageSend("arrive_gave_up (Dasher still shows Arrived at store)");
@@ -5086,7 +5117,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (directions) {
             heldDirections = session.stage;
         } else {
-            if (!session.automatic || touchHeld.contains(session.stage)) return;
+            // Three times for a stage from 0.7.20 (once before): a second touch at the counter left it for good.
+            if (!session.automatic || java.util.Collections.frequency(touchHeld, session.stage) >= 3) return;
             touchHeld.add(session.stage);
             messageTracker.unmarkAutoHandled(session.stage);
             heldAutomatic = true;
@@ -5097,7 +5129,7 @@ public final class OfferFilterService extends AccessibilityService {
         heldReadableSince = now;
         heldLastTouchAt = now;
         DiagnosticLog.log(this, "dashflow", "your touch stopped the " + (directions ? "directions" : session.stage.name()
-                + " message") + ": it picks up once the phone is left alone " + TOUCH_QUIET_MS / 1000 + " s");
+                + " message") + ": it picks up once the phone is left alone " + TOUCH_QUIET_MS / 1000.0 + " s");
         heldPhoneBack(now);
     }
 
@@ -5199,6 +5231,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (screen.area == null || !isRouteForMessages() || offerOnScreen || readShowsQuestion
                 || decliningOffer != null || shown == null || CustomerMessageSender.isChatOrInboxScreen(shown)
                 || DasherScene.showsNewOffer(shown) || DeclineConfirmation.isSurface(shown)) {
+            noteGate("the held step: Dasher's delivery screen is not in front, or something is over it");
             scanner.removeCallbacks(heldTick);
             scanner.postDelayed(heldTick, 1_000L);
             return;

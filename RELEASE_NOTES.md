@@ -1,3 +1,13 @@
+## 0.7.20 — The arrival no longer hangs on one address lookup
+
+Version 0.7.20 (code 212) answers the owner, 22 December 2026: "it did not successfully exit gps and arrive at store automatically", and "here it just never sent". That dash's report came after 0.7.19 and shows both causes.
+
+- **The arrival:** the store had no pin on the map for the whole drive, so GPS had nothing to compare with. Its address was looked up only as Dasher's pickup screen was read; now it is looked up again every 20 s while you drive. Without a pin, Dasher's own directions decide: "you have arrived", or no distance shown over about 260 feet, the phone still for 3 s. The report now says why there was no pin, and what Dasher shows after Arrived at store is tapped (control ids alone).
+- **The message:** it started 3 s after the arrival and your touch stopped it; you then looked into the chat for 5 s, and the app took that as you writing yourself. A look of under 8 s with nothing tapped but the way out no longer counts. A message your touch stopped goes on after 2.5 s without a touch (4 before), up to three times (once before).
+- 0.7.19 named the "Start pickup" button as this message's cause. The report shows the screen had been read as the store; that fix stays, but was not the cause.
+- Unchanged: your touch stops a step at once, and the chat's title must name the customer.
+- Terms 0.7.20 say so; Privacy 0.7.13 and notice 60 kept: the same address goes to the same lookup. LegalTextsTest's version pin follows. Not yet seen on a phone.
+
 ## 0.7.19 — Dasher's "Start pickup" screen is the store
 
 Version 0.7.19 (code 211) answers the owner, 22 December 2026, with a screenshot of the arrived message's card waiting over Dasher's screen: "here it just never sent".

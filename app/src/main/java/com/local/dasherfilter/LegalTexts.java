@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.18
+            Beta terms, effective 22 December 2026 · for {app} 0.7.20
 
             ## What {app} is
 
@@ -135,7 +135,8 @@ final class LegalTexts {
             directions opened after you reached the store (not to a store) count as the pickup, so "On my way" can \
             go while you are still parked there, and (except in 0.7.6) an automatic message is not sent by itself \
             within 2 minutes of your opening a customer's chat yourself: its card shows instead, for you to send or \
-            skip. From 0.7.18, when Dasher's delivery screen stands for about 4 seconds with no step under way, no \
+            skip (from 0.7.20, not when you left that chat within 8 seconds with nothing tapped in it but the way \
+            out). From 0.7.18, when Dasher's delivery screen stands for about 4 seconds with no step under way, no \
             tap of yours and Dasher's directions not yet opened for that part of the delivery, the app opens them, \
             three tries at most, 10 seconds or more apart; once its Arrived at store tap is taken and your phone's \
             GPS places you at the store, it counts you as there, and the arrived message may go within 10 minutes \
@@ -151,9 +152,13 @@ final class LegalTexts {
             what Dasher shows, and directions it was about to open open (within 3 minutes). Directions open as from \
             0.6.84: if Dasher drops back to the delivery screen, it taps Directions again, three taps at most \
             within 45 seconds, and once they are open it never presses Back. Your touch, an incoming offer or \
-            another app in front stops a step. It taps on Dasher's screen and messages customers for you, and it \
-            can misread a screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. \
-            Turn it off in Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn \
+            another app in front stops a step; one your touch stopped goes on once you have left the phone alone \
+            for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the \
+            arrival step also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have \
+            arrived or show no distance over about 260 feet, and the store's address is looked up again while you \
+            drive if it was not found. It taps on Dasher's screen and messages customers for you, and it can \
+            misread a screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn \
+            it off in Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn \
             directions head to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \

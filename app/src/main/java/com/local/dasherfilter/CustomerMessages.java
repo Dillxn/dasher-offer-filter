@@ -1014,6 +1014,28 @@ final class CustomerMessages {
         return arriving && near != null && near <= maxMiles;
     }
 
+    private static final Pattern NAV_ENDED = Pattern.compile(
+            "(?i)you(?:['’]ve| have) arrived|arrived at (?:your |the )?destination");
+
+    /**
+     * Whether Dasher's directions, known to be up, are at their end (0.7.20): they say you have arrived, or every
+     * distance they show is at most {@code maxMiles} (the next turn's alone, beside a longer way to go, is not).
+     */
+    static boolean navAtEnd(List<String> labels, double maxMiles) {
+        if (labels == null) return false;
+        double far = -1;
+        for (String rawLabel : labels) {
+            String raw = cleanLabel(rawLabel);
+            if (raw.isEmpty() || raw.length() > 60) continue;
+            if (NAV_ENDED.matcher(raw).find()) return true;
+            Matcher mi = NAV_MILES.matcher(raw);
+            while (mi.find()) far = Math.max(far, Double.parseDouble(mi.group(1)));
+            Matcher ft = NAV_FEET.matcher(raw);
+            while (ft.find()) far = Math.max(far, Integer.parseInt(ft.group(1)) / 5280.0);
+        }
+        return far >= 0 && far <= maxMiles;
+    }
+
     static Double extractRemainingMiles(List<String> labels) {
         if (labels == null || labels.isEmpty()) return null;
         boolean nav = DasherScene.showsNavigation(labels);

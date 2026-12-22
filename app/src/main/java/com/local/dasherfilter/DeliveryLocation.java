@@ -502,6 +502,30 @@ final class DeliveryLocation {
             }
         }
 
+        /** The store's pin in fixed words, for the log (0.7.20): never the address. */
+        String pickupPin() {
+            synchronized (lock) {
+                if (validCoords(pickupLat, pickupLon)) return "found";
+                if (pickupAddress.isEmpty()) return "no street address read";
+                return pendingPickupGeocode.isEmpty() ? "address read, not found on the map" : "being looked up";
+            }
+        }
+
+        /**
+         * The store's address looked up again while you drive (0.7.20): it was looked up only as Dasher's pickup screen
+         * was read, so one lookup that failed left the whole drive without a pin.
+         */
+        void lookUpPickupAgain(Context context, Runnable onResolved) {
+            Fix fix = hasAnyPermission(context) ? currentFix(context) : null;
+            synchronized (lock) {
+                if (pickupAddress.isEmpty() || validCoords(pickupLat, pickupLon) || !pendingPickupGeocode.isEmpty()) {
+                    return;
+                }
+                pendingPickupGeocode = pickupAddress;
+                requestGeocode(context, pickupAddress, true, fix, generation, onResolved);
+            }
+        }
+
         /** Resets customer destination on stacked customer switch while optionally keeping the store pickup anchor. */
         void clearDestination(boolean clearPickupToo) {
             synchronized (lock) {
