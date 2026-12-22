@@ -6012,6 +6012,13 @@ public final class OfferFilterService extends AccessibilityService {
                     session.titleWindowId = scan.chatInput.getWindowId();
                     if (session.nameless && session.helloRows <= 1) messageTracker.noteNamelessChat(title.person);
                     session.chatPerson = session.nameless ? title.person : "";
+                    // The first message greets by name (0.7.26, the owner: "we can use name in first message if
+                    // necessary, to combine greeting with name"): the one this chat's checked title shows, so it is
+                    // the person's own whatever Dasher's delivery screen hid. Never one read elsewhere in the chat.
+                    if (session.automatic && session.stage == CustomerMessages.Stage.GREETING) {
+                        session.text = CustomerMessages.greetByName(session.written, !session.nameless
+                                ? session.recipient : title.counts.endsWith(",person") ? title.person : "");
+                    }
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
                 }

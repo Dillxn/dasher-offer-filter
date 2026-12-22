@@ -254,7 +254,9 @@ final class CustomerMessageSender {
     /** One in-flight, explicitly user-approved send attempt (scanner thread only). */
     static final class Session {
         final CustomerMessages.Stage stage;
-        final String text;
+        /** What is entered: {@link #written}, or for an automatic hello the same with the checked chat's name (0.7.26). */
+        String text;
+        final String written;
         /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The
          * message goes only into this customer's chat (0.6.84). In memory only.
@@ -415,6 +417,7 @@ final class CustomerMessageSender {
         Session(CustomerMessages.Stage stage, String text, String recipient, String self, long beganAt) {
             this.stage = stage;
             this.text = text;
+            this.written = text;
             this.recipient = recipient == null ? "" : recipient.trim();
             this.self = CustomerMessages.firstWordOf(self).toLowerCase(Locale.US);
             this.beganAt = beganAt;

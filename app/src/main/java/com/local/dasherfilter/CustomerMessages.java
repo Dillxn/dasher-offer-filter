@@ -1308,12 +1308,14 @@ final class CustomerMessages {
     }
 
     /**
-     * You are at the store (0.6.87): the one message that greets the customer by name, whatever was sent before, so
-     * an earlier hello carried no name. Only what Dasher showed: the store's name, a read item's emoji, shopping.
+     * You are at the store (0.6.87). Only what Dasher showed: the store's name, a read item's emoji, shopping. The
+     * chat's first message greets and says what it is about; a later one adds only what is new (0.7.26, the owner,
+     * with a chat saying "your order" three times and hello twice: "wording is too redundant").
      */
     private static String composeArrived(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
                                          boolean emojiOn, Set<String> used, String name, String store,
                                          int variant) {
+        if (c.hasPriorMessage) return arrivedAgain(c, tone, emojiOn, used, store, variant);
         String openerEmoji = takeStageEmoji(emojiOn, used, "👋", "📍");
         String foodEmoji = c.stacked ? "" : takeOrderEmoji(c, emojiOn, used, false);
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
@@ -1344,6 +1346,24 @@ final class CustomerMessages {
         return salutation + " " + action;
     }
 
+    /** The arrived message in a chat that already has one of yours. */
+    private static String arrivedAgain(DeliveryContext c, CustomerMessageStore.Tone tone, boolean emojiOn,
+                                       Set<String> used, String store, int variant) {
+        boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
+        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
+        String pin = takeStageEmoji(emojiOn, used, "📍");
+        String end = (formal ? "." : "!") + (pin.isEmpty() ? "" : " " + pin);
+        if (c.shopping) {
+            return "At " + atPlace + " now" + end + (formal ? " I'll message if anything needs a sub."
+                    : " I'll text if anything's out.");
+        }
+        // With several orders the hello named no store, so this says it is theirs.
+        if (c.stacked) return "I'm at " + atPlace + " now for your order" + end;
+        if (formal) return (variant == 0 ? "I've arrived at " + atPlace : "I'm at " + atPlace + " now") + end;
+        return (variant == 0 ? "Made it to " + atPlace : variant == 1 ? "I'm at " + atPlace + " now"
+                : "At " + atPlace + " now") + end;
+    }
+
     private static String composeWaitUpdate(DeliveryContext c, CustomerMessageStore.Tone tone,
                                             boolean emojiOn, Set<String> used, String name, String store, int variant) {
         String place = store.isEmpty() ? "the store" : store;
@@ -1358,14 +1378,15 @@ final class CustomerMessages {
                 ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "Hello " + name + ". " : "Hi " + name + "! ")
                 : "";
         String headOut = c.stacked ? "heading out" : "on my way";
+        String theirs = c.hasPriorMessage ? "it" : "your order";
 
         // Stick strictly to facts observed on screen: never claim "busy" or "slow line" unless Dasher literally showed it.
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             if (c.storeSaysBusy) {
-                return firstHi + "Update: " + place + " is busy; waiting on your order" + waited + emojiTail + ".";
+                return firstHi + "Update: " + place + " is busy; waiting on " + theirs + waited + emojiTail + ".";
             }
             if (c.storeSaysNotReady) {
-                return firstHi + "Update: " + place + " is still getting your order ready" + waited + emojiTail + ".";
+                return firstHi + "Update: " + place + " is still getting " + theirs + " ready" + waited + emojiTail + ".";
             }
             return firstHi + "Update: still waiting at " + place + waited + emojiTail + ".";
         }
@@ -1373,7 +1394,7 @@ final class CustomerMessages {
             return firstHi + placeCap + " is busy" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (c.storeSaysNotReady) {
-            return firstHi + placeCap + " is still getting your order ready" + waited + emojiTail + " — " + headOut + " once ready!";
+            return firstHi + placeCap + " is still getting " + theirs + " ready" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (variant == 1) {
             return firstHi + "Still at " + place + waited + emojiTail + " — " + headOut + " once ready!";
@@ -1386,7 +1407,7 @@ final class CustomerMessages {
         String orderPhrase = store.isEmpty() ? "your order"
                 : (c.hasPriorMessage ? "your order" : "your " + store + " order");
         // Only pair an unused emoji genuinely matched from THIS customer's order items/store, plus a fresh travel icon.
-        String unusedOrderEmoji = c.stacked ? "" : takeOrderEmoji(c, emojiOn, used, false);
+        String unusedOrderEmoji = c.stacked || c.hasPriorMessage ? "" : takeOrderEmoji(c, emojiOn, used, false);
         String travelEmoji = takeStageEmoji(emojiOn, used, "🚗", "🛣️", "📍");
         String emojiTail = joinEmoji(unusedOrderEmoji, travelEmoji);
 
@@ -1397,6 +1418,7 @@ final class CustomerMessages {
         // Several orders: "on my way", and when, only once Dasher's delivery screen has this customer as the stop you
         // drive to (0.7.24; the owner: "it told a customer there "may be" another stop before theirs but the app has
         // the information"). Until then another may come first (0.7.16), so it says neither, and does not guess.
+        if (c.hasPriorMessage) return onTheWayAgain(c, tone, travelEmoji, etaClause, variant);
         if (c.stacked) {
             boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
             String hi = c.hasPriorMessage ? "" : formal ? (name.isEmpty() ? "Hello. " : "Hello " + name + ". ")
@@ -1446,6 +1468,22 @@ final class CustomerMessages {
         return base + etaClause;
     }
 
+    /** "On my way" in a chat that already has one of yours (0.7.26): never "your order" again, nor a second hello. */
+    private static String onTheWayAgain(DeliveryContext c, CustomerMessageStore.Tone tone, String travelEmoji,
+                                        String etaClause, int variant) {
+        boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
+        String end = (formal ? "." : "!") + (travelEmoji.isEmpty() ? "" : " " + travelEmoji);
+        String thanks = c.sentWaitUpdate ? formal ? " Thanks for waiting." : " Thanks for waiting!" : "";
+        if (c.stacked) {
+            return (c.nextStop ? "You're my next stop, heading your way" + end + etaClause
+                    : "Picked yours up" + end + " I have more than one order, so I'll be there as soon as I can.") + thanks;
+        }
+        String said = formal ? (variant == 0 ? "Picked up and on the way" : "Picked up, heading to you now")
+                : variant == 0 ? "Got it, heading your way"
+                : variant == 1 ? "Picked up, heading to you now" : "All picked up, see you soon";
+        return said + end + etaClause + thanks;
+    }
+
     private static String composeDropOff(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
                                          boolean emojiOn, Set<String> used, String name, String store, int variant) {
         String orderPhrase = store.isEmpty() ? "Your order"
@@ -1466,6 +1504,13 @@ final class CustomerMessages {
                 ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "Hello " + name + ". " : "Hi " + name + "! ")
                 : "";
 
+        if (c.hasPriorMessage && c.dropoffStyle != DropoffStyle.HAND_TO_ME) {
+            boolean door = c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR;
+            String said = door ? variant == 0 ? "Left it at your door" : variant == 1 ? "It's at your door"
+                    : "All set, at your door" : variant == 0 ? "Delivered" : "Dropped off";
+            return said + (tone == CustomerMessageStore.Tone.PROFESSIONAL ? emojiTail + ". " : "!" + emojiTail + " ")
+                    + farewell;
+        }
         if (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
                 return opener + "Left " + orderLower + " at your door" + emojiTail + ". " + farewell;
@@ -1515,6 +1560,23 @@ final class CustomerMessages {
             return (variant == 1 ? "Hey" : "Hi") + who + "!" + wave;
         }
         return (variant == 0 ? "Hi" : variant == 1 ? "Hey" : "Hi") + who + "!" + wave;
+    }
+
+    private static final Pattern BARE_GREETING = Pattern.compile("^(Hi|Hey|Hello|Morning|Good \\p{L}+)(?=[!.])");
+
+    /** {@code message} with its opening "Hi!" made "Hi Sam!"; as it is when it greets no one or {@code name} is not one. */
+    static String greetByName(String message, String name) {
+        String who = name == null ? "" : name.trim();
+        if (message == null || !who.matches("\\p{L}[\\p{L}'’-]{1,19}")) return message;
+        // A chat's title is matched in lower case.
+        if (who.equals(who.toLowerCase(Locale.US))) {
+            StringBuilder cased = new StringBuilder(who);
+            for (int i = 0; i < cased.length(); i++) {
+                if (i == 0 || cased.charAt(i - 1) == '-') cased.setCharAt(i, Character.toUpperCase(cased.charAt(i)));
+            }
+            who = cased.toString();
+        }
+        return BARE_GREETING.matcher(message).replaceFirst("$1 " + Matcher.quoteReplacement(who));
     }
 
     private static String farewellPhrase(CustomerMessageStore.Tone tone, DayPart part, boolean emojiOn,
@@ -2188,7 +2250,7 @@ final class CustomerMessages {
                     return null;
                 }
             }
-            // The acknowledgement's card says what its automatic send would have: no name, never "here at the store".
+            // The acknowledgement's card names no one, and never says "here at the store".
             if (ackCard) {
                 DeliveryContext plain = snapshot(uptimeMs).withoutName();
                 return buildPrompt(target, plain, config, hourOfDay, 0, led().sent(target));
@@ -2307,7 +2369,10 @@ final class CustomerMessages {
             }
         }
 
-        /** The message of a step: the arrived one names the customer; the hello never; on-my-way only when first. */
+        /**
+         * The message of a step. A customer is greeted by name in their first message only (0.7.26); the hello's name is
+         * put in once its chat is checked ({@link CustomerMessages#greetByName}).
+         */
         private Prompt stepPrompt(Stage stage, long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
             DeliveryContext context = snapshot(uptimeMs);
             if (stage == Stage.ARRIVED) return buildPrompt(stage, context, config, hourOfDay, 0, false);

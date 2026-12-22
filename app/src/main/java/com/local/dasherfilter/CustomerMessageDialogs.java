@@ -151,7 +151,7 @@ final class CustomerMessageDialogs {
             int hour = CustomerMessages.currentLocalHour();
             java.util.Set<String> used = new java.util.LinkedHashSet<>();
             String greeting = CustomerMessages.compose(CustomerMessages.Stage.GREETING,
-                    automating ? sample.withoutName() : sample, cfg, hour, 0);
+                    sample, cfg, hour, 0);
             used.addAll(FoodEmoji.extractEmojis(greeting));
             CustomerMessages.DeliveryContext afterGreeting = sample.withPrior(true, false, used);
             if (automating) {

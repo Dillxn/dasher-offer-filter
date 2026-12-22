@@ -1,3 +1,12 @@
+## 0.7.26 — Shorter messages after the first
+
+Version 0.7.26 (code 218) answers the owner, 22 December 2026, with a chat that said "your order" in all three messages and hello in two: "wording is too redundant".
+
+- The first message to a customer greets and says it is about their order, as before. Each later one says only what is new: "Made it to Zaxbys!", "Got it, heading your way!", "Left it at your door!". No second hello, and the food emoji only in the first.
+- The automatic first message now greets by name ("Hey Christopher! 👋 On my way to Zaxbys for your order!") when the chat it goes into shows the customer's name in its title, read twice as before. While Dasher still hides the name there, it says "Hey!" as it did.
+- With several orders, the arrived message still says it is for their order, as the hello named no store, and "On my way" says "You're my next stop, heading your way!" once Dasher shows it.
+- A customer no message reached yet still gets a full first one, whichever step it is. Terms, Privacy and notice kept. Not yet seen on a phone.
+
 ## 0.7.25 — Auto-decline is a slider
 
 Version 0.7.25 (code 217) answers the owner, 22 December 2026: "let's make the auto decline toggle a quantized slider instead from 0s to 10s to off."

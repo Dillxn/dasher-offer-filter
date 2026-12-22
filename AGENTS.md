@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.26 (22 December 2026): later messages say only what is new
+
+- `DeliveryContext.hasPriorMessage` picks the short wordings: no greeting, no "your order", one emoji. The hello's name comes only from the checked chat's title (`greetByName`), never from the delivery screen of a hidden customer. A new wording goes in both forms, and claims nothing Dasher or GPS did not show.
+
 # 0.7.25 (22 December 2026): the Auto-decline slider
 
 - `FilterStore.declineWaitSeconds` (0 to 10) replaces 0.6.35's switch, read only for its old value. Off is `FilterSettings.enabled` false and nothing else: never keep a second "off". The slider and the mascot go through the same `pause()` and `resume()`.
