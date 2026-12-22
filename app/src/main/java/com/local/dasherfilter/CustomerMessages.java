@@ -157,6 +157,8 @@ final class CustomerMessages {
         final boolean sentWaitUpdate;
         final Set<String> usedEmojis;
         final DeliveryLocation.Proximity proximity;
+        /** Dasher's own delivery screen has this customer as the stop you drive to now (0.7.24). */
+        final boolean nextStop;
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
@@ -183,6 +185,18 @@ final class CustomerMessages {
                         boolean storeSaysBusy, int waitMinutes, long seed,
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
                         DeliveryLocation.Proximity proximity) {
+            this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, false);
+        }
+
+        DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
+                        DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed,
+                        boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
+                        DeliveryLocation.Proximity proximity, boolean nextStop) {
+            this.nextStop = nextStop;
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
             this.storeName = storeName == null || !plausibleStore(storeName) ? "" : storeName;
             this.foodItems = foodItems == null ? Collections.emptyList()
@@ -214,13 +228,13 @@ final class CustomerMessages {
         DeliveryContext withoutName() {
             return new DeliveryContext("", storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
                     arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
-                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity);
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop);
         }
 
         DeliveryContext withPrior(boolean priorMessage, boolean waitUpdate, Set<String> used) {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMinutes, seed, priorMessage, waitUpdate, used, proximity);
+                    waitMinutes, seed, priorMessage, waitUpdate, used, proximity, nextStop);
         }
 
         static DeliveryContext sample() {
@@ -1380,14 +1394,18 @@ final class CustomerMessages {
         if (!c.etaText.isEmpty()) {
             etaClause = " ETA ~" + c.etaText + ".";
         }
-        // Several orders (0.7.16): another pickup or drop-off may come first, and the ETA on screen may be to it, so
-        // it never says "on my way" to this customer, nor when.
+        // Several orders: "on my way", and when, only once Dasher's delivery screen has this customer as the stop you
+        // drive to (0.7.24; the owner: "it told a customer there "may be" another stop before theirs but the app has
+        // the information"). Until then another may come first (0.7.16), so it says neither, and does not guess.
         if (c.stacked) {
             boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
             String hi = c.hasPriorMessage ? "" : formal ? (name.isEmpty() ? "Hello. " : "Hello " + name + ". ")
                     : (name.isEmpty() ? "Hi! " : "Hi " + name + "! ");
-            return hi + "Picked up your order" + (formal ? "." : "!" + (travelEmoji.isEmpty() ? "" : " " + travelEmoji))
-                    + " This trip has more than one order, so there may be another stop before yours."
+            String end = formal ? "." : "!" + (travelEmoji.isEmpty() ? "" : " " + travelEmoji);
+            return hi + (c.nextStop
+                    ? "On my way with your order" + end + " You're my next stop." + etaClause
+                    : "Picked up your order" + end + " I have more than one order on this trip, so I'll be there as "
+                            + "soon as I can.")
                     + (c.sentWaitUpdate ? formal ? " Thanks for waiting." : " Thanks for waiting!" : "");
         }
 
@@ -1903,6 +1921,8 @@ final class CustomerMessages {
                 follow(readCustomer, pickup);
             }
 
+            nextStop = nextStopAfter(labels, pickup);
+
             // An add-on at the store you are at (0.6.96; the owner: "I accepted an add on order while at the restaurant
             // and it did not attempt to send a message to the new customer"): an at-store screen naming several
             // customers, exactly one of them not yet greeted at this store, switches to that one, whose pickup
@@ -2039,6 +2059,7 @@ final class CustomerMessages {
             legSameStore = sameStore;
             legStore = store == null ? "" : store;
             stacked = true;
+            nextStop = false;
             arrivedAtStore = false;
             atStoreSinceMs = -1;
             activelyShopping = false;
@@ -2455,6 +2476,31 @@ final class CustomerMessages {
             return true;
         }
 
+        /** Dasher's delivery screen, with its Directions, was to the customer followed (0.7.24). */
+        private boolean nextStop;
+        private String nextStopName = "";
+
+        /** What a screen just read says of it: kept over directions, a chat or a screen naming no one. */
+        private boolean nextStopAfter(List<String> labels, boolean pickup) {
+            if (pickup || customerFirstName.isEmpty()) return false;
+            if (showsExact(labels, DIRECTIONS_LABEL) && isDropoffScreenContext(labels)) {
+                String want = DELIVER_TO_PREFIX.get(0) + customerFirstName.toLowerCase(Locale.US);
+                boolean theirs = false;
+                boolean others = false;
+                for (String label : labels) {
+                    String lower = cleanLower(label);
+                    if (!lower.startsWith(DELIVER_TO_PREFIX.get(0))) continue;
+                    if (lower.equals(want) || lower.startsWith(want + " ")) theirs = true;
+                    else others = true;
+                }
+                if (theirs || others) {
+                    nextStopName = theirs && !others ? customerFirstName : "";
+                    return !nextStopName.isEmpty();
+                }
+            }
+            return nextStop && customerFirstName.equalsIgnoreCase(nextStopName);
+        }
+
         private static final long ARRIVAL_DONE_MS = 3_000L;
         private long pickupDoneSince = -1;
 
@@ -2673,6 +2719,7 @@ final class CustomerMessages {
             active = false;
             seed = 0;
             freshAcceptAt = -1;
+            nextStop = false;
             stepNoted.clear();
             newOrderUntilMs = -1;
             newOrderName = "";
@@ -2723,7 +2770,7 @@ final class CustomerMessages {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
                     stacked || model.acceptedDuring > 0, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
                     waitMins, seed, led().sentAny(), led().sent(Stage.WAITING_UPDATE), led().emojis(),
-                    lastProximity);
+                    lastProximity, nextStop);
         }
     }
 }

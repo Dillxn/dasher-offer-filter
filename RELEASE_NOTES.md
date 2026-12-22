@@ -1,3 +1,11 @@
+## 0.7.24 — "You're my next stop"
+
+Version 0.7.24 (code 216) answers the owner, 22 December 2026: "it told a customer there "may be" another stop before theirs but the app has the information".
+
+- On a trip with several orders, "On my way" always said another stop may come first. Once Dasher's delivery screen reads "Deliver to" that customer, with its Directions, it now says "On my way with your order! You're my next stop.", with the ETA when Dasher shows one.
+- While Dasher has not shown who is next, it says you have more than one order and will be there as soon as you can. It no longer says "may be".
+- One order is as before. Terms, Privacy and notice kept. Not yet seen on a phone.
+
 ## 0.7.23 — Shopping words only for the store you shop at
 
 Version 0.7.23 (code 215) answers the owner, 22 December 2026: "it sent a shop for your order message but it's taco bell not a store".
