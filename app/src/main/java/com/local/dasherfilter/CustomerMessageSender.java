@@ -271,6 +271,9 @@ final class CustomerMessageSender {
          * tapped there, and whether what its chat button opened was noted.
          */
         long noWaySince = -1;
+        /** When Current dash was read, and when the send was back from it (0.7.29), or -1. */
+        long dashReadAt = -1;
+        long dashDoneAt = -1;
         boolean viaDash;
         boolean threadNamed;
         boolean dashListNoted;

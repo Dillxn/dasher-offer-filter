@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.28
+            Beta terms, effective 22 December 2026 · for {app} 0.7.29
 
             ## What {app} is
 
@@ -102,11 +102,12 @@ final class LegalTexts {
             acknowledgement switch; from 0.7.26 it greets by first name when the customer's chat shows it, and from \
             0.7.27, when Dasher's pickup screen hides the name, the app may open Dasher's Current dash screen, read \
             the name there and go back; from 0.7.28, when the pickup screen offers no way into the customer's chat, \
-            an automatic message opens the chat from that screen's chat button and the one row naming the \
-            customer), then Dasher's Directions to the store (from 0.6.91 only after that hello is sent, or after \
-            you send or skip its card when it could not be; from 0.7.18, a hello that could not be sent is tried \
-            once more, and the directions then open without it); when your phone's precise GPS places you at the \
-            store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, within 80 metres of the store, \
+            an automatic message opens the chat from that screen's chat button and the one row naming the customer, \
+            and from 0.7.29 the arrived message looks for the name there too when Dasher's at-store screen shows \
+            none), then Dasher's Directions to the store (from 0.6.91 only after that hello is sent, or after you \
+            send or skip its card when it could not be; from 0.7.18, a hello that could not be sent is tried once \
+            more, and the directions then open without it); when your phone's precise GPS places you at the store \
+            (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, within 80 metres of the store, \
             nearly stopped, under about 3 mph, in one spot for 20 seconds, and not while Dasher's own directions \
             still count down 0.15 miles or more), it leaves Dasher's own directions (by their exit control, or Back \
             with Dasher full screen) or brings Dasher back in front of Google Maps or Waze, taps Dasher's Arrived \
@@ -394,7 +395,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.28
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.29
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \

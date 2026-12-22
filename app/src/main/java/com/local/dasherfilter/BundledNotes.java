@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.29 (the owner, 22 December 2026: "message sending is still failing catastrophically").
+        release("0.7.29", "The accept message opens the customer's chat at once instead of scrolling, and the arrived "
+                + "message finds the customer's name when Dasher hides it.");
         // 0.7.28 (the owner, 22 December 2026: "it just failed to send accepted message").
         release("0.7.28", "Automatic messages can now reach the customer's chat through Dasher's Current dash when the "
                 + "pickup screen has no chat button.");

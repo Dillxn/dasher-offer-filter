@@ -1,3 +1,15 @@
+## 0.7.29 — The chat button it already saw
+
+Version 0.7.29 (code 221) answers the owner, 22 December 2026: "the steps, automation, and message sending is still failing catastrophically", from his reports of 23:07, 23:17 and 23:27 UTC.
+
+- The accept message: the app read the customer's name from Current dash, came back in 5 seconds, and refused the one chat button on the screen because no "Customer" row showed round it. It scrolled for up to 10 seconds until he touched the phone, and its second try had forgotten the name. With the name known and one order on, that one button now opens the chat at once, and the name is kept for the next try.
+- The arrived message on an order accepted at the store: Dasher named no customer there, and it waited for the name until he sent it by hand. After 1.5 seconds it now looks on Current dash. No name there, and nothing is sent.
+- An automatic message that finds no chat gives up after 6 seconds, not up to 23, and its card shows.
+- The chat is still checked by its title, twice, before anything is written; a store's chat or anyone else's is left. Two chat buttons, or several orders, and it does not guess.
+- On that 23:17 order the arrival, the arrived message, "On my way" and the directions all ran by themselves on 0.7.28.
+- Reports now say how long the name took to read, and which controls were on a screen with no way into the chat.
+- Terms 0.7.29 say so; Privacy's version follows; notice kept, and LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.28 — A second way into the chat
 
 Version 0.7.28 (code 220) answers the owner, 22 December 2026: "it just failed to send accepted message".
@@ -23,7 +35,7 @@ Version 0.7.27 (code 219) answers the owner, 22 December 2026: "it also didn't a
 Version 0.7.26 (code 218) answers the owner, 22 December 2026, with a chat that said "your order" in all three messages and hello in two: "wording is too redundant".
 
 - The first message to a customer greets and says it is about their order, as before. Each later one says only what is new: "Made it to Zaxbys!", "Got it, heading your way!", "Left it at your door!". No second hello, and the food emoji only in the first.
-- The automatic first message now greets by name ("Hey Christopher! 👋 On my way to Zaxbys for your order!") when the chat it goes into shows the customer's name in its title, read twice as before. While Dasher still hides the name there, it says "Hey!" as it did.
+- The automatic first message now greets by name ("Hey Sam! 👋 On my way to Zaxbys for your order!") when the chat it goes into shows the customer's name in its title, read twice as before. While Dasher still hides the name there, it says "Hey!" as it did.
 - With several orders, the arrived message still says it is for their order, as the hello named no store, and "On my way" says "You're my next stop, heading your way!" once Dasher shows it.
 - A customer no message reached yet still gets a full first one, whichever step it is. Terms, Privacy and notice kept. Not yet seen on a phone.
 

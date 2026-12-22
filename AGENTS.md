@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.29 (22 December 2026): the lone chat control
+
+- Dasher's pickup screen can come back from Current dash without its Customer row. `loneChatControl`: one order, a pickup screen, one unnamed chat control, and a name from Current dash. The title check is what keeps it safe; never tap it with no name known.
+- `dashNameKnown` is kept per leg; `dashLookLeg` is stage + leg. A look cut short by a touch may be made again (`forgetCutLook`).
+- ARRIVED with no name on screen goes nameless through Current dash once (`arrivedLookLeg`), and stops with no name.
+- Confirmed by report: `chat_button_internal` (ImageButton) opens CustomDDChatHolderActivity from the pickup and at-store screens.
+
 # 0.7.28 (22 December 2026): the chat by Current dash
 
 - Confirmed by the 0.7.27 report: the pickup screen's cog is an ImageButton with no id, labelled "current dash"; it opens TaskAgendaActivity, which has "close", "chat" and the task rows. Retail pickup screens ("Pick up at", "# items") have no Customer row.
