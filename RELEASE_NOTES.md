@@ -1,3 +1,11 @@
+## 0.7.19 — Dasher's "Start pickup" screen is the store
+
+Version 0.7.19 (code 211) answers the owner, 22 December 2026, with a screenshot of the arrived message's card waiting over Dasher's screen: "here it just never sent".
+
+- The screen shows "Pick up by" and a red "Start pickup" button. Those words were not known, so the screen read as the drive to the store: GPS brought up the card, and the automatic message waited for an at-store screen. "Start pickup" now is one. An arrival step that lands on it ends there too, where before it found no Arrived at store and opened the directions again.
+- 0.7.18's rule that GPS decides once Arrived at store is gone asked for the app's own tap. It now also holds after yours, when Dasher names the customer, which it does only at the store.
+- Terms, Privacy and notice kept: the Terms already count you at the store "by its tap or yours". Not yet seen on a phone.
+
 ## 0.7.18 — A delivery that stands still is moved on
 
 Version 0.7.18 (code 210) answers the owner, 22 December 2026: "the automatic steps is really just falling apart. I keep sitting at screens waiting for it to move forward in the app process and it does not."

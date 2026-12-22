@@ -346,6 +346,8 @@ final class CustomerMessages {
     private static final List<String> AT_STORE_PREFIXES = Arrays.asList(
             "verify items for ", "take photo of receipt", "photo of receipt");
     private static final List<String> AT_STORE_LABELS = Arrays.asList(
+            // The red button once Arrived at store is taken (0.7.19, the owner's screenshot of 22 December 2026).
+            "start pickup", "start pick up", "start pick-up",
             "complete pickup steps", "confirm pickup", "confirm pick up", "complete pickup",
             "slide to confirm pickup", "verify correct order", "verify items", "verify order",
             "check you have the correct order from pick-up", "start shopping",
@@ -2389,12 +2391,14 @@ final class CustomerMessages {
         private long arrivalDoneSince = -1;
 
         /**
-         * Arrived at store was tapped, Dasher's pickup screen no longer offers it, and GPS places you at the store
+         * Arrived at store was tapped by the app, or Dasher names the customer (0.7.19), and Dasher's pickup screen no longer offers it, and GPS places you at the store
          * (0.7.18; a screen of Dasher's after the tap was not known as its at-store one for 4 minutes): once that has
          * stood {@link #ARRIVAL_DONE_MS}, you are at the store. Whether it was taken in now.
          */
         boolean arrivalDone(List<String> labels, boolean tapped, DeliveryLocation.Proximity here, long uptimeMs) {
-            if (!tapped || !headingToStore() || labels == null || here == null || !here.arrivedAtPickup()
+            // By your own tap too (0.7.19): Dasher names the customer only once you are at the store.
+            boolean named = labels != null && !customerFirstName.isEmpty() && !CustomerMessages.namesHidden(labels);
+            if (!(tapped || named) || !headingToStore() || labels == null || here == null || !here.arrivedAtPickup()
                     || !isPickupScreen(labels) || stillHeadingToStore(labels) || showsArriveControl(labels)) {
                 arrivalDoneSince = -1;
                 return false;

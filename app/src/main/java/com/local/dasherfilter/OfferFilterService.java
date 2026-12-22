@@ -4380,8 +4380,8 @@ public final class OfferFilterService extends AccessibilityService {
         noteGate("");
         if (messageTracker.arrivalDone(labels, messageTracker.legKey().equals(arrivedTapLeg),
                 deliveryLocation.current(this), now)) {
-            DiagnosticLog.log(this, "dashflow", "at the store: Arrived at store was tapped and is gone, GPS at the store");
-            DashSummary.dashStep(this, "arrival: taken as done by GPS after the tap", false);
+            DiagnosticLog.log(this, "dashflow", "at the store: Dasher no longer offers Arrived at store, GPS at the store");
+            DashSummary.dashStep(this, "arrival: taken as done by GPS", false);
         }
         if (gate.verdict == DashDecision.Verdict.GO_OVER_DIRECTIONS) {
             DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
