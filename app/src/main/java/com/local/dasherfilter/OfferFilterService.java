@@ -12402,6 +12402,7 @@ public final class OfferFilterService extends AccessibilityService {
                 && readCountdown * 1000L > previousCountdown * 1000L - (now - previousCountdownAt) + 3_000;
         autoAccept.newOffer(offer, now, newCountdown);
         boolean isAddOn = AddOnOffer.isLikely(scan.text);
+        if (isAddOn) messageTracker.noteAddOnShown(now);
         boolean continuingBound = boundedOffer != null && now < boundedUntil && !newCountdown && !isAddOn
                 && !offer.contradicts(boundedOffer)
                 && (!inheritedBoundAllowed || offer.payCents == null || offer.payCents <= boundedOffer.payAtMostCents);

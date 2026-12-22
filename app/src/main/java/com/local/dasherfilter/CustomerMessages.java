@@ -201,7 +201,7 @@ final class CustomerMessages {
         /** The same facts with no customer name in the message's words (0.6.87): the send stays bound to the name. */
         /** No name and no store: an order whose store this delivery has not read (0.6.98). */
         DeliveryContext plain() {
-            return new DeliveryContext("", "", new ArrayList<>(), DropoffStyle.UNKNOWN, "", stacked, false,
+            return new DeliveryContext("", "", new ArrayList<>(), DropoffStyle.UNKNOWN, "", true, false,
                     false, false, false, false, waitMinutes, seed, false, false, usedEmojis, null);
         }
 
@@ -1175,9 +1175,11 @@ final class CustomerMessages {
                 ? takeStageEmoji(emojiOn, used, "🌙", "👋")
                 : takeStageEmoji(emojiOn, used, "👋");
         // Pick one primary factually-justified order emoji here (reserving any secondary read item emoji for later).
-        String foodEmoji = takeOrderEmoji(c, emojiOn, used, false);
+        // Several orders (0.7.16): the items and the store read may be another customer's.
+        String foodEmoji = c.stacked ? "" : takeOrderEmoji(c, emojiOn, used, false);
 
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
+        if (c.stacked) return salutation + " " + severalOrdersHello(tone, variant);
         String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
         String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
@@ -1211,7 +1213,7 @@ final class CustomerMessages {
                         ? "At " + atPlace + " grabbing your order" + emojiTail + "!"
                         : variant == 1
                         ? "Here at " + atPlace + " for your order" + emojiTail + "!"
-                        : "Just got to " + atPlace + " for your order" + emojiTail + "!";
+                        : "At " + atPlace + " for your order" + emojiTail + "!";
             } else {
                 action = variant == 0
                         ? "At " + atPlace + " picking up your order" + emojiTail + "!"
@@ -1237,10 +1239,21 @@ final class CustomerMessages {
                     : "Heading over for " + orderPhrase + emojiTail + "!";
         }
 
-        if (c.stacked) {
-            action = action + " (Batched route)";
-        }
         return salutation + " " + action;
+    }
+
+    /**
+     * The hello on a trip with several orders (0.7.16; the owner: "it says I was heading there when I wasn't because I
+     * haven't picked up the first one yet"): which pickup comes first is not known, so it claims no store and no
+     * heading there.
+     */
+    private static String severalOrdersHello(CustomerMessageStore.Tone tone, int variant) {
+        if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
+            return "I've accepted your order. This trip has more than one order, so I'll pick yours up as soon as I can.";
+        }
+        return variant == 0
+                ? "I've accepted your order! This trip has more than one order, so I'll pick yours up as soon as I can."
+                : "I'm your Dasher! I have more than one order on this trip, and I'll pick yours up as soon as I can.";
     }
 
     /**
@@ -1251,7 +1264,7 @@ final class CustomerMessages {
                                          boolean emojiOn, Set<String> used, String name, String store,
                                          int variant) {
         String openerEmoji = takeStageEmoji(emojiOn, used, "👋", "📍");
-        String foodEmoji = takeOrderEmoji(c, emojiOn, used, false);
+        String foodEmoji = c.stacked ? "" : takeOrderEmoji(c, emojiOn, used, false);
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
         String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
@@ -1266,7 +1279,7 @@ final class CustomerMessages {
                     : "I'm at " + atPlace + " picking up your order" + emojiTail + ".";
         } else if (tone == CustomerMessageStore.Tone.CASUAL) {
             action = variant == 0
-                    ? "Just got to " + atPlace + " for your order" + emojiTail + "!"
+                    ? "I'm at " + atPlace + " for your order" + emojiTail + "!"
                     : variant == 1
                     ? "I'm at " + atPlace + " grabbing your order" + emojiTail + "!"
                     : "Here at " + atPlace + " for your order" + emojiTail + "!";
@@ -1274,7 +1287,7 @@ final class CustomerMessages {
             action = variant == 0
                     ? "I'm at " + atPlace + " picking up your order" + emojiTail + "!"
                     : variant == 1
-                    ? "Just got to " + atPlace + " for your order" + emojiTail + "!"
+                    ? "I'm at " + atPlace + " for your order" + emojiTail + "!"
                     : "Here at " + atPlace + " for your order" + emojiTail + "!";
         }
         return salutation + " " + action;
@@ -1287,7 +1300,7 @@ final class CustomerMessages {
         // Neutral wait icons only (never assume a kitchen chef 👨‍🍳 on retail/grocery/pharmacy pickups).
         String waitEmoji = takeStageEmoji(emojiOn, used, "⏳", "⏱️");
         // Only use a food emoji if Greeting was never sent (and it hasn't been used yet).
-        String foodEmoji = !c.hasPriorMessage ? takeOrderEmoji(c, emojiOn, used, false) : "";
+        String foodEmoji = !c.hasPriorMessage && !c.stacked ? takeOrderEmoji(c, emojiOn, used, false) : "";
         String emojiTail = joinEmoji(foodEmoji, waitEmoji);
         String waited = c.waitMinutes >= 5 ? " (" + c.waitMinutes + " min)" : "";
         String firstHi = !c.hasPriorMessage && !name.isEmpty()
@@ -1322,7 +1335,7 @@ final class CustomerMessages {
         String orderPhrase = store.isEmpty() ? "your order"
                 : (c.hasPriorMessage ? "your order" : "your " + store + " order");
         // Only pair an unused emoji genuinely matched from THIS customer's order items/store, plus a fresh travel icon.
-        String unusedOrderEmoji = takeOrderEmoji(c, emojiOn, used, false);
+        String unusedOrderEmoji = c.stacked ? "" : takeOrderEmoji(c, emojiOn, used, false);
         String travelEmoji = takeStageEmoji(emojiOn, used, "🚗", "🛣️", "📍");
         String emojiTail = joinEmoji(unusedOrderEmoji, travelEmoji);
 
@@ -1330,15 +1343,23 @@ final class CustomerMessages {
         if (!c.etaText.isEmpty()) {
             etaClause = " ETA ~" + c.etaText + ".";
         }
-        // Only note stacked batching if not already mentioned in Greeting; never guess whether another stop is ahead.
-        String extra = c.stacked && !c.hasPriorMessage ? " (Batched route)" : "";
+        // Several orders (0.7.16): another pickup or drop-off may come first, and the ETA on screen may be to it, so
+        // it never says "on my way" to this customer, nor when.
+        if (c.stacked) {
+            boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
+            String hi = c.hasPriorMessage ? "" : formal ? (name.isEmpty() ? "Hello. " : "Hello " + name + ". ")
+                    : (name.isEmpty() ? "Hi! " : "Hi " + name + "! ");
+            return hi + "Picked up your order" + (formal ? "." : "!" + (travelEmoji.isEmpty() ? "" : " " + travelEmoji))
+                    + " This trip has more than one order, so there may be another stop before yours."
+                    + (c.sentWaitUpdate ? formal ? " Thanks for waiting." : " Thanks for waiting!" : "");
+        }
 
         // Acknowledge a prior store-wait update truthfully without assuming counter handoff vs shelf/checkout.
         if (c.sentWaitUpdate) {
             if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return "Picked up your order and on the way" + emojiTail + "." + etaClause + extra + " Thanks for waiting.";
+                return "Picked up your order and on the way" + emojiTail + "." + etaClause + " Thanks for waiting.";
             }
-            return "Got your order, on my way!" + emojiTail + etaClause + extra + " Thanks for waiting!";
+            return "Got your order, on my way!" + emojiTail + etaClause + " Thanks for waiting!";
         }
 
         // Open with name only if no Greeting was sent yet.
@@ -1352,7 +1373,7 @@ final class CustomerMessages {
             String base = variant == 0
                     ? opener + "Picked up " + orderPhrase + " and on the way" + emojiTail + "."
                     : opener + "Left " + (store.isEmpty() ? "pickup" : store) + " with your order" + emojiTail + ".";
-            return base + etaClause + extra;
+            return base + etaClause;
         }
         if (tone == CustomerMessageStore.Tone.CASUAL) {
             String base = variant == 0
@@ -1360,14 +1381,14 @@ final class CustomerMessages {
                     : variant == 1
                     ? opener + "Picked up " + orderPhrase + ", heading over!" + emojiTail
                     : opener + "Headed your way with " + orderPhrase + "!" + emojiTail;
-            return base + etaClause + extra;
+            return base + etaClause;
         }
         String base = variant == 0
                 ? opener + "On my way with " + orderPhrase + "!" + emojiTail
                 : variant == 1
                 ? opener + "Picked up " + orderPhrase + " — heading over!" + emojiTail
                 : opener + "Got " + orderPhrase + ", headed your way!" + emojiTail;
-        return base + etaClause + extra;
+        return base + etaClause;
     }
 
     private static String composeDropOff(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
@@ -2361,10 +2382,26 @@ final class CustomerMessages {
 
         /** An offer left Dasher's screen as an accepted one leaves it (0.6.98): its customer may be named next. */
         void noteOrderAccepted(long uptimeMs) {
-            if (active && !customerFirstName.isEmpty()) {
-                newOrderUntilMs = uptimeMs + NEW_ORDER_WINDOW_MS;
+            boolean addOn = addOnShownAt >= 0 && uptimeMs - addOnShownAt <= NEW_ORDER_WINDOW_MS;
+            addOnShownAt = -1;
+            if (active && (!customerFirstName.isEmpty() || addOn)) {
+                newOrderUntilMs = uptimeMs + (customerFirstName.isEmpty() ? HIDDEN_ORDER_WINDOW_MS
+                        : NEW_ORDER_WINDOW_MS);
                 model = model.orderAccepted();
             }
+        }
+
+        /** When Dasher last showed an add-on offer during this delivery (0.7.16), or -1. */
+        private long addOnShownAt = -1;
+        /** The new customer's window when Dasher still hides the first one's name: it shows at the store. */
+        private static final long HIDDEN_ORDER_WINDOW_MS = 20 * 60_000L;
+
+        /**
+         * Dasher shows an add-on (0.7.16): accepted while the first customer's name is still hidden, it counted for
+         * nothing, since only a named delivery could take in another order.
+         */
+        void noteAddOnShown(long uptimeMs) {
+            if (active) addOnShownAt = uptimeMs;
         }
 
         /** Whether the customer followed is an add-on named beside others on the at-store screen (0.6.96). */
@@ -2506,6 +2543,7 @@ final class CustomerMessages {
             stepNoted.clear();
             newOrderUntilMs = -1;
             newOrderName = "";
+            addOnShownAt = -1;
             model = DeliveryModel.EMPTY;
             ordersLogged = "";
             addOnAtStore = false;
@@ -2550,7 +2588,7 @@ final class CustomerMessages {
             String liveEta = (etaSeenAt >= 0 && uptimeMs >= etaSeenAt && uptimeMs - etaSeenAt <= ETA_FRESH_MS)
                     ? etaText : "";
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
-                    stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
+                    stacked || model.acceptedDuring > 0, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
                     waitMins, seed, led().sentAny(), led().sent(Stage.WAITING_UPDATE), led().emojis(),
                     lastProximity);
         }

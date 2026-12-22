@@ -1,3 +1,14 @@
+## 0.7.16 — Messages say only what is true on a trip with several orders
+
+Version 0.7.16 (code 208) answers the owner, 22 December 2026: "confirmation message for add on was inaccurate bc it says I was heading there when I wasn't because I haven't picked up the first one yet", then "let's make sure all messages are situationally accurate" (part 2ce6547c, on 0.7.15).
+
+- **The hello with several orders** (an add-on, or a stacked offer): it says the order is accepted, that the trip has more than one, and that it is picked up as soon as possible. No store, no "heading there": the store read may be another customer's.
+- **After the pickup with several orders:** "Picked up your order!", and that there may be another stop first. No "on my way", and no ETA, which may be to the other stop.
+- **At the store:** "Just got to" is gone: it could go minutes after the arrival. "(Batched route)" is gone. With several orders, no emoji from items that may be another customer's.
+- An accepted add-on counts as several orders, also when Dasher still hides the first customer's name; before, it was then not taken in at all.
+- Not changed: the new customer's hello goes once a Dasher screen names them. In that dash only Dasher's order list did, when the owner opened it.
+- Nothing new read, kept or sent: Terms 0.7.12, Privacy 0.7.13, notice 60 kept. No kept suite changed. Not yet seen on a phone.
+
 ## 0.7.15 — An order is not started over on the way to its store
 
 Version 0.7.15 (code 207) answers the owner, 21 December 2026: "it sent the greeting message twice" (parts f27094c8, 61b19f71 and 61a8451b, one dash on 0.7.13). No hello was sent in it; the arrived message was, twice: once by a false arrival (0.7.14), and again at the store.
