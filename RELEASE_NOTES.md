@@ -1,3 +1,15 @@
+## 0.7.18 — A delivery that stands still is moved on
+
+Version 0.7.18 (code 210) answers the owner, 22 December 2026: "the automatic steps is really just falling apart. I keep sitting at screens waiting for it to move forward in the app process and it does not."
+
+The day's reports show one cause behind most stalls: each step ran once and was then done, also when it failed, was stopped or was never recognised. The app then looked at Dasher's screen with nothing left to do.
+
+- **Standing still** (`DashDecision.move`, pure): with no step due, the app now asks whether the delivery is where it should be. A failed hello goes once more; then Dasher's directions open if this part of the delivery never had them up, three tries at most, 10 s apart. Before, a hello that could not be sent held the directions back until its card was answered. This also covers the next customer's directions after a drop-off.
+- **At the store:** once Arrived at store is tapped and gone, and GPS places you there, you are there, whatever Dasher's screen says. The arrived message goes from any of Dasher's pickup screens while GPS shows you at the store, for up to 10 minutes; before, one screen in 3 minutes.
+- **It says when it is your turn:** to confirm the pickup, to finish the drop-off, or to tap Directions when all three tries failed.
+- Unchanged: your touch, an offer or another app stops a step; the chat-title check; once directions have been up for a part of the delivery, they are not opened again.
+- Terms 0.7.18 (22 December 2026) say so. Privacy 0.7.13 and notice 60 kept: nothing new is read, kept or sent. LegalTextsTest's version and date pins follow. Not yet seen on a phone.
+
 ## 0.7.17 — A step your touch stopped in the chat goes on
 
 Version 0.7.17 (code 209) answers the owner, 22 December 2026: "I accepted an order and it hesitated to do its steps so I forgot and tried to hit directions out of habit and it went to the dash chat screen but just sat there" (part a645e673, on 0.7.16).

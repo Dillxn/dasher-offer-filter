@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 21 December 2026 · for {app} 0.7.12
+            Beta terms, effective 22 December 2026 · for {app} 0.7.18
 
             ## What {app} is
 
@@ -100,7 +100,8 @@ final class LegalTexts {
             on unless you turn it off, is on; with it off the steps below run with no message sent), and moves a \
             delivery through Dasher's steps: after you accept, a hello that does not name the customer (from 0.6.90 \
             under its own Order acknowledgement switch), then Dasher's Directions to the store (from 0.6.91 only \
-            after that hello is sent, or after you send or skip its card when it could not be); when your phone's \
+            after that hello is sent, or after you send or skip its card when it could not be; from 0.7.18, a hello \
+            that could not be sent is tried once more, and the directions then open without it); when your phone's \
             precise GPS places you at the store (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, \
             within 80 metres of the store, nearly stopped, under about 3 mph, in one spot for 20 seconds, and not \
             while Dasher's own directions still count down 0.15 miles or more), it leaves Dasher's own directions \
@@ -134,22 +135,26 @@ final class LegalTexts {
             directions opened after you reached the store (not to a store) count as the pickup, so "On my way" can \
             go while you are still parked there, and (except in 0.7.6) an automatic message is not sent by itself \
             within 2 minutes of your opening a customer's chat yourself: its card shows instead, for you to send or \
-            skip. From 0.6.88, on a stacked delivery each pickup is a step of its own (directions to each store, \
-            and its arrival; nothing opens for the same store's next order), and the arrived message and "On my \
-            way" go by themselves to the customer Dasher's screen names alone at that stop; no hello goes on a \
-            stacked delivery, and a card that could not be sent is not shown. The store-wait and drop-off messages \
-            stay cards for you to send. From 0.6.88, if the screen goes off or the phone locks during a step, \
-            nothing is read or tapped until you unlock it (the app never wakes or unlocks your phone); once it is \
-            unlocked and you have not touched it for 2 seconds, with Dasher's delivery screen in front, the step \
-            goes on: a message you approved is sent as approved if its stage is still current (within 10 minutes), \
-            an automatic step is decided again from what Dasher shows, and directions it was about to open open \
-            (within 3 minutes). Directions open as from 0.6.84: if Dasher drops back to the delivery screen, it \
-            taps Directions again, three taps at most within 45 seconds, and once they are open it never presses \
-            Back. Your touch, an incoming offer or another app in front stops a step. It taps on Dasher's screen \
-            and messages customers for you, and it can misread a screen or a GPS fix: a message or an Arrived at \
-            store tap you did not want is possible. Turn it off in Settings to send every message yourself. From \
-            0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab shows that \
-            store's name beside it, as Dasher names it.
+            skip. From 0.7.18, when Dasher's delivery screen stands for about 4 seconds with no step under way, no \
+            tap of yours and Dasher's directions not yet opened for that part of the delivery, the app opens them, \
+            three tries at most, 10 seconds or more apart; once its Arrived at store tap is taken and your phone's \
+            GPS places you at the store, it counts you as there, and the arrived message may go within 10 minutes \
+            while GPS still does; and it shows a short note when the next step in Dasher is yours. From 0.6.88, on \
+            a stacked delivery each pickup is a step of its own (directions to each store, and its arrival; nothing \
+            opens for the same store's next order), and the arrived message and "On my way" go by themselves to the \
+            customer Dasher's screen names alone at that stop; no hello goes on a stacked delivery, and a card that \
+            could not be sent is not shown. The store-wait and drop-off messages stay cards for you to send. From \
+            0.6.88, if the screen goes off or the phone locks during a step, nothing is read or tapped until you \
+            unlock it (the app never wakes or unlocks your phone); once it is unlocked and you have not touched it \
+            for 2 seconds, with Dasher's delivery screen in front, the step goes on: a message you approved is sent \
+            as approved if its stage is still current (within 10 minutes), an automatic step is decided again from \
+            what Dasher shows, and directions it was about to open open (within 3 minutes). Directions open as from \
+            0.6.84: if Dasher drops back to the delivery screen, it taps Directions again, three taps at most \
+            within 45 seconds, and once they are open it never presses Back. Your touch, an incoming offer or \
+            another app in front stops a step. It taps on Dasher's screen and messages customers for you, and it \
+            can misread a screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. \
+            Turn it off in Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn \
+            directions head to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \

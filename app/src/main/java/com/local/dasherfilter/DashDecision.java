@@ -264,6 +264,55 @@ final class DashDecision {
         return new Route(RouteKind.NAMED, 0, "");
     }
 
+    // ---- Nothing due, and still not where the delivery should be (0.7.18) ----
+
+    /** How long Dasher's delivery screen stands with nothing under way, and no tap of yours, before it is a stall. */
+    static final long STALL_QUIET_MS = 4_000L;
+    /** Between two tries at the same leg, and how many. */
+    static final long STALL_AGAIN_MS = 10_000L;
+    static final int STALL_TRIES = 3;
+    static final long ARRIVED_BY_GPS_WITHIN_MS = 10 * 60_000L;
+
+    /** What moves a delivery on when no step is due. */
+    enum Move {
+        /** Nothing: it is where it should be, or it is too soon to tell. */
+        NONE,
+        /** The hello that failed is tried once more. */
+        HELLO_AGAIN,
+        /** Directions, which this leg never had up. */
+        DIRECTIONS,
+        /** Every try was used: you are told, and the report says so. */
+        STUCK,
+        /** The next step in Dasher is yours: confirming the pickup, or the drop-off. */
+        YOURS
+    }
+
+    /**
+     * The delivery's next move when no step is due (0.7.18; the owner: "I keep sitting at screens waiting for it to
+     * move forward in the app process and it does not"): each step ran once and was then done, also when it failed.
+     * This asks instead whether the leg under way is where it should be. {@code quietFor}: since the last step ended
+     * and your last tap; {@code triedAgo}: since the last try at this leg, or -1.
+     */
+    static Move move(Delivery d, long quietFor, boolean directionsSeen, boolean helloAgain, int tries, long triedAgo) {
+        if (!d.active || !d.automating || d.manual || d.newOrder || d.stage == null) return Move.NONE;
+        if (quietFor < STALL_QUIET_MS || (d.stageAge >= 0 && d.stageAge < STALL_QUIET_MS)) return Move.NONE;
+        if (d.screenAtDropoff || d.stage == CustomerMessages.Stage.DROP_OFF) return Move.YOURS;
+        if (d.atStore && !d.leftPickup) {
+            return d.arrived.started || d.arrived.settled() ? Move.YOURS : Move.NONE;
+        }
+        // At the store already: the arrival step's. With the same store's next order: nothing to open.
+        if (!d.leftPickup && (d.gpsAtStore || d.sameStoreNext)) return Move.NONE;
+        if (d.leftPickup && d.gpsNearCustomer) return Move.YOURS;
+        if (d.leftPickup && d.stage != CustomerMessages.Stage.ON_THE_WAY) return Move.NONE;
+        if (directionsSeen) return Move.NONE;
+        if (!d.leftPickup && helloAgain && d.hello.started && !d.hello.settled()
+                && d.helloAge <= CustomerMessages.AUTO_STEP_WITHIN_MS) {
+            return Move.HELLO_AGAIN;
+        }
+        if (tries >= STALL_TRIES) return Move.STUCK;
+        return triedAgo >= 0 && triedAgo < STALL_AGAIN_MS ? Move.NONE : Move.DIRECTIONS;
+    }
+
     // ---- Which step is due (0.7.13; it was CustomerMessages.Tracker.autoStep's) ----
 
     /** What became of one message for the customer followed. */
@@ -410,12 +459,14 @@ final class DashDecision {
             return Step.skip(StepKind.LEFT_OUT, stage, "arrived-once", "arrived message: not sent, one already went at "
                     + "this store");
         }
-        if (d.atStoreAge > CustomerMessages.ARRIVED_WITHIN_MS) {
+        // While GPS still shows you at the store, "I'm at the store" stays true (0.7.18).
+        if (d.atStoreAge > (d.gpsAtStore ? ARRIVED_BY_GPS_WITHIN_MS : CustomerMessages.ARRIVED_WITHIN_MS)) {
             return Step.skip(StepKind.LEFT_OUT, stage, "arrived-late", "arrived message: not sent, 3 minutes at the "
                     + "store passed first");
         }
         // Only on Dasher's at-store screen (0.6.88), once it has stood a moment.
-        if (!d.screenAtStore || (d.atStoreAge >= 0 && d.atStoreAge < CustomerMessages.ARRIVED_SETTLE_MS)) {
+        // Dasher's pickup steps show many screens (0.7.18): with GPS at the store, any of its delivery screens will do.
+        if ((!d.screenAtStore && !d.gpsAtStore) || (d.atStoreAge >= 0 && d.atStoreAge < CustomerMessages.ARRIVED_SETTLE_MS)) {
             return Step.NOTHING;
         }
         return new Step(StepKind.MESSAGE, stage, false, "", "");

@@ -4274,6 +4274,79 @@ public final class OfferFilterService extends AccessibilityService {
                 DashTrace.flow(DasherScreen.read(labels).kind, situation, delivery, route));
     }
 
+    /** The leg Dasher's directions were last up in, and the one Arrived at store was last tapped in (0.7.18). */
+    private String directionsLeg = "";
+    private String arrivedTapLeg = "";
+    /** When the last step ended (0.7.18). */
+    private long stepEndedAt = -1;
+    /** The leg {@link #moveOn} last tried, its tries, when, and whether its last word was said. */
+    private String moveLeg = "";
+    private int moveTries;
+    private long movedAt = -1;
+    private boolean moveSaid;
+    /** The leg whose hello failed and may go once more, and the one it did. */
+    private String helloAgainLeg = "";
+    private String helloAgainUsed = "";
+
+    /** No step is due: whether the delivery stands still all the same, and what moves it on (0.7.18). */
+    private void moveOn(long now) {
+        if (messageSend != null || hasHeld()) return;
+        String leg = messageTracker.legKey();
+        if (!leg.equals(moveLeg)) {
+            moveLeg = leg;
+            moveTries = 0;
+            movedAt = -1;
+            moveSaid = false;
+        }
+        DashDecision.Delivery delivery = messageTracker.lastDelivery();
+        if (delivery == null) return;
+        long since = Math.max(stepEndedAt, userTapAt);
+        DashDecision.Move move = DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
+                leg.equals(directionsLeg), leg.equals(helloAgainLeg) && !leg.equals(helloAgainUsed), moveTries,
+                movedAt < 0 ? -1 : now - movedAt);
+        switch (move) {
+            case HELLO_AGAIN:
+                helloAgainUsed = leg;
+                DashSummary.dashStep(this, "stall: the hello again", false);
+                DiagnosticLog.log(this, "dashflow", "standing still: the hello is tried once more");
+                messageTracker.unmarkAutoHandled(CustomerMessages.Stage.GREETING);
+                dashFlowSoon(now);
+                return;
+            case DIRECTIONS:
+                moveTries++;
+                movedAt = now;
+                DashSummary.dashStep(this, "stall: directions, try " + moveTries, false);
+                startDirections(delivery.leftPickup ? CustomerMessages.Stage.ON_THE_WAY
+                        : CustomerMessages.Stage.GREETING, now, "standing still with no directions, try " + moveTries
+                        + " of " + DashDecision.STALL_TRIES, false);
+                return;
+            case STUCK:
+                if (moveSaid) return;
+                moveSaid = true;
+                DashSummary.dashStep(this, "stall: directions never came up", true);
+                say("Couldn't open directions. Tap Directions yourself.");
+                return;
+            case YOURS:
+                if (moveSaid) return;
+                moveSaid = true;
+                say(delivery.atStore && !delivery.leftPickup ? "Your turn: confirm the pickup in Dasher."
+                        : "Your turn: finish the drop-off in Dasher.");
+                return;
+            default:
+                // At the store by GPS, every arrival step used: the tap is yours.
+                if (!moveSaid && delivery.gpsAtStore && messageTracker.headingToStore()
+                        && messageTracker.arrivalAttempted() && now - since >= 10_000L) {
+                    moveSaid = true;
+                    DashSummary.dashStep(this, "stall: at the store, Arrived at store not taken", true);
+                    say("Your turn: tap Arrived at store in Dasher.");
+                }
+        }
+    }
+
+    private void say(String words) {
+        onMain(() -> Toast.makeText(this, words, Toast.LENGTH_LONG).show());
+    }
+
     private void maybeAutoStep(List<String> labels, long now) {
         // One decision (0.7.5, phase 3): whether a step may run now, or why not.
         DashDecision.Situation situation = dashSituation(labels, now);
@@ -4284,6 +4357,7 @@ public final class OfferFilterService extends AccessibilityService {
             gate = DashDecision.gate(situation);
         }
         if (gate.verdict == DashDecision.Verdict.OFF) return;
+        if (situation.onDirections) directionsLeg = messageTracker.legKey();
         if (!gate.goes()) {
             traceFlow(labels, situation, messageTracker.delivery(now, CustomerMessageStore.load(this)), null);
             // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88);
@@ -4304,6 +4378,11 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         noteGate("");
+        if (messageTracker.arrivalDone(labels, messageTracker.legKey().equals(arrivedTapLeg),
+                deliveryLocation.current(this), now)) {
+            DiagnosticLog.log(this, "dashflow", "at the store: Arrived at store was tapped and is gone, GPS at the store");
+            DashSummary.dashStep(this, "arrival: taken as done by GPS after the tap", false);
+        }
         if (gate.verdict == DashDecision.Verdict.GO_OVER_DIRECTIONS) {
             DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
                     + "then the directions again");
@@ -4322,6 +4401,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (step == null) {
             nameWaitStage = null;
+            moveOn(now);
             scheduleDashFlow(now);
             return;
         }
@@ -4735,7 +4815,7 @@ public final class OfferFilterService extends AccessibilityService {
      * at every such end): fixed words, Dasher's activity, and its controls' view ids, never a label.
      */
     private void logArrivalSaw(Scan scan) {
-        DiagnosticLog.log(this, "dashflow", "arrival step saw: in front "
+        DiagnosticLog.log(this, "dashflow", "the step saw: in front "
                 + (lastDasherClass == null ? "unknown" : lastDasherClass)
                 + "; directions " + CustomerMessageSender.isInAppNavScreen(withParts(scan))
                 + ", map " + (scan.prunedMaps > 0) + ", pickup " + CustomerMessages.isPickupScreen(scan.text)
@@ -4865,6 +4945,7 @@ public final class OfferFilterService extends AccessibilityService {
                 return;
             }
             session.arrivedTaps++;
+            arrivedTapLeg = messageTracker.legKey();
             session.arrivedTappedAt = now;
             DiagnosticLog.log(this, "dashflow", "tapped Arrived at store (" + session.arrivedTaps + " of "
                     + CustomerMessageSender.MAX_ARRIVED_TAPS + ")");
@@ -6527,6 +6608,7 @@ public final class OfferFilterService extends AccessibilityService {
         // phase, and nothing is scrolled or searched for it.
         if (onDelivery && directions == null && session.directionsTaps == 0 && session.navFirstSeenAt < 0
                 && now - session.navStartedAt >= CustomerMessageSender.NAV_NO_DIRECTIONS_MS) {
+            logArrivalSaw(scan);
             completeMessageSend("nav_no_directions");
             return;
         }
@@ -6566,6 +6648,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private void noteNavUp(CustomerMessageSender.Session session, long now, String where) {
+        directionsLeg = messageTracker.legKey();
         if (session.navFirstSeenAt < 0) {
             session.navFirstSeenAt = now;
             DiagnosticLog.log(this, "dashflow", "directions up (" + where + ") "
@@ -6634,6 +6717,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void completeMessageSend(String outcome) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
+        stepEndedAt = SystemClock.uptimeMillis();
         clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
         messageSend = null;
@@ -6690,6 +6774,7 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("return_" + reason);
             return;
         }
+        stepEndedAt = SystemClock.uptimeMillis();
         clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
         messageSend = null;
@@ -6749,8 +6834,10 @@ public final class OfferFilterService extends AccessibilityService {
                 }
             }
             if (session.stage == CustomerMessages.Stage.GREETING && session.wantsDirections) {
+                // Nothing of it entered, and not stopped by you: it may go once more (0.7.18).
+                if (!yours && !session.filledText && session.helloRows <= 1) helloAgainLeg = messageTracker.legKey();
                 DiagnosticLog.log(this, "dashflow", "the hello was not sent: its card waits; directions open after "
-                        + "its Send or Skip");
+                        + "its Send or Skip, or once Dasher's screen stands still");
             }
         }
         // Never leave clipboard text behind or mark sent on Send failure; keep prompt available on route screens.

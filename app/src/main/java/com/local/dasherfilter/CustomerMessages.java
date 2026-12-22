@@ -2380,6 +2380,36 @@ final class CustomerMessages {
             return customerFirstName;
         }
 
+        /** The leg under way (0.7.18): which delivery, which pickup, or whose drop-off. In memory only. */
+        String legKey() {
+            return seed + ":" + pickupLeg + (leftPickup ? ":" + customerFirstName.toLowerCase(Locale.US) : "");
+        }
+
+        /** Since when Dasher's pickup screen has offered no Arrived at store, that done, by GPS at the store; or -1. */
+        private long arrivalDoneSince = -1;
+
+        /**
+         * Arrived at store was tapped, Dasher's pickup screen no longer offers it, and GPS places you at the store
+         * (0.7.18; a screen of Dasher's after the tap was not known as its at-store one for 4 minutes): once that has
+         * stood {@link #ARRIVAL_DONE_MS}, you are at the store. Whether it was taken in now.
+         */
+        boolean arrivalDone(List<String> labels, boolean tapped, DeliveryLocation.Proximity here, long uptimeMs) {
+            if (!tapped || !headingToStore() || labels == null || here == null || !here.arrivedAtPickup()
+                    || !isPickupScreen(labels) || stillHeadingToStore(labels) || showsArriveControl(labels)) {
+                arrivalDoneSince = -1;
+                return false;
+            }
+            if (arrivalDoneSince < 0) arrivalDoneSince = uptimeMs;
+            if (uptimeMs - arrivalDoneSince < ARRIVAL_DONE_MS) return false;
+            arrivalDoneSince = -1;
+            arrivedAtStore = true;
+            if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
+            model = model.at(phaseNow());
+            return true;
+        }
+
+        private static final long ARRIVAL_DONE_MS = 3_000L;
+
         /** Tells one delivery from the next, also while Dasher names no customer (0.7.17). */
         long deliverySeed() {
             return seed;
