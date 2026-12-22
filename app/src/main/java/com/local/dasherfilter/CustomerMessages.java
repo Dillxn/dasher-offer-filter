@@ -2380,6 +2380,11 @@ final class CustomerMessages {
             return customerFirstName;
         }
 
+        /** Tells one delivery from the next, also while Dasher names no customer (0.7.17). */
+        long deliverySeed() {
+            return seed;
+        }
+
         /** An offer left Dasher's screen as an accepted one leaves it (0.6.98): its customer may be named next. */
         void noteOrderAccepted(long uptimeMs) {
             boolean addOn = addOnShownAt >= 0 && uptimeMs - addOnShownAt <= NEW_ORDER_WINDOW_MS;

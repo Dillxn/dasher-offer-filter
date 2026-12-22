@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.17 (22 December 2026): a step your touch stopped in the chat goes on
+
+- `chatInFront`: Dasher's chat activity in front is never read as a delivery screen. `resumeHeld` leaves a chat the app opened (`heldChatBacks`), never with the keyboard up.
+
 # 0.7.16 (22 December 2026): messages true on a trip with several orders
 
 - `DeliveryContext.stacked` includes an accepted add-on. With it, the composers claim no heading, store, direct route or ETA. A new wording must hold for every order of the trip.

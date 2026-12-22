@@ -1,3 +1,14 @@
+## 0.7.17 — A step your touch stopped in the chat goes on
+
+Version 0.7.17 (code 209) answers the owner, 22 December 2026: "I accepted an order and it hesitated to do its steps so I forgot and tried to hit directions out of habit and it went to the dash chat screen but just sat there" (part a645e673, on 0.7.16).
+
+- **It sat in the chat.** The app had tapped Dasher's chat control when the owner's tap stopped the hello. The hello was held for a quiet moment, but the chat read as the at-store delivery screen, so the hold ended there and nothing left the chat. Now, once the phone is left alone 4 seconds with no keyboard up, the app leaves the chat it opened (Back, twice at most) and decides the step again from the delivery screen. The same when the chat had already loaded, as long as nothing was entered.
+- **Dasher's chat is never read as a delivery screen**, whatever its words, while its chat activity is in front. That also takes away the source of the false arrivals (0.7.14).
+- A chat the app's own tap was opening no longer counts as one you opened yourself, which left the message to its card.
+- With no customer named, one order's held hello no longer uses up the next order's.
+- **It says what it is doing:** "Sending hello, then directions…" shows as a step's message starts.
+- Nothing new read, kept or sent: Terms 0.7.12, Privacy 0.7.13, notice 60 kept. No kept suite changed. Not yet seen on a phone.
+
 ## 0.7.16 — Messages say only what is true on a trip with several orders
 
 Version 0.7.16 (code 208) answers the owner, 22 December 2026: "confirmation message for add on was inaccurate bc it says I was heading there when I wasn't because I haven't picked up the first one yet", then "let's make sure all messages are situationally accurate" (part 2ce6547c, on 0.7.15).

@@ -2564,7 +2564,9 @@ public final class OfferFilterService extends AccessibilityService {
             // A customer's chat opened by your own tap, no send of the app's under way (0.7.5): its automatic
             // message is left to its card for a while.
             if (ChatControlMemory.chatWindow(shortName) && messageSend == null && userTapAt >= 0 && at >= userTapAt
-                    && at - userTapAt < 3_000L) {
+                    && at - userTapAt < 3_000L
+                    // Not one the app's own tap was opening as your touch came (0.7.17).
+                    && !(ownChatTapAt >= 0 && at >= ownChatTapAt && at - ownChatTapAt < 5_000L)) {
                 userChatAt = at;
             }
         }
@@ -3878,7 +3880,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void updateMessagePromptFromRoute(List<String> labels, long now) {
         // Dasher's chat or Messages inbox is no delivery screen: an earlier customer's name there must never become
         // the conversation's customer (0.6.84), so nothing is read from it; the card stays as it was.
-        if (CustomerMessageSender.isChatOrInboxScreen(labels)) return;
+        if (CustomerMessageSender.isChatOrInboxScreen(labels) || chatInFront(now)) return;
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         String prevCustomer = messageTracker.customerFirstName();
         String nextCustomer = DasherScene.showsRoute(labels)
@@ -4013,6 +4015,20 @@ public final class OfferFilterService extends AccessibilityService {
         return labels == null || !DasherScene.showsNavigation(labels);
     }
 
+    /**
+     * Whether Dasher's chat is the activity in front (0.7.17), whatever its words read as: a chat's text read as the
+     * at-store screen more than once. For {@link #OTHER_ACTIVITY_HOLD_MS} at most, if Dasher never names the next.
+     */
+    private boolean chatInFront(long now) {
+        long at = dasherFrontAt;
+        return at >= 0 && now - at <= OTHER_ACTIVITY_HOLD_MS && ChatControlMemory.chatWindow(dasherFront);
+    }
+
+    /** When the app itself last tapped Dasher's chat control (0.7.17), or -1. */
+    private volatile long ownChatTapAt = -1;
+    /** Backs left for a chat the app opened and your touch then stopped it in (0.7.17). */
+    private int heldChatBacks;
+
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
     private void refreshMessagePromptForGps() {
         if (stopped || messageSend != null || !CustomerMessageStore.tracking(this) || !Consent.accepted(this)
@@ -4141,6 +4157,14 @@ public final class OfferFilterService extends AccessibilityService {
         syncOverlay();
         scanner.removeCallbacks(messageSendTick);
         messageSendTickScheduled = false;
+        // Said at once (0.7.17; the owner: "it hesitated to do its steps so I forgot and tried to hit directions out of
+        // habit"): the seconds before Dasher's chat comes up look like nothing is happening.
+        if (automatic) {
+            String doing = "Sending " + (prompt.stage == CustomerMessages.Stage.GREETING ? "hello"
+                    : prompt.stage == CustomerMessages.Stage.ARRIVED ? "\u201cI'm here\u201d" : "pickup message")
+                    + (directions ? ", then directions" : "") + "\u2026";
+            onMain(() -> Toast.makeText(this, doing, Toast.LENGTH_LONG).show());
+        }
     }
 
     // ---- Automate dash steps, end to end (0.6.87) ----
@@ -4971,7 +4995,9 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private void holdForTouch(CustomerMessageSender.Session session, boolean directions, long now) {
         if (session == null || !dashFlowReady() || hasHeld()) return;
-        String who = messageTracker.customerFirstName().toLowerCase(java.util.Locale.US);
+        // Per delivery too (0.7.17): with no names shown, one order's held hello used up the next one's.
+        String who = messageTracker.deliverySeed() + ":"
+                + messageTracker.customerFirstName().toLowerCase(java.util.Locale.US);
         if (!who.equals(touchHeldFor)) {
             touchHeld.clear();
             touchHeldFor = who;
@@ -4983,6 +5009,7 @@ public final class OfferFilterService extends AccessibilityService {
             touchHeld.add(session.stage);
             messageTracker.unmarkAutoHandled(session.stage);
             heldAutomatic = true;
+            heldChatBacks = session.openedChatNav ? 2 : 0;
         }
         heldSince = now;
         heldQuietMs = TOUCH_QUIET_MS;
@@ -5020,6 +5047,7 @@ public final class OfferFilterService extends AccessibilityService {
         heldSend = null;
         heldDirections = null;
         heldAutomatic = false;
+        heldChatBacks = 0;
         heldSince = -1;
         heldReadableSince = -1;
         scanner.removeCallbacks(heldTick);
@@ -5072,6 +5100,21 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         List<String> shown = sceneLabels;
+        // The chat the app had opened when your touch stopped it (0.7.17; the owner: "it went to the dash chat screen but
+        // just sat there"): left again once you leave the phone alone, never with the keyboard up (you may be writing),
+        // so the step is decided again from the delivery screen.
+        if (heldAutomatic && chatInFront(now)) {
+            if (heldChatBacks > 0 && ownChatTapAt >= 0 && dasherFrontAt >= ownChatTapAt && !offerOnScreen
+                    && !readShowsQuestion && decliningOffer == null && screen.area != null && !keyboardListed()) {
+                heldChatBacks--;
+                boolean left = performGlobalBackForChat(now);
+                DiagnosticLog.log(this, "dashflow", "the chat your touch stopped a step in: "
+                        + (left ? "left, back to the delivery" : "Back refused"));
+            }
+            scanner.removeCallbacks(heldTick);
+            scanner.postDelayed(heldTick, 1_000L);
+            return;
+        }
         if (screen.area == null || !isRouteForMessages() || offerOnScreen || readShowsQuestion
                 || decliningOffer != null || shown == null || CustomerMessageSender.isChatOrInboxScreen(shown)
                 || DasherScene.showsNewOffer(shown) || DeclineConfirmation.isSurface(shown)) {
@@ -6014,6 +6057,7 @@ public final class OfferFilterService extends AccessibilityService {
                         + (scan.chatAdjacentToCall == null ? "none" : "one"));
             }
             if (directTarget != null) {
+                ownChatTapAt = now;
                 if (tapChatControl(directTarget, now)) {
                     session.forgetChatTitle();
                     session.navTaps++;
@@ -6671,7 +6715,8 @@ public final class OfferFilterService extends AccessibilityService {
         // (offer accepted)": his habit's tap on Directions landed in that second): the message is decided again once
         // you leave the phone alone, once per stage and customer; a chat already in front is left to you.
         if (session.automatic && !session.arriving && !session.newOrder && reason.startsWith("user")
-                && !session.filledText && !session.chatReached() && session.helloRows <= 1) {
+                && !session.filledText && (!session.chatReached() || session.openedChatNav)
+                && session.helloRows <= 1) {
             holdForTouch(session, false, now);
             if (heldAutomatic) {
                 scheduleMessageCadence(now);

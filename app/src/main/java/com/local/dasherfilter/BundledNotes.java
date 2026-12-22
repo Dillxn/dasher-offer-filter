@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.17 (the owner, 22 December 2026: "it went to the dash chat screen but just sat there").
+        release("0.7.17", "If you touch the phone while a hello is being sent, Offer Filter now leaves the chat and tries "
+                + "again once you stop. It also shows when it's sending.");
         // 0.7.16 (the owner, 22 December 2026: "let's make sure all messages are situationally accurate").
         release("0.7.16", "With more than one order, messages no longer say you're heading to a customer's store or "
                 + "straight to them. They say the trip has more than one order.");
