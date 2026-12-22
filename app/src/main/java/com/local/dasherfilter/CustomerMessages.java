@@ -2435,6 +2435,39 @@ final class CustomerMessages {
         }
 
         private static final long ARRIVAL_DONE_MS = 3_000L;
+        private long pickupDoneSince = -1;
+
+        /**
+         * After the store, Dasher's delivery screen to the customer with its Directions control, standing {@link
+         * #PICKUP_DONE_MS} (0.7.21; the owner's screenshot, "where it just sat"): the pickup is confirmed. It had read
+         * as a look ahead at the drop-off for as long as GPS was at the store. With several orders, only for a customer
+         * whose arrived message was due at this store. Whether it was taken in now.
+         */
+        boolean pickupDone(List<String> labels, long uptimeMs) {
+            boolean shown = active && arrivedAtStore && !leftPickup && labels != null
+                    && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE)
+                    && isDropoffScreenContext(labels) && showsExact(labels, DIRECTIONS_LABEL)
+                    && showsAny(labels, null, DELIVER_TO_PREFIX)
+                    && !CustomerMessageSender.isChatOrInboxScreen(labels)
+                    && ((!stacked && model.acceptedDuring == 0) || led().started(Stage.ARRIVED)
+                            || led().sent(Stage.ARRIVED));
+            if (!shown) {
+                pickupDoneSince = -1;
+                return false;
+            }
+            if (pickupDoneSince < 0) pickupDoneSince = uptimeMs;
+            if (uptimeMs - pickupDoneSince < PICKUP_DONE_MS) return false;
+            pickupDoneSince = -1;
+            leftPickup = true;
+            detectedStage = Stage.ON_THE_WAY;
+            stageSinceMs = uptimeMs;
+            model = model.seen(Stage.ON_THE_WAY, uptimeMs).at(phaseNow());
+            return true;
+        }
+
+        private static final long PICKUP_DONE_MS = 2_000L;
+        private static final Set<String> DIRECTIONS_LABEL = Collections.singleton("directions");
+        private static final List<String> DELIVER_TO_PREFIX = Collections.singletonList("deliver to ");
 
         /** Tells one delivery from the next, also while Dasher names no customer (0.7.17). */
         long deliverySeed() {

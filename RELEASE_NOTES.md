@@ -1,3 +1,13 @@
+## 0.7.21 — The pickup steps are yours
+
+Version 0.7.21 (code 213) answers the owner, 22 December 2026: "two screens where it just sat. also it tried to go through pickup steps before I was ready. that's manual". The dash's report shows each cause.
+
+- **Pickup steps:** he pressed Dasher's red button as a chat the app had just opened came up. The app learned that button (`primary_action_button`) as the way into the chat, and each new try of the arrived message pressed it: Start pickup. The learned control is forgotten; only one named for a chat or message is learned, and none from a chat the app opened. Every tap of a step or a message is checked just before it is made, by the control's words at that moment, and never made on a pickup or drop-off step. A message going by itself no longer looks for the chat behind Dasher's other controls, opens no sheet and does not scroll the order down.
+- **The delivery screen:** "Deliver to", with Directions, read as a look ahead at the drop-off while GPS was still at the store, so nothing followed. After the store it is the pickup confirmed, once it stands 2 s: "On my way", then directions.
+- **The chat:** one the app opened and left up is left again after 3 s, never with a tap of yours in it or the keyboard up.
+- Directions count as opened for a part of the delivery only once they stayed up 3 s: Dasher drops them back within 2 s at times.
+- Terms 0.7.21 say so; Privacy 0.7.13 and notice 60 kept. LegalTextsTest's version pin follows. Not yet seen on a phone.
+
 ## 0.7.20 — The arrival no longer hangs on one address lookup
 
 Version 0.7.20 (code 212) answers the owner, 22 December 2026: "it did not successfully exit gps and arrive at store automatically", and "here it just never sent". That dash's report came after 0.7.19 and shows both causes.

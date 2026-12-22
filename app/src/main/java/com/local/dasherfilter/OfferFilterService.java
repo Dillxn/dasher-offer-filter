@@ -2575,7 +2575,9 @@ public final class OfferFilterService extends AccessibilityService {
         boolean framework = frameworkClass(full);
         String shortName = shortClass(full);
         if (!framework) {
-            String learned = ChatControlMemory.INSTANCE.noteWindow(this, shortName, at);
+            // Nothing is learned from a chat the app's own tap opened (0.7.21), whatever you tapped meanwhile.
+            boolean ownChat = ownChatTapAt >= 0 && at >= ownChatTapAt && at - ownChatTapAt < 5_000L;
+            String learned = ownChat ? null : ChatControlMemory.INSTANCE.noteWindow(this, shortName, at);
             if (learned != null) DiagnosticLog.log(this, "messages", learned);
             // A customer's chat opened by your own tap, no send of the app's under way (0.7.5): its automatic
             // message is left to its card for a while.
@@ -4365,6 +4367,50 @@ public final class OfferFilterService extends AccessibilityService {
         }
     }
 
+    /** Since when Dasher's directions are up without a break. */
+    private long directionsUpSince = -1;
+
+    /**
+     * Directions count for this part of the delivery once they stayed up 3 s (0.7.21): Dasher drops them back to its
+     * delivery screen within 2 s of opening them, which had counted as opened, so they were not opened again.
+     */
+    private void noteDirectionsStayed(long now) {
+        if (!messageCardHeldForDriving()) {
+            directionsUpSince = -1;
+            return;
+        }
+        if (directionsUpSince < 0) directionsUpSince = now;
+        if (now - directionsUpSince >= 3_000L) directionsLeg = messageTracker.legKey();
+    }
+
+    private long ownChatBackAt = -1;
+    private int ownChatBacks;
+
+    /**
+     * A chat the app opened and nothing uses any more (0.7.21; the owner: "screens where it just sat"): left again,
+     * 3 s after the step ended, twice at most. Never one you opened, tapped in, or have the keyboard up in.
+     */
+    private boolean leaveOwnChat(long now) {
+        if (!chatInFront(now)) {
+            ownChatBacks = 0;
+            return false;
+        }
+        long opened = dasherFrontAt;
+        if (ownChatTapAt < 0 || opened < ownChatTapAt - 300 || opened - ownChatTapAt > 5_000L || hasHeld()
+                || userTapAt > ownChatTapAt || offerOnScreen || readShowsQuestion || decliningOffer != null
+                || !phoneReadable() || screen.area == null || ownChatBacks >= 2
+                || now - Math.max(stepEndedAt, opened) < 3_000L
+                || (ownChatBackAt >= 0 && now - ownChatBackAt < 2_000L) || keyboardListed()) {
+            return false;
+        }
+        ownChatBacks++;
+        ownChatBackAt = now;
+        boolean left = performGlobalBackForChat(now);
+        DiagnosticLog.log(this, "dashflow", "the chat the app opened was still up: " + (left ? "left" : "Back refused"));
+        DashSummary.dashStep(this, "chat left open by a step: " + (left ? "left" : "Back refused"), false);
+        return left;
+    }
+
     private void say(String words) {
         onMain(() -> Toast.makeText(this, words, Toast.LENGTH_LONG).show());
     }
@@ -4379,7 +4425,6 @@ public final class OfferFilterService extends AccessibilityService {
             gate = DashDecision.gate(situation);
         }
         if (gate.verdict == DashDecision.Verdict.OFF) return;
-        if (situation.onDirections) directionsLeg = messageTracker.legKey();
         if (!gate.goes()) {
             traceFlow(labels, situation, messageTracker.delivery(now, CustomerMessageStore.load(this)), null);
             // A step the screen going off stopped picks up first, once you leave the unlocked screen alone (0.6.88);
@@ -4404,6 +4449,10 @@ public final class OfferFilterService extends AccessibilityService {
                 deliveryLocation.current(this), now)) {
             DiagnosticLog.log(this, "dashflow", "at the store: Dasher no longer offers Arrived at store, GPS at the store");
             DashSummary.dashStep(this, "arrival: taken as done by GPS", false);
+        }
+        if (messageTracker.pickupDone(labels, now)) {
+            DiagnosticLog.log(this, "dashflow", "picked up: Dasher shows the delivery to the customer, with Directions");
+            DashSummary.dashStep(this, "picked up: Dasher's delivery screen to the customer", false);
         }
         if (gate.verdict == DashDecision.Verdict.GO_OVER_DIRECTIONS) {
             DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
@@ -4708,6 +4757,11 @@ public final class OfferFilterService extends AccessibilityService {
         dashFlowScheduled = false;
         if (stopped) return;
         long now = SystemClock.uptimeMillis();
+        noteDirectionsStayed(now);
+        if (messageSend == null && dashFlowReady() && messageTracker.isActive() && leaveOwnChat(now)) {
+            scheduleDashFlow(now);
+            return;
+        }
         if (!dashFlowReady() || !messageTracker.isActive()) {
             arrivalSeenSince = -1;
             arrivalSeenMeters = Double.NaN;
@@ -5479,6 +5533,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (target == null || !target.isVisibleToUser() || !target.isEnabled() || !hasClickAction(target)) {
             return false;
         }
+        if (CustomerMessageSender.isYourStep(target)) {
+            DiagnosticLog.log(this, "dashflow", "a tap not made: the control is one of Dasher's pickup or drop-off "
+                    + "steps, which are yours");
+            DashSummary.dashStep(this, "a tap on Dasher's own steps not made", false);
+            return false;
+        }
         ownTaps.began(target, now);
         boolean tapped = false;
         try {
@@ -6203,7 +6263,9 @@ public final class OfferFilterService extends AccessibilityService {
                     return;
                 }
             }
-            if (scan.chatExpandable != null && !session.expandedOnScreen) {
+            // A message going by itself opens no sheet and never scrolls Dasher's order down (0.7.21): that is you
+            // going through the pickup.
+            if (scan.chatExpandable != null && !session.expandedOnScreen && !session.automatic) {
                 session.expandedOnScreen = true;
                 session.lastScrollAt = now;
                 if (expandChatSheet(scan.chatExpandable, now)) {
@@ -6213,7 +6275,7 @@ public final class OfferFilterService extends AccessibilityService {
                 }
             }
             if (!inAppNav || session.navExitAttempts >= 2) {
-                if (!session.scrollDownExhausted
+                if (!session.scrollDownExhausted && !session.automatic
                         && session.scrollsDownOnScreen < CustomerMessageSender.MAX_SCROLLS_PER_DIR
                         && scan.chatScrollable != null) {
                     session.lastScrollAt = now;
@@ -6249,7 +6311,8 @@ public final class OfferFilterService extends AccessibilityService {
         // Step 3c: In-app nav exit & prioritized multi-screen bridges.
         // On Dasher's turn-by-turn navigation screen, exit nav cleanly to reach the delivery card before trying
         // lower-priority overflow/menu buttons (which often open map audio/route settings instead of delivery chat).
-        Scan.NavCandidate bestBridge = nameless ? null : pickNavCandidate(
+        // Nor does it look for the chat behind Dasher's other controls (details, tasks, more options) (0.7.21).
+        Scan.NavCandidate bestBridge = nameless || session.automatic ? null : pickNavCandidate(
                 scan.chatBridges, screenKey, session.tappedScreenNavKeys, true, null);
         Scan.NavCandidate bestThread = nameless ? null : pickNavCandidate(
                 scan.chatThreads, screenKey, session.tappedScreenNavKeys, false,
@@ -6328,11 +6391,11 @@ public final class OfferFilterService extends AccessibilityService {
         boolean screenScrollDone = scan.chatScrollable == null
                 || (inAppNav && session.navExitAttempts < 2)
                 || session.totalScrolls >= CustomerMessageSender.MAX_TOTAL_SCROLLS
-                || ((session.scrollDownExhausted
+                || ((session.scrollDownExhausted || session.automatic
                         || session.scrollsDownOnScreen >= CustomerMessageSender.MAX_SCROLLS_PER_DIR)
                     && (session.scrollUpExhausted
                         || session.scrollsUpOnScreen >= CustomerMessageSender.MAX_SCROLLS_PER_DIR));
-        boolean screenExpandDone = scan.chatExpandable == null || session.expandedOnScreen;
+        boolean screenExpandDone = scan.chatExpandable == null || session.expandedOnScreen || session.automatic;
         if (session.lastNavWasBridge && session.navDepth > 0
                 && session.backtracks < CustomerMessageSender.MAX_BACKTRACKS
                 && navSettled && scrollSettled && screenExpandDone && screenScrollDone
@@ -6681,7 +6744,6 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private void noteNavUp(CustomerMessageSender.Session session, long now, String where) {
-        directionsLeg = messageTracker.legKey();
         if (session.navFirstSeenAt < 0) {
             session.navFirstSeenAt = now;
             DiagnosticLog.log(this, "dashflow", "directions up (" + where + ") "

@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.21 (22 December 2026): the pickup steps are the owner's
+
+- The owner: "that's manual". No code path may tap Dasher's pickup or drop-off steps; `tapChatControl` asks `CustomerMessageSender.isYourStep` before each tap. `primary_action_button` is one button with changing words: never find it by id.
+
 # 0.7.20 (22 December 2026): the arrival without a store pin
 
 - `metersFromStore` of -1 all along a drive in a report's decisions means no store pin; `DeliveryLocation.Tracker.pickupPin` says why in the "before the GPS arrival step" line. `navAtEnd` is the fallback.

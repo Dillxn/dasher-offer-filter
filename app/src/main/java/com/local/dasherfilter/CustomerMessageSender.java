@@ -964,6 +964,42 @@ final class CustomerMessageSender {
         return ARRIVED_AT_STORE_EXACT.contains(label) || ARRIVED_AT_STORE_EXACT.contains(primarySegment(label));
     }
 
+    /** Dasher's pickup and drop-off steps, by the words on their controls (0.7.21): yours alone, never tapped. */
+    private static final java.util.regex.Pattern YOUR_STEP = java.util.regex.Pattern.compile(
+            "\\b(?:start pick ?-?up|pick ?-?up (?:steps|details|order)|(?:confirm|complete|verify|finish)\\b.*"
+                    + "|continue|picked up|got order|grab order|start shopping|checkout|check ?-?in|slide to\\b.*"
+                    + "|(?:take|add|retake)\\b.*\\b(?:photo|picture)|scan\\b.*|(?:\\d+ )?items?\\b.*|mark as\\b.*"
+                    + "|arrived at (?:customer|drop ?-?off)|next|done|yes)\\b");
+
+    /**
+     * Whether {@code node}, as it is now, is one of Dasher's pickup or drop-off steps (0.7.21; the owner: "it tried to
+     * go through pickup steps before I was ready. that's manual"). Asked just before every tap of a dash step or a
+     * message: Dasher's one red button changes its words in place, so a tap meant for Arrived at store can meet
+     * Start pickup.
+     */
+    static boolean isYourStep(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        try {
+            node.refresh();
+        } catch (RuntimeException gone) {
+            return true;
+        }
+        return isYourStep(node, 0);
+    }
+
+    private static boolean isYourStep(AccessibilityNodeInfo node, int depth) {
+        if (node == null || isTextInputNode(node)) return false;
+        String label = combinedLowerText(node).trim();
+        // A control's own few words; a chat row's preview of a message is longer.
+        if (!label.isEmpty() && label.length() <= 48 && YOUR_STEP.matcher(label).lookingAt()) return true;
+        if (depth >= 2) return false;
+        int count = Math.min(node.getChildCount(), 6);
+        for (int i = 0; i < count; i++) {
+            if (isYourStep(node.getChild(i), depth + 1)) return true;
+        }
+        return false;
+    }
+
     static boolean isDirectionsButton(AccessibilityNodeInfo node) {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         String label = combinedLowerText(node);

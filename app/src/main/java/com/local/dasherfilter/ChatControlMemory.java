@@ -128,7 +128,13 @@ final class ChatControlMemory {
                 "cancel"}) {
             if (entry.contains(word)) return "";
         }
-        return trimmed;
+        // Named for a chat (0.7.21): your tap on Dasher's red button (primary_action_button, "Start pickup" there) just
+        // as a chat the app had opened came up was learned as the chat control, and every later message tapped it. A
+        // saved one like it is forgotten as it is loaded.
+        for (String word : new String[] {"chat", "message", "messaging", "msg", "contact", "inbox", "sms"}) {
+            if (entry.contains(word)) return trimmed;
+        }
+        return "";
     }
 
     /** The id's entry name, after its package's ":id/". */

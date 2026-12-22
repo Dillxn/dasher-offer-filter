@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.21 (the owner, 22 December 2026: "it tried to go through pickup steps before I was ready. that's manual").
+        release("0.7.21", "Offer Filter no longer presses Dasher's pickup steps. On my way and directions now follow once "
+                + "Dasher shows the delivery to the customer.");
         // 0.7.20 (the owner, 22 December 2026: "it did not successfully exit gps and arrive at store automatically").
         release("0.7.20", "Arriving at the store no longer depends on one address lookup, and a message your touch "
                 + "interrupted picks up sooner.");
