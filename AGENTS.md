@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.28 (22 December 2026): the chat by Current dash
+
+- Confirmed by the 0.7.27 report: the pickup screen's cog is an ImageButton with no id, labelled "current dash"; it opens TaskAgendaActivity, which has "close", "chat" and the task rows. Retail pickup screens ("Pick up at", "# items") have no Customer row.
+- `Session.viaDash`: `hasChatWay` false for 0.7 s on the pickup or at-store screen. Current dash's task rows are never tapped, two rows with the name (`chatThreadRows`) stop it, and a "Customer" title is taken only after `threadNamed`. Unverified: what the chat button opens; read "Current dash's chat button opened" in the next report.
+- Current dash passes `DasherScene.showsRoute`: anything asking "back on the delivery?" must also ask `isCurrentDashScreen`.
+
 # 0.7.27 (22 December 2026): the arrival step after a touch, and the name's trail
 
 - `Tracker.arrivalTouched`: a touch before Arrived at store was tapped holds the arrival step 2.5 s, not `ARRIVAL_RETRY_MS`; `arrivalTouchedOff` skips the parked wait only while GPS still places you at the store.

@@ -5914,13 +5914,22 @@ public final class OfferFilterService extends AccessibilityService {
             }
             if (name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
         }
+        // Before the store Dasher titles the chat "Customer" (0.7.28): this one's, opened by the one row naming them.
+        boolean byRow = false;
+        if (title == null && session.viaDash && session.threadNamed) {
+            for (CustomerMessageSender.ChatName name : names) {
+                if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
+            }
+            byRow = title != null;
+        }
         if (title == null) return new ChatTitle(ChatTitle.WAIT, "shows no customer name in its title yet", counts);
         // A title heads the chat: a name only far down among its messages is no title.
         int span = Math.max(1, inputTop - part.top);
         if (title.top - part.top > span / 3) {
             return new ChatTitle(ChatTitle.WAIT, "shows the customer's name only among its messages", counts);
         }
-        return new ChatTitle(ChatTitle.OK, "names the customer in its title", counts);
+        return byRow ? new ChatTitle(ChatTitle.OK, "says Customer, opened from the one row naming them", counts)
+                : new ChatTitle(ChatTitle.OK, "names the customer in its title", counts);
     }
 
     /**
@@ -6015,7 +6024,9 @@ public final class OfferFilterService extends AccessibilityService {
     /**
      * The customer's name for a hello Dasher's delivery screen gives none for (0.7.27; the owner: "one area is in the
      * cog wheel button"): its cog, labelled Current dash, is tapped, the name read from the tasks there, and Back.
-     * Once a pickup, on one order, from the pickup screen only; nothing on that screen is tapped. Without a name after
+     * Once a pickup, on one order, from the pickup screen only. When that screen offers no way into the chat at all
+     * (0.7.28: a shop's or liquor store's has no Customer row), any automatic send goes on from Current dash's own chat
+     * button instead of Back; its task rows are never tapped. Without a name after
      * {@link #DASH_LOOK_MS} the hello goes as before. Whether this read was the look's.
      */
     private boolean lookUpDashName(CustomerMessageSender.Session session, Scan scan, Look look, long now) {
@@ -6023,36 +6034,69 @@ public final class OfferFilterService extends AccessibilityService {
         boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
         boolean pickup = !tasks && scan.chatInput == null && CustomerMessages.isPickupScreen(scan.text);
         if (session.dashLookAt < 0) {
-            boolean wanted = session.automatic && session.nameless && session.helloRows <= 1 && !session.stacked
-                    && session.stage == CustomerMessages.Stage.GREETING && session.dashName.isEmpty()
-                    && session.navTaps == 0 && !session.exitedNavigation && !session.openedChatNav
-                    && !session.filledText && !messageTracker.legKey().equals(dashLookLeg);
-            // Over directions, or once any other step of the send was taken, the hello goes straight on.
-            if (!wanted || !pickup || directionsShown(withParts(scan))) {
+            if (!session.automatic || session.helloRows > 1 || session.stacked || session.newOrder
+                    || session.openedChatNav || session.filledText || scan.chatInput != null) {
                 session.dashLookOver = true;
                 return false;
             }
-            session.dashLookOver = true;
+            // Over directions the send leaves them first; the pickup screen under them decides.
+            if (!pickup || directionsShown(withParts(scan))) return false;
+            boolean way = hasChatWay(session, scan);
+            boolean nameWanted = session.nameless && session.stage == CustomerMessages.Stage.GREETING
+                    && session.dashName.isEmpty() && !session.exitedNavigation
+                    && !messageTracker.legKey().equals(dashLookLeg);
+            if (way && !nameWanted) {
+                session.dashLookOver = true;
+                return false;
+            }
+            if (!way) {
+                // A screen still drawing may show its Customer row in a moment.
+                if (session.noWaySince < 0) session.noWaySince = now;
+                if (now - session.noWaySince < 700L) {
+                    scheduleMessageSendTick(300L);
+                    return true;
+                }
+            }
             AccessibilityNodeInfo control = scan.dashControl == null || hasClickAction(scan.dashControl)
                     ? scan.dashControl : clickTarget(scan.dashControl);
             if (control == null || look == null || look.split || !tapChatControl(control, now)) {
-                DiagnosticLog.log(this, "dashflow", "the hello's name: no Current dash control to tap; controls "
-                        + chatControlShapes(scan));
+                session.dashLookOver = true;
+                DiagnosticLog.log(this, "dashflow", "no Current dash control to tap; chat on the pickup screen: "
+                        + (way ? "yes" : "no") + "; controls " + chatControlShapes(scan));
                 return false;
             }
-            session.dashLookOver = false;
+            session.viaDash = !way;
             dashLookLeg = messageTracker.legKey();
             session.dashLookAt = now;
             ownDashAt = now;
             ownDashBacks = 0;
-            session.deadlineAt += DASH_LOOK_MS + 3_000L;
-            DiagnosticLog.log(this, "dashflow", "the hello's name: opened Dasher's Current dash");
+            session.deadlineAt += DASH_LOOK_MS + (way ? 3_000L : 5_000L);
+            DiagnosticLog.log(this, "dashflow", way ? "the hello's name: opened Dasher's Current dash"
+                    : "the pickup screen shows no way into the chat: opened Dasher's Current dash for it");
             scheduleMessageSendTick(300L);
             return true;
         }
         if (session.dashBackAt < 0) {
             if (tasks) {
                 session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
+                if (session.viaDash && !session.dashName.isEmpty() && (session.recipient.isEmpty()
+                        || session.recipient.equalsIgnoreCase(session.dashName))) {
+                    // On from here as a send with a name: this screen's chat button, the one row naming them, and a
+                    // chat checked by its title.
+                    session.recipient = session.dashName;
+                    session.recipientInitial = CustomerMessages.initialFor(scan.text, session.recipient);
+                    session.nameless = false;
+                    session.dashLookOver = true;
+                    session.navTaps++;
+                    session.navDepth = 1;
+                    session.lastNavTapAt = now - CustomerMessageSender.NAV_SETTLE_MS;
+                    session.lastTapScreenKey = "";
+                    session.resetScreenExploration();
+                    DiagnosticLog.log(this, "dashflow", "Current dash names the customer: on to its chat button");
+                    scheduleMessageSendTick(100L);
+                    return true;
+                }
+                if (session.viaDash) session.dashName = "";
             }
             boolean late = now - session.dashLookAt >= DASH_LOOK_MS;
             if (session.dashName.isEmpty() && !late) {
@@ -6080,7 +6124,48 @@ public final class OfferFilterService extends AccessibilityService {
         DiagnosticLog.log(this, "dashflow", "the hello's name: " + word + " in "
                 + Math.round((now - session.dashLookAt) / 100.0) / 10.0 + " s, back on the delivery");
         DashSummary.dashStep(this, "the hello's name, Current dash: " + word, false);
+        if (session.viaDash) {
+            cancelMessageSend("no_chat_button (nor a customer on Current dash)", true);
+            return true;
+        }
         return false;
+    }
+
+    /** Whether the delivery screen itself offers a control this send may open the customer's chat by. */
+    private boolean hasChatWay(CustomerMessageSender.Session session, Scan scan) {
+        boolean nameless = session.nameless && session.recipient.isEmpty();
+        Set<String> names = screenCustomerNames(scan, session);
+        for (Scan.NavCandidate c : scan.chatButtons) {
+            if (chatOpenTie(session, c.person, names) >= 0 && (!nameless
+                    || scan.inCustomerRow(c.node, session.helloRow) || c.priority == Scan.LEARNED_CHAT_RANK)) return true;
+        }
+        if (scan.chatAdjacentToCall != null && (!nameless
+                || scan.inCustomerRow(scan.chatAdjacentToCall, session.helloRow))) return true;
+        return scan.chatButtonOffScreen != null || scan.customerRow != null;
+    }
+
+    /**
+     * A send on its way by Current dash (0.7.28), no message box up yet: what its chat button opened is noted once, by
+     * its shape, and a screen that leads no further is given up in seconds, not at the deadline.
+     */
+    private boolean viaDashStuck(CustomerMessageSender.Session session, Scan scan, long now) {
+        if (!session.viaDash || session.filledText || scan.chatInput != null || session.nameless) return false;
+        boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
+        long since = now - session.lastNavTapAt;
+        if (session.openedChatNav && !tasks && !session.dashListNoted && since >= 600L && !scan.text.isEmpty()) {
+            session.dashListNoted = true;
+            DiagnosticLog.log(this, "dashflow", "Current dash's chat button opened "
+                    + (dasherFront.isEmpty() ? "?" : dasherFront) + ": " + NameTrail.shape(scan.text));
+        }
+        List<AccessibilityNodeInfo> rows = scan.chatThreadRows;
+        // Two rows with that first name: which is this delivery's is not known.
+        boolean two = !tasks && !session.threadNamed && rows.size() > 1;
+        if (since < (two ? 1_000L : 5_000L)) return false;
+        DiagnosticLog.log(this, "dashflow", "by Current dash, stuck on " + (tasks ? "its own screen" : dasherFront)
+                + ", rows naming the customer " + rows.size() + ": " + NameTrail.shape(scan.text) + "; controls "
+                + chatControlShapes(scan));
+        cancelMessageSend("no_chat_button (by Current dash)", true);
+        return true;
     }
 
     /**
@@ -6089,11 +6174,14 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private boolean leaveOwnDash(long now) {
         if (ownDashAt < 0) return false;
-        if (now - ownDashAt > 60_000L || userTapAt > ownDashAt || ownDashBacks >= 2) {
+        if (now - ownDashAt > 60_000L || userTapAt > ownDashAt || ownDashBacks >= 3) {
             ownDashAt = -1;
             return false;
         }
-        if (!CustomerMessages.isCurrentDashScreen(sceneLabels) || screen.area == null || offerOnScreen
+        // Its own screen, or the list its chat button opened; never Dasher's delivery screen.
+        boolean list = ownChatTapAt > ownDashAt && !dasherFront.isEmpty() && !dasherFront.equals("OnADashActivity")
+                && sceneLabels != null && !chatInFront(now) && !DasherScene.showsRoute(sceneLabels) && !keyboardListed();
+        if ((!CustomerMessages.isCurrentDashScreen(sceneLabels) && !list) || screen.area == null || offerOnScreen
                 || readShowsQuestion || decliningOffer != null || !phoneReadable()
                 || now - Math.max(stepEndedAt, heldLastTouchAt) < 2_500L) return false;
         ownDashBacks++;
@@ -6157,7 +6245,7 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("account_screen", true);
             return;
         }
-        if (lookUpDashName(session, primaryScan, look, now)) return;
+        if (lookUpDashName(session, primaryScan, look, now) || viaDashStuck(session, primaryScan, now)) return;
         Scan scan = primaryScan;
         boolean needElse = (!session.filledText && scan.chatInput == null)
                 || (session.filledText && scan.chatSend == null && scan.chatAdjacentSend == null);
@@ -6257,6 +6345,10 @@ public final class OfferFilterService extends AccessibilityService {
                         session.titleWaitLogged = true;
                         DiagnosticLog.log(this, "messages", "customer message: waiting for the chat's title ("
                                 + session.titleWaitWhy + ")");
+                    }
+                    if (session.viaDash && now - session.lastNavTapAt >= 5_000L) {
+                        cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
+                        return;
                     }
                     scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
                     return;
@@ -6427,6 +6519,9 @@ public final class OfferFilterService extends AccessibilityService {
         // A hello with no name to check (0.6.88) opens its chat only by an unnamed control in the delivery screen's
         // own "Customer" row: never an inbox row, a thread, another screen's control, or one naming anyone.
         boolean nameless = session.nameless && session.recipient.isEmpty();
+        // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
+        boolean onCurrentDash = CustomerMessages.isCurrentDashScreen(scan.text);
+        boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
         if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled) {
             AccessibilityNodeInfo directTarget = null;
             String directKey = "";
@@ -6451,7 +6546,7 @@ public final class OfferFilterService extends AccessibilityService {
                             && screenNames.isEmpty() && scan.inCustomerRow(scan.chatAdjacentToCall, session.helloRow)))) {
                 directTarget = scan.chatAdjacentToCall;
                 directKey = "adj:call";
-            } else if (inChatOverlay && !nameless) {
+            } else if (inChatOverlay && !nameless && !onCurrentDash && !twoRows) {
                 Scan.NavCandidate inboxThread = pickNavCandidate(
                         scan.chatThreads, screenKey, session.tappedScreenNavKeys, false,
                         c -> chatOpenTie(session, c.person, screenNames) >= 0);
@@ -6478,6 +6573,7 @@ public final class OfferFilterService extends AccessibilityService {
                     session.navTaps++;
                     session.navDepth++;
                     session.openedChatNav = true;
+                    session.threadNamed |= threadTap;
                     session.lastNavWasBridge = threadTap && !inChatOverlay;
                     session.lastNavTapAt = now;
                     session.lastTapScreenKey = screenKey;
@@ -6555,7 +6651,7 @@ public final class OfferFilterService extends AccessibilityService {
         // Nor does it look for the chat behind Dasher's other controls (details, tasks, more options) (0.7.21).
         Scan.NavCandidate bestBridge = nameless || session.automatic ? null : pickNavCandidate(
                 scan.chatBridges, screenKey, session.tappedScreenNavKeys, true, null);
-        Scan.NavCandidate bestThread = nameless ? null : pickNavCandidate(
+        Scan.NavCandidate bestThread = nameless || onCurrentDash || twoRows ? null : pickNavCandidate(
                 scan.chatThreads, screenKey, session.tappedScreenNavKeys, false,
                 c -> chatOpenTie(session, c.person, screenNames) >= 0);
         if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled) {
@@ -6606,7 +6702,11 @@ public final class OfferFilterService extends AccessibilityService {
                 // A thread row names the recipient (only such rows are kept); the chat it opens is still checked by its
                 // own title before anything is pasted.
                 if (tapChatControl(chosen.node, now)) {
-                    if (chosen == bestThread) session.openedChatNav = true;
+                    if (chosen == bestThread) {
+                        ownChatTapAt = now;
+                        session.openedChatNav = true;
+                        session.threadNamed = true;
+                    }
                     session.forgetChatTitle();
                     session.navTaps++;
                     session.navDepth++;
@@ -6738,7 +6838,9 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
 
-        boolean backOnDelivery = scan.chatInput == null && !inChatOverlay && DasherScene.showsRoute(scan.text);
+        // Current dash (0.7.28) is a screen the send went through, not the delivery's.
+        boolean backOnDelivery = scan.chatInput == null && !inChatOverlay && DasherScene.showsRoute(scan.text)
+                && !CustomerMessages.isCurrentDashScreen(scan.text);
         if (backOnDelivery) {
             boolean mainDeliveryAction = scan.directionsButton != null
                     || CustomerMessages.isPickupScreen(scan.text)
@@ -14725,6 +14827,8 @@ public final class OfferFilterService extends AccessibilityService {
         final List<NavCandidate> chatButtons = new ArrayList<>();
         final List<NavCandidate> chatBridges = new ArrayList<>();
         final List<NavCandidate> chatThreads = new ArrayList<>();
+        /** Every row naming the recipient, those with the same words too, which {@link #chatThreads} keeps once. */
+        final List<AccessibilityNodeInfo> chatThreadRows = new ArrayList<>();
         AccessibilityNodeInfo chatButton;
         int chatButtonRank;
         AccessibilityNodeInfo chatButtonOffScreen;
@@ -15315,6 +15419,7 @@ public final class OfferFilterService extends AccessibilityService {
                 if (target != null) {
                     String key = CustomerMessageSender.navKey(node, label);
                     int prio = 2;
+                    if (!chatThreadRows.contains(target)) chatThreadRows.add(target);
                     addNavCandidate(chatThreads, target, key, prio, chatCustomerName.toLowerCase(Locale.US));
                     if (prio > chatThreadPriority) {
                         chatThread = target;

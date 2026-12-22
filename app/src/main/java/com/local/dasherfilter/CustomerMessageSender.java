@@ -266,6 +266,15 @@ final class CustomerMessageSender {
         long dashBackAt = -1;
         boolean dashLookOver;
         /**
+         * Dasher's pickup screen offered no way into the customer's chat, since when (-1: not seen so), and whether the
+         * chat is reached by Current dash instead (0.7.28); whether a list row naming the recipient, the only one, was
+         * tapped there, and whether what its chat button opened was noted.
+         */
+        long noWaySince = -1;
+        boolean viaDash;
+        boolean threadNamed;
+        boolean dashListNoted;
+        /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The
          * message goes only into this customer's chat (0.6.84). In memory only.
          */

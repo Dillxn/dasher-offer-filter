@@ -1,3 +1,13 @@
+## 0.7.28 — A second way into the chat
+
+Version 0.7.28 (code 220) answers the owner, 22 December 2026: "it just failed to send accepted message".
+
+- His 0.7.27 report: he tapped Directions a second after accepting, and the app left them twice to send the hello, 5 and 12 seconds each, without finding the chat. A shop's or liquor store's pickup screen has no "Customer" row, the only way in the app knew. The same stopped "I'm at the store" on his Meijer order.
+- When the pickup screen offers no way into the chat, an automatic message now goes by Dasher's cog: Current dash, its chat button, then the one row that names the customer. The hello has the name from there too.
+- The chat is still checked before anything is written. It must be titled with the customer's name, or with Dasher's "Customer" when it was opened from the only row naming them. Two rows with that name, or none, and it stops, with its card left to you.
+- What the chat button opens has not been seen by the app yet. If it leads nowhere it gives up after 5 seconds, goes back, and the report shows what was there, in Dasher's button words only.
+- Terms 0.7.28 say so; Privacy's version follows; notice kept, and LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.27 — The name from Current dash, and an arrival a touch only pauses
 
 Version 0.7.27 (code 219) answers the owner, 22 December 2026: "it also didn't arrive at restaurant automatically", and, of the customer's name behind Dasher's cog wheel, "id rather you solve this question via logs".
