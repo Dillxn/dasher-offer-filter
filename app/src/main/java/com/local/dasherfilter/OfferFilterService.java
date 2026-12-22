@@ -3765,6 +3765,17 @@ public final class OfferFilterService extends AccessibilityService {
     private void directionsOpened() {
         if (stopped || messageSend != null || !dashFlowReady() || !CustomerMessageStore.tracking(this)) return;
         long now = SystemClock.uptimeMillis();
+        // Your Directions tap came before the acknowledgement (0.7.21; the owner: "i by habit am beating it to gps on
+        // accept"): it is due over them while you are parked, also one that tap had stopped or that had not begun.
+        messageTracker.acceptedIntoDirections(now);
+        if (messageTracker.headingToStore() && messageTracker.dueOverDirections(now)) {
+            if (heldAutomatic) endHeld();
+            parkedForMessage(now);
+            DiagnosticLog.log(this, "dashflow", "directions opened before the acknowledgement: it goes once you are "
+                    + "parked, then the directions again");
+            dashFlowSoon(now);
+            return;
+        }
         if (!messageTracker.directionsOpenedAtStore(now)) return;
         String orders = messageTracker.takeOrdersLine();
         if (orders != null) DiagnosticLog.log(this, "dashflow", orders);
@@ -4758,6 +4769,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (stopped) return;
         long now = SystemClock.uptimeMillis();
         noteDirectionsStayed(now);
+        // Parked is known from before directions open (0.7.21), so a message over them does not start counting then.
+        if (dashFlowReady() && messageTracker.dueOverDirections(now)) parkedForMessage(now);
         if (messageSend == null && dashFlowReady() && messageTracker.isActive() && leaveOwnChat(now)) {
             scheduleDashFlow(now);
             return;
@@ -5254,6 +5267,13 @@ public final class OfferFilterService extends AccessibilityService {
                 heldWatched = false;
                 main.post(syncWatch);
             }
+            return;
+        }
+        // Directions up (0.7.21): the message is decided again over them, not only once the delivery screen is back.
+        if (heldAutomatic && messageSend == null && messageCardHeldForDriving()
+                && messageTracker.dueOverDirections(now)) {
+            endHeld();
+            dashFlowSoon(now);
             return;
         }
         long quietSince = Math.max(heldReadableSince, heldLastTouchAt);

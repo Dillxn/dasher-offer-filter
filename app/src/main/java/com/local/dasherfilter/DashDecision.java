@@ -438,7 +438,8 @@ final class DashDecision {
         if (d.newOrder && d.acknowledge && d.autoSend) {
             return new Step(StepKind.NEW_ORDER, CustomerMessages.Stage.GREETING, false, "", "");
         }
-        if (d.stage == null || (d.stageAge >= 0 && d.stageAge < CustomerMessages.AUTO_SETTLE_MS)) return Step.NOTHING;
+        if (d.stage == null || (d.stageAge >= 0
+                && d.stageAge < CustomerMessages.autoSettleMs(d.stage, d.atStore))) return Step.NOTHING;
         if (d.stage == CustomerMessages.Stage.GREETING || d.stage == CustomerMessages.Stage.WAITING_UPDATE) {
             if (d.leftPickup) return Step.NOTHING;
             return d.atStore ? arrivedStep(d) : helloStep(d);

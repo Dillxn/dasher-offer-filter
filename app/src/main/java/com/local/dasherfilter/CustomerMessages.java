@@ -52,6 +52,12 @@ final class CustomerMessages {
      * I accepted an order and I accidentally aborted it by interacting manually"): shorter than a card's settle.
      */
     static final long AUTO_SETTLE_MS = 600L;
+    /** The same for the acknowledgement (0.7.21; the owner: "it's not fast enough"): your Directions tap comes fast. */
+    static final long HELLO_SETTLE_MS = 200L;
+
+    static long autoSettleMs(Stage stage, boolean atStore) {
+        return stage == Stage.GREETING && !atStore ? HELLO_SETTLE_MS : AUTO_SETTLE_MS;
+    }
     /**
      * Automate dash steps' hello and on-my-way go only this soon after their leg began (0.6.87): one held back
      * longer (Dasher's directions up all the way) would come late, and its directions would open where you already
@@ -1774,7 +1780,10 @@ final class CustomerMessages {
         private String namelessChatName = "";
 
         void onOfferAccepted(String offerStore, Integer stops, boolean isShopping, long uptimeMs) {
-            if (!active || detectedStage == Stage.DROP_OFF) startNew(uptimeMs);
+            if (!active || detectedStage == Stage.DROP_OFF) {
+                startNew(uptimeMs);
+                freshAcceptAt = uptimeMs;
+            }
             if (stops != null && stops >= 3) stacked = true;
             // On stacked offers (multiple possible restaurants), wait for each pickup screen to confirm its own store.
             if (!stacked && offerStore != null && !offerStore.trim().isEmpty()) {
@@ -2158,7 +2167,7 @@ final class CustomerMessages {
         /** How long until Automate dash steps may act on the current stage (0 now). */
         long autoSettleRemainingMs(long uptimeMs) {
             if (stageSinceMs < 0 || uptimeMs < stageSinceMs) return 0;
-            return Math.max(0, stageSinceMs + AUTO_SETTLE_MS - uptimeMs);
+            return Math.max(0, stageSinceMs + autoSettleMs(detectedStage, arrivedAtStore) - uptimeMs);
         }
 
         /**
@@ -2469,6 +2478,23 @@ final class CustomerMessages {
         private static final Set<String> DIRECTIONS_LABEL = Collections.singleton("directions");
         private static final List<String> DELIVER_TO_PREFIX = Collections.singletonList("deliver to ");
 
+        /** When the delivery under way was accepted, by the accept itself (0.7.21), or -1. */
+        private long freshAcceptAt = -1;
+
+        /**
+         * Dasher's directions opened right after the accept, before its delivery screen was read (0.7.21): that is the
+         * drive to the store, whose acknowledgement is due.
+         */
+        void acceptedIntoDirections(long uptimeMs) {
+            if (!active || detectedStage != null || leftPickup || arrivedAtStore || freshAcceptAt < 0
+                    || uptimeMs - freshAcceptAt > HELLO_OVER_DIRECTIONS_MS) {
+                return;
+            }
+            detectedStage = Stage.GREETING;
+            stageSinceMs = uptimeMs;
+            model = model.seen(Stage.GREETING, uptimeMs).at(phaseNow());
+        }
+
         /** Tells one delivery from the next, also while Dasher names no customer (0.7.17). */
         long deliverySeed() {
             return seed;
@@ -2634,6 +2660,7 @@ final class CustomerMessages {
         void clear() {
             active = false;
             seed = 0;
+            freshAcceptAt = -1;
             stepNoted.clear();
             newOrderUntilMs = -1;
             newOrderName = "";
