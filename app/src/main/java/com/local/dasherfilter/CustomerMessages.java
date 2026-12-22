@@ -1796,7 +1796,9 @@ final class CustomerMessages {
             if (!stacked && offerStore != null && !offerStore.trim().isEmpty()) {
                 storeName = offerStore.trim();
             }
-            if (isShopping) shopping = true;
+            // An offer of several orders may shop for one and pick up the other (0.7.23, the owner: "it sent a shop for
+            // your order message but it's taco bell"): each pickup's own screen says which it is.
+            if (isShopping && !stacked) shopping = true;
         }
 
         Prompt onRouteScreen(List<String> labels, long uptimeMs, int hourOfDay,
@@ -1827,7 +1829,6 @@ final class CustomerMessages {
             if (hidden) namesHidden = true;
 
             if (showsAny(labels, STACKED_MARKERS, null) || hiddenNameRows(labels) >= 2) stacked = true;
-            if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
 
             // An order accepted during this delivery (0.6.98; the owner's dash of 18 December 2026, three orders, one
             // hello): within its window, a customer name Dasher shows for the first time on this delivery, while the
@@ -1863,6 +1864,10 @@ final class CustomerMessages {
                     startPickupLeg(otherStore ? screenStore : legStore, sameStoreNext);
                 }
             }
+
+            // On several orders each pickup's screen decides for its own store (0.7.23); otherwise once seen, it stays.
+            if (showsAny(labels, SHOPPING_MARKERS, null)) shopping = true;
+            else if (stacked && pickup && !activelyShopping) shopping = false;
 
             // Only a screen naming one customer can say who the customer is (0.6.84: a list of tasks or a stacked
             // pickup naming several, or the Dasher's own name, no longer switches the conversation to someone else).

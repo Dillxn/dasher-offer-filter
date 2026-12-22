@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.23 (22 December 2026): shopping is per store
+
+- `Tracker.shopping` on a stacked delivery comes from the pickup screen in front, never from the offer: one offer can mix a restaurant and a shop order.
+
 # 0.7.22 (22 December 2026): numbered roads
 
 - `DeliveryLocation.NUMBERED_ROAD` reads and `PersonalText` masks the same addresses: change it in one place, and check that no offer figure ("20 min 15 mi") matches.

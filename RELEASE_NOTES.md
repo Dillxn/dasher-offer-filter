@@ -1,3 +1,10 @@
+## 0.7.23 — Shopping words only for the store you shop at
+
+Version 0.7.23 (code 215) answers the owner, 22 December 2026: "it sent a shop for your order message but it's taco bell not a store".
+
+- The offer held two orders: a Taco Bell pickup and a Walgreens order to shop for. The app took "Shop for 2 items" as true of the whole trip. On an offer of several orders, each pickup's own screen now says whether that order is shopped for; when it does not, the message has no shopping words.
+- An offer of one order is as before. Terms, Privacy and notice kept. Not yet seen on a phone.
+
 ## 0.7.22 — Arriving at a store on a numbered road
 
 Version 0.7.22 (code 214) answers the owner, 22 December 2026, with two screenshots from a drive-through: "the app did not automatically arrive".
