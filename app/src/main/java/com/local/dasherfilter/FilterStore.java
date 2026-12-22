@@ -224,6 +224,8 @@ final class FilterStore {
     private static final String RETIRED_REPORT_EMAIL = "report_email";
     private static final String SILENCE_WHILE_DECLINING = "silence_while_declining";
     private static final String DECLINE_AFTER_WAIT = "decline_after_wait";
+    /** From 0.7.25, whole seconds; DECLINE_AFTER_WAIT is only read for what it was before. */
+    private static final String DECLINE_WAIT_SECONDS = "decline_wait_seconds";
     /** Peek at background offers ({@link Peek}); on unless turned off. */
     private static final String PEEK = "peek_background_offers";
     /** Accepting a delivery is a separate, explicit opt-in; upgrades never enable it. */
@@ -1867,18 +1869,27 @@ final class FilterStore {
         prefs(context).edit().putBoolean(SILENCE_WHILE_DECLINING, on).apply();
     }
 
+    /** The longest wait of Settings' Auto-decline slider, in seconds. */
+    static final int DECLINE_WAIT_MAX_S = 10;
+
     /**
-     * Settings' Decline after 10 seconds (0.6.35, the owner: "we could also make auto decline timing configurable like
-     * immediate vs 10s"): an offer on Dasher's screen is declined only once it has shown
-     * {@link OfferFilterService#DECLINE_WAIT_MS}, so the user can take it by hand. Off (immediately, as before) unless
-     * turned on.
+     * How many seconds an offer shows on Dasher's screen before it is declined, so the user can take it by hand: 0 (at
+     * once, unless set) to {@link #DECLINE_WAIT_MAX_S} (0.7.25, the owner: "make the auto decline toggle a quantized
+     * slider instead from 0s to 10s to off"; 0.6.35 had a switch for 10 seconds, still read until the slider is moved).
+     * The slider's Off is not kept here: it is the same pause as the mascot's.
      */
-    static boolean declineAfterWait(Context context) {
-        return prefs(context).getBoolean(DECLINE_AFTER_WAIT, false);
+    static int declineWaitSeconds(Context context) {
+        SharedPreferences prefs = prefs(context);
+        int before = prefs.getBoolean(DECLINE_AFTER_WAIT, false) ? DECLINE_WAIT_MAX_S : 0;
+        return Math.max(0, Math.min(DECLINE_WAIT_MAX_S, prefs.getInt(DECLINE_WAIT_SECONDS, before)));
     }
 
-    static void setDeclineAfterWait(Context context, boolean on) {
-        prefs(context).edit().putBoolean(DECLINE_AFTER_WAIT, on).apply();
+    static boolean declineAfterWait(Context context) {
+        return declineWaitSeconds(context) > 0;
+    }
+
+    static void setDeclineWaitSeconds(Context context, int seconds) {
+        prefs(context).edit().putInt(DECLINE_WAIT_SECONDS, Math.max(0, Math.min(DECLINE_WAIT_MAX_S, seconds))).apply();
     }
 
     /**

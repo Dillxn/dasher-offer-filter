@@ -324,6 +324,79 @@ final class Ui {
         return view;
     }
 
+    /** A slider that rests only on its stops, its value's words above it (0.7.25). */
+    static final class Slider {
+        private final android.widget.SeekBar bar;
+        private final Runnable words;
+        private boolean held;
+
+        private Slider(android.widget.SeekBar bar, Runnable words) {
+            this.bar = bar;
+            this.words = words;
+        }
+
+        /** Shows {@code stop}, unless a finger is on the slider. */
+        void show(int stop) {
+            if (held) return;
+            if (bar.getProgress() != stop) bar.setProgress(stop);
+            words.run();
+        }
+    }
+
+    /**
+     * {@code title} and the stop's name, its line under them, then the slider: stops 0 to {@code last}, the last one
+     * off (the mascot asleep). {@code chosen} runs once a finger lifts, or at each step of a keyboard or screen reader.
+     */
+    Slider slider(LinearLayout parent, String title, int last, int value, java.util.function.IntFunction<String> name,
+                  java.util.function.IntFunction<String> line, java.util.function.IntConsumer chosen) {
+        TextView words = text("", 15, ink, false);
+        words.setPaddingRelative(dp(4), dp(8), 0, 0);
+        words.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        parent.addView(words, matchWidth());
+        android.widget.SeekBar bar = new android.widget.SeekBar(context);
+        bar.setMax(last);
+        bar.setKeyProgressIncrement(1);
+        bar.setProgress(value);
+        bar.setProgressDrawable(new Decor.Stops(this, last));
+        bar.setMaxHeight(dp(32));
+        bar.setSplitTrack(false);
+        bar.setContentDescription(title);
+        android.graphics.drawable.Drawable awake = new Decor.FaceKnob(this, true);
+        android.graphics.drawable.Drawable asleep = new Decor.FaceKnob(this, false);
+        Runnable say = () -> {
+            int stop = bar.getProgress();
+            words.setText(twoLines(title + " · " + name.apply(stop), line.apply(stop)));
+            bar.setStateDescription(name.apply(stop));
+            android.graphics.drawable.Drawable knob = stop >= last ? asleep : awake;
+            if (bar.getThumb() != knob) bar.setThumb(knob);
+        };
+        say.run();
+        Slider slider = new Slider(bar, say);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            private int from;
+
+            @Override public void onProgressChanged(android.widget.SeekBar view, int stop, boolean fromUser) {
+                say.run();
+                if (fromUser && !slider.held) chosen.accept(stop);
+                else if (fromUser) view.performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK);
+            }
+
+            @Override public void onStartTrackingTouch(android.widget.SeekBar view) {
+                from = view.getProgress();
+                slider.held = true;
+            }
+
+            @Override public void onStopTrackingTouch(android.widget.SeekBar view) {
+                slider.held = false;
+                if (view.getProgress() != from) chosen.accept(view.getProgress());
+            }
+        });
+        bar.setMinimumHeight(dp(48));
+        bar.setPaddingRelative(dp(18), dp(8), dp(18), dp(8));
+        parent.addView(bar, matchWidth());
+        return slider;
+    }
+
     /** A section heading: a small, quiet, letter-spaced caption. */
     TextView heading(LinearLayout parent, String title) {
         TextView view = text(title.toUpperCase(java.util.Locale.US), 12, inkMuted, true);

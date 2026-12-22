@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.22
+            Beta terms, effective 22 December 2026 · for {app} 0.7.25
 
             ## What {app} is
 
@@ -202,52 +202,54 @@ final class LegalTexts {
             How offers are judged, the word in the radar's middle on the homepage. Maximum stops remains a hard \
             limit, missing required facts stay for review, and add-ons remain strict. An offer permitted by the \
             filter is not an accepted delivery. When an offer fails the chosen rules, the app can tap Decline and \
-            Dasher's confirmation for you. With Decline after 10 seconds on in Settings (from 0.6.35; off unless \
-            you turn it on), an offer shown on Dasher's screen while Dasher is in front is declined only once it \
-            has shown for 10 seconds, or at once when its countdown has 3 seconds or less left; your touch on the \
-            screen or a tap on Dasher in that time leaves it to you. Offers it handles while you are in another \
-            app, from Dasher's notification or with Peek, are still declined at once. From 0.6.18 it confirms only \
-            a decline question worded as Dasher's usual one ("Are you sure you want to decline this offer?"), seen \
-            in the developer's own reports; any other question, or one saying declines are limited or that another \
-            decline would end your dash, is left to you and auto-decline pauses until you resume it. An offer \
-            already left to you stays yours if you change your rules while it shows; the new rules judge the next \
-            offer. Autopilot is on by default (from 0.6.2, and turned on once then for earlier installs), with pay \
-            first as its goal (from 0.6.18, when it replaced the suggested acceptance-rate goal of 70%: once, a 70% \
-            goal moved to pay first, since it could not be told from the suggested one, and a 50% goal stayed) \
-            until you choose a goal that protects your acceptance rate (Reach Platinum, 70% or 50%); you can turn \
-            it off from its chip on the homepage. From 0.6.62 (the one-minimums model) Autopilot applies one bar, \
-            between 10% and 100% on the scale scores use (your minimums, or from 0.6.68 your best accept, below), \
-            using your recent offers, how often they come and the acceptance rate Dasher shows: with pay first it \
-            stays at 100% unless fewer than one in five of your last 100 offers would pass, and with an \
-            acceptance-rate goal it is the highest bar, at most 100%, at which enough of them would pass for the \
-            goal. From 0.6.64 it is also never above the bar your own accepts set (see Acceptance learning). It \
-            never asks more than your minimums, and it never changes them. An offer's score is its pay as a share \
-            of what your minimums ask of it (from 0.6.64; in 0.6.62 and 0.6.63, of your minimums at the bar). From \
-            0.6.68, 100% is your best accept: the highest such share of an offer you accepted yourself among the \
-            offers the app keeps, held to at most 100% of your minimums. Every score is then that share as a \
-            percent of your best accept's, so the best offer you accepted scores 100%, and the bar is a percent on \
-            the same scale; with no accepted offer to go by, 100% is your minimums themselves. Your best accept is \
-            worked out again from your history whenever it or your minimums change, and Clear history removes it. \
-            Because it follows your minimums, raising one minimum also lowers your best accept's share of them, so \
-            it changes how pay per stop, per mile and per hour are weighed more than how much an offer must pay \
-            overall. An offer passes at the bar or above, and an offer below 100% that passes a lowered bar says \
-            so; it is left to you unless you turned on auto-accept. The chart scores every offer on that scale \
-            against your current minimums and draws the bar as a line, so a tree above it would pass now, with a \
-            line where your minimums themselves stand (above 100% while your best accept scores under them). From \
-            0.6.29 to 0.6.61 Autopilot also kept separate working minimums set by your accepts and held its bar, \
-            between 10% and 150%, at an accepted offer's score or just above an offer you declined, for the next 24 \
-            offers; 0.6.62 removes those working minimums and holds, and an offer you accept yourself now sets your \
-            minimums instead (see Acceptance learning). From 0.5.1 to 0.6.20 Autopilot also raised saved minimums, \
-            at most 10% at a time, with Let my minimums grow to turn that off; that growth and its switch were \
-            removed in 0.6.21. A growth made before 0.6.21 keeps its note on the homepage, with Undo, until you tap \
-            it or your minimums change another way. Auto-accept starts off. If you separately enable it in \
-            Settings, it can tap Accept on any complete standalone offer the filter passes, by the same rule, score \
-            and bar that judge every offer, committing you to that delivery (from 0.6.68). So when Autopilot lowers \
-            its bar for an acceptance-rate goal, it can accept offers well below your best accept. Before 0.6.68 it \
-            asked every active minimum strictly at 100% or more, even in area mode, and never took an offer that \
-            passed only a lowered bar. Automatic acceptance leaves add-ons and unclear offers to you. Add-ons are \
-            judged strictly at the current bar using only the pay, miles, minutes and stops each one adds. For \
-            example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 per hour.
+            Dasher's confirmation for you. Settings' Auto-decline slider (from 0.7.25; from 0.6.35 a switch for 10 \
+            seconds) sets how long an offer shown on Dasher's screen while Dasher is in front has shown before it \
+            is declined, from 0 (at once, unless you change it) to 10 seconds, or Off, which pauses auto-decline: \
+            with 1 second or more, it is declined only once it has shown that long, or at once when its countdown \
+            has 3 seconds or less left; your touch on the screen or a tap on Dasher in that time leaves it to you. \
+            Offers it handles while you are in another app, from Dasher's notification or with Peek, are still \
+            declined at once. From 0.6.18 it confirms only a decline question worded as Dasher's usual one ("Are \
+            you sure you want to decline this offer?"), seen in the developer's own reports; any other question, or \
+            one saying declines are limited or that another decline would end your dash, is left to you and \
+            auto-decline pauses until you resume it. An offer already left to you stays yours if you change your \
+            rules while it shows; the new rules judge the next offer. Autopilot is on by default (from 0.6.2, and \
+            turned on once then for earlier installs), with pay first as its goal (from 0.6.18, when it replaced \
+            the suggested acceptance-rate goal of 70%: once, a 70% goal moved to pay first, since it could not be \
+            told from the suggested one, and a 50% goal stayed) until you choose a goal that protects your \
+            acceptance rate (Reach Platinum, 70% or 50%); you can turn it off from its chip on the homepage. From \
+            0.6.62 (the one-minimums model) Autopilot applies one bar, between 10% and 100% on the scale scores use \
+            (your minimums, or from 0.6.68 your best accept, below), using your recent offers, how often they come \
+            and the acceptance rate Dasher shows: with pay first it stays at 100% unless fewer than one in five of \
+            your last 100 offers would pass, and with an acceptance-rate goal it is the highest bar, at most 100%, \
+            at which enough of them would pass for the goal. From 0.6.64 it is also never above the bar your own \
+            accepts set (see Acceptance learning). It never asks more than your minimums, and it never changes \
+            them. An offer's score is its pay as a share of what your minimums ask of it (from 0.6.64; in 0.6.62 \
+            and 0.6.63, of your minimums at the bar). From 0.6.68, 100% is your best accept: the highest such share \
+            of an offer you accepted yourself among the offers the app keeps, held to at most 100% of your \
+            minimums. Every score is then that share as a percent of your best accept's, so the best offer you \
+            accepted scores 100%, and the bar is a percent on the same scale; with no accepted offer to go by, 100% \
+            is your minimums themselves. Your best accept is worked out again from your history whenever it or your \
+            minimums change, and Clear history removes it. Because it follows your minimums, raising one minimum \
+            also lowers your best accept's share of them, so it changes how pay per stop, per mile and per hour are \
+            weighed more than how much an offer must pay overall. An offer passes at the bar or above, and an offer \
+            below 100% that passes a lowered bar says so; it is left to you unless you turned on auto-accept. The \
+            chart scores every offer on that scale against your current minimums and draws the bar as a line, so a \
+            tree above it would pass now, with a line where your minimums themselves stand (above 100% while your \
+            best accept scores under them). From 0.6.29 to 0.6.61 Autopilot also kept separate working minimums set \
+            by your accepts and held its bar, between 10% and 150%, at an accepted offer's score or just above an \
+            offer you declined, for the next 24 offers; 0.6.62 removes those working minimums and holds, and an \
+            offer you accept yourself now sets your minimums instead (see Acceptance learning). From 0.5.1 to \
+            0.6.20 Autopilot also raised saved minimums, at most 10% at a time, with Let my minimums grow to turn \
+            that off; that growth and its switch were removed in 0.6.21. A growth made before 0.6.21 keeps its note \
+            on the homepage, with Undo, until you tap it or your minimums change another way. Auto-accept starts \
+            off. If you separately enable it in Settings, it can tap Accept on any complete standalone offer the \
+            filter passes, by the same rule, score and bar that judge every offer, committing you to that delivery \
+            (from 0.6.68). So when Autopilot lowers its bar for an acceptance-rate goal, it can accept offers well \
+            below your best accept. Before 0.6.68 it asked every active minimum strictly at 100% or more, even in \
+            area mode, and never took an offer that passed only a lowered bar. Automatic acceptance leaves add-ons \
+            and unclear offers to you. Add-ons are judged strictly at the current bar using only the pay, miles, \
+            minutes and stops each one adds. For example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 \
+            per hour.
             - It also declines a standalone offer from a store you put on your skip list (from an offer's details; \
             Settings → Skipped stores removes one), whatever it pays, when it reads that store's name on Dasher's \
             screen. An offer from two stores is declined when either is on the list; an offer whose store it cannot \
@@ -388,7 +390,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 21 December 2026 · for {app} 0.7.13
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.25
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -504,13 +506,14 @@ final class LegalTexts {
             checks which app is in front the same way (window information and that app's identifier, never its \
             text), to reopen {app} only over its own screen or the home screen.
             - When a finger lands on the screen, as a time only. While it declines an offer (and for a few seconds \
-            after), while it checks an offer before an automatic Accept, while it waits to decline an offer with \
-            Decline after 10 seconds on (from 0.6.35), and before and during a peek, an invisible one-pixel watch \
-            notes when a finger lands, so your touch hands the offer back, keeps a waiting offer yours or keeps \
-            Peek from opening Dasher; the touch still goes where you touched. It never learns a touch's position or \
-            what was touched; {app}'s own screens note when they are touched, so in split screen a touch on {app}'s \
-            half is not taken for one on Dasher's. Touch times stay in memory; the logs say only that a touch came, \
-            how soon after the app's own tap, and whether it was on {app}'s half.
+            after), while it checks an offer before an automatic Accept, while it waits the seconds you set on the \
+            Auto-decline slider before declining an offer (from 0.7.25; from 0.6.35, 10 seconds with a switch), and \
+            before and during a peek, an invisible one-pixel watch notes when a finger lands, so your touch hands \
+            the offer back, keeps a waiting offer yours or keeps Peek from opening Dasher; the touch still goes \
+            where you touched. It never learns a touch's position or what was touched; {app}'s own screens note \
+            when they are touched, so in split screen a touch on {app}'s half is not taken for one on Dasher's. \
+            Touch times stay in memory; the logs say only that a touch came, how soon after the app's own tap, and \
+            whether it was on {app}'s half.
             - For the screen hold during a dash (see Your choices): whether the phone is on and unlocked, whether a \
             call is under way, the battery level, whether it is charging and whether battery saver is on. It looks \
             at no other app's windows or words for it.
@@ -745,7 +748,7 @@ final class LegalTexts {
             Dasher, and whether one-time hints were shown.
             - While it has turned media or alarm sound down during a decline, the level to put back, so the sound \
             is restored even after a crash; it goes once the sound is back.
-            - Your other switches (such as Peek, Decline after 10 seconds, the offer map and the sound turn-down), \
+            - Your other switches (such as Peek, Auto-decline's seconds, the offer map and the sound turn-down), \
             which notice you accepted and when, and small flags about what it has already done (one-time cleanups, \
             the paused reminder), as numbers and fixed words.
             - During Peek, the previous app's identifier and launcher component stay only in memory. They are \

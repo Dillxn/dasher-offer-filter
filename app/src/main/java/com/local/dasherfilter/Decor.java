@@ -213,6 +213,43 @@ final class Decor {
         }
     }
 
+    /** A slider's track with a dot at each stop, tinted up to the knob; the last stop is off, and tints nothing. */
+    static final class Stops extends Shape {
+        private final int last;
+
+        Stops(Ui ui, int last) {
+            super(ui);
+            this.last = last;
+        }
+
+        @Override protected boolean onLevelChange(int level) {
+            invalidateSelf();
+            return true;
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float y = b.exactCenterY();
+            float half = ui.dp(3);
+            boolean off = getLevel() >= 10_000;
+            float knob = b.left + b.width() * (getLevel() / 10_000f);
+            rect.set(b.left, y - half, b.right, y + half);
+            fill.setColor(ui.gridline);
+            canvas.drawRoundRect(rect, half, half, fill);
+            int tint = (ui.accent & 0x00FFFFFF) | 0x80000000;
+            if (!off) {
+                rect.right = knob;
+                fill.setColor(tint);
+                canvas.drawRoundRect(rect, half, half, fill);
+            }
+            for (int stop = 0; stop <= last; stop++) {
+                float x = b.left + b.width() * (stop / (float) last);
+                fill.setColor(!off && x <= knob ? ui.accent : ui.inkMuted);
+                canvas.drawCircle(x, y, ui.dp(2), fill);
+            }
+        }
+    }
+
     /** The switch's track: a pill, tinted when on. */
     static final class Track extends Shape {
         private final boolean on;

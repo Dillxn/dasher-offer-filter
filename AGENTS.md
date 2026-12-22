@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.25 (22 December 2026): the Auto-decline slider
+
+- `FilterStore.declineWaitSeconds` (0 to 10) replaces 0.6.35's switch, read only for its old value. Off is `FilterSettings.enabled` false and nothing else: never keep a second "off". The slider and the mascot go through the same `pause()` and `resume()`.
+
 # 0.7.24 (22 December 2026): the next stop is known
 
 - `Tracker.nextStop` holds only from Dasher's own "Deliver to <customer>" screen with Directions; a pickup screen, another name or a new pickup leg ends it. Messages state what is known and never "may be".

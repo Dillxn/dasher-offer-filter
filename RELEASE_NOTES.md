@@ -1,3 +1,12 @@
+## 0.7.25 — Auto-decline is a slider
+
+Version 0.7.25 (code 217) answers the owner, 22 December 2026: "let's make the auto decline toggle a quantized slider instead from 0s to 10s to off."
+
+- Settings, While dashing: the "Decline after 10 seconds" switch is now the Auto-decline slider, with a stop at each second from 0 to 10, then Off. 0 declines at once; 1 to 10 leave that long to take an offer on Dasher's screen; Off pauses, as the mascot's tap does, and the two always agree. Resuming from the mascot keeps the seconds last chosen.
+- What was set carries over: the switch on is 10 seconds, off is 0, paused is Off.
+- Unchanged: a touch during the wait keeps the offer yours, an offer with 3 seconds or less left is declined without waiting further, and offers that come while another app is up are declined at once.
+- Terms and Privacy 0.7.25 name the slider; notice 60 kept: nothing new is read, kept or sent. LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.24 — "You're my next stop"
 
 Version 0.7.24 (code 216) answers the owner, 22 December 2026: "it told a customer there "may be" another stop before theirs but the app has the information".

@@ -101,11 +101,23 @@ public final class MainActivity extends Activity implements Updater.Busy {
      */
     static final String PAUSED_LINE = "Auto-decline paused";
     /**
-     * Settings' Decline after 10 seconds (0.6.35, the owner: "we could also make auto decline timing configurable like
-     * immediate vs 10s"): off, a failing offer on Dasher's screen is declined at once, as before.
+     * Settings' Auto-decline slider (0.7.25, the owner: "make the auto decline toggle a quantized slider instead from 0s
+     * to 10s to off"): a stop a second, then Off, which is the mascot's pause.
      */
-    static final String DECLINE_WAIT_SWITCH = "Decline after 10 seconds";
-    static final String DECLINE_WAIT_LINE = "Time to take an offer yourself; a touch keeps it yours";
+    static final String DECLINE_SLIDER = "Auto-decline";
+    static final int DECLINE_OFF_STOP = FilterStore.DECLINE_WAIT_MAX_S + 1;
+
+    static String declineStopName(int stop) {
+        return stop >= DECLINE_OFF_STOP ? "Off" : stop == 0 ? "At once" : "After " + stop + (stop == 1 ? " second"
+                : " seconds");
+    }
+
+    static String declineStopLine(int stop) {
+        return stop >= DECLINE_OFF_STOP ? "Offers are still scored; nothing is declined"
+                : stop == 0 ? "An offer that fails your rules is declined right away"
+                : "Time to take an offer yourself; a touch keeps it yours";
+    }
+
     static final String FIRST_RULE = "Rule saved. Tap the mascot to turn on auto-decline.";
     /** The one-time 0.5.0 notice (FilterStore's model notice). */
     static final String NOTICE_TITLE = "Your 0.5.0 rule changes";
@@ -1882,16 +1894,11 @@ public final class MainActivity extends Activity implements Updater.Busy {
         battery = new Readiness(setup, BatteryLimits.PROBLEM, () -> BatteryLimits.open(this, this::open));
 
         LinearLayout dashing = section(body, DASHING_GROUP, true);
+        declineSlider = ui.slider(dashing, DECLINE_SLIDER, DECLINE_OFF_STOP, declineStop(),
+                MainActivity::declineStopName, MainActivity::declineStopLine, this::setDeclineStop);
         Switch mute = ui.toggle(dashing, "Quiet Dasher while declining",
                 FilterStore.silenceWhileDeclining(this));
         mute.setOnCheckedChangeListener((view, on) -> FilterStore.setSilenceWhileDeclining(this, on));
-        Switch wait = ui.toggle(dashing, DECLINE_WAIT_SWITCH, FilterStore.declineAfterWait(this));
-        wait.setText(ui.twoLines(DECLINE_WAIT_SWITCH, DECLINE_WAIT_LINE));
-        wait.setOnCheckedChangeListener((view, on) -> {
-            if (on == FilterStore.declineAfterWait(this)) return;
-            FilterStore.setDeclineAfterWait(this, on);
-            DiagnosticLog.log(this, "rules", "Decline after 10 seconds turned " + (on ? "on" : "off") + " in Settings");
-        });
         // Peek (on unless turned off): Dasher is brought up for a moment to read a background offer.
         Switch peek = ui.toggle(dashing, "Peek at background offers", FilterStore.peek(this));
         peek.setText(ui.twoLines("Peek at background offers", Peek.LOCKED_NOTE));
@@ -2439,6 +2446,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
 
     /** Settings' rows: what needs a fix, each group's line, and where the accountless updater stands. */
     private void refreshSettings() {
+        if (declineSlider != null) declineSlider.show(declineStop());
         alertsOff.update(alertsAllowed.get());
         doorDashAlerts.update(!FilterStore.doorDashChannelAlerts(this));
         battery.update(!batteryRestricted.get());
@@ -3553,6 +3561,27 @@ public final class MainActivity extends Activity implements Updater.Busy {
         DiagnosticLog.log(this, "setup", "Stuck? Send feedback tapped" + (step == null ? ""
                 : " on " + step.screen.name().toLowerCase(Locale.US).replace('_', ' ')));
         feedbackDialogs.feedback(Feedback.Category.USABILITY, null);
+    }
+
+    private Ui.Slider declineSlider;
+
+    /** The slider's stop now: Off while auto-decline is paused, or has no rule to go by yet. */
+    private int declineStop() {
+        return FilterStore.load(this).enabled ? FilterStore.declineWaitSeconds(this) : DECLINE_OFF_STOP;
+    }
+
+    /** A stop chosen on the slider: Off pauses as the mascot does; seconds are kept, and resume when paused. */
+    private void setDeclineStop(int stop) {
+        boolean on = FilterStore.load(this).enabled;
+        if (stop >= DECLINE_OFF_STOP) {
+            if (on) pause();
+        } else {
+            FilterStore.setDeclineWaitSeconds(this, stop);
+            if (!on) resume();
+        }
+        DiagnosticLog.log(this, "rules", "Auto-decline slider: " + declineStopName(stop));
+        // With no rule to decline by, it goes back to Off.
+        declineSlider.show(declineStop());
     }
 
     /** Persists auto-decline off immediately, keeping every saved rule. */

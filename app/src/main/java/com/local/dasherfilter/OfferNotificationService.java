@@ -887,10 +887,10 @@ public final class OfferNotificationService extends NotificationListenerService 
                 // never sent for it, and its notification is never hidden (a replay does neither anyway).
                 action = leaveToUser(offer, decision, signature, "an offer you may have accepted");
             } else if (foreground && !replay && FilterStore.declineAfterWait(this)) {
-                // Decline after 10 seconds (0.6.35): Dasher on screen shows this offer, and its Decline there waits for
+                // Auto-decline's wait (0.6.35): Dasher on screen shows this offer, and its Decline there waits for
                 // the user to take it, so Dasher's notification is neither declined nor hidden meanwhile.
                 offer.state.delivered(signature, decision.result, false);
-                DiagnosticLog.log(this, "notification", "Decline after 10 seconds: left to Dasher's screen");
+                DiagnosticLog.log(this, "notification", "Auto-decline's wait: left to Dasher's screen");
                 OfferFilterService.requestCheckFromNotification();
                 action = DecisionLog.Action.NATIVE_ALERT;
             } else {

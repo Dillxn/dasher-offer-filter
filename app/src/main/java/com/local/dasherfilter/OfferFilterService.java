@@ -222,10 +222,9 @@ public final class OfferFilterService extends AccessibilityService {
      */
     static final long CONFIRM_RETRY_MS = 300;
     /**
-     * Settings' Decline after 10 seconds (0.6.35): how long an offer on Dasher's screen shows before its first Decline,
-     * unless its countdown has {@link #DECLINE_WAIT_LAST_S} seconds or less left by then.
+     * An offer on Dasher's screen shows for the Auto-decline slider's seconds ({@link FilterStore#declineWaitSeconds})
+     * before its first Decline, unless its countdown has this many seconds or less left by then.
      */
-    static final long DECLINE_WAIT_MS = 10_000;
     static final int DECLINE_WAIT_LAST_S = 3;
     /** Reading around a click held back by Dasher's events is tried this many times, this long at most. */
     private static final int CLICK_READ_TRIES = 3;
@@ -758,7 +757,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** Why the app's last tap was refused, for the log. */
     private String lastRefusal = "";
     /**
-     * Decline after 10 seconds (Settings, 0.6.35, the owner: "we could also make auto decline timing configurable like
+     * Auto-decline's wait (Settings, 0.6.35, the owner: "we could also make auto decline timing configurable like
      * immediate vs 10s"): the offer whose first Decline waits ({@link #declineWait}) and since when (uptime), the
      * user's clicks on Dasher and touches counted then, and whether either came since, which leaves it theirs until
      * another offer shows. Scanner thread; the main thread reads the two volatile ones for the touch watch.
@@ -1183,7 +1182,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** The offer last left to the user because their own rules changed while it showed (logged once for it). */
     private String keptForUserKey = "";
     private String decidedBefore = "";
-    /** As {@link #decidedKey}, for an offer waiting for its decline (Decline after 10 seconds). */
+    /** As {@link #decidedKey}, for an offer waiting for its decline (Auto-decline's wait). */
     private String waitingKey = "";
     private String waitingBefore = "";
     /** Whether a delivery or route is under way: a stored route, or the last read a delivery, pickup or map route. */
@@ -7519,7 +7518,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Any touch of the user's, anywhere, and Dasher's gear waits for the next quiet or is not tapped.
         if (gearWatched && touchAt >= gearWatchBeganAt && echo == null) gearTouches.incrementAndGet();
-        // Decline after 10 seconds: a touch of the user's during the wait leaves the offer theirs, as the read it asks
+        // Auto-decline's wait: a touch of the user's during the wait leaves the offer theirs, as the read it asks
         // for at once finds.
         if (declineWaitWatched && touchAt >= declineWaitBeganAt && echo == null) {
             declineWaitTouched.incrementAndGet();
@@ -7748,12 +7747,16 @@ public final class OfferFilterService extends AccessibilityService {
         return declineState.hasPendingConfirmation(now) || episode.holding(now);
     }
 
-    /** What an offer's first Decline on Dasher's screen does now, with Decline after 10 seconds. */
+    private long declineWaitMs() {
+        return FilterStore.declineWaitSeconds(this) * 1_000L;
+    }
+
+    /** What an offer's first Decline on Dasher's screen does now, with Auto-decline's wait. */
     private enum DeclineWait { GO, WAIT, YOURS }
 
     /**
-     * Decline after 10 seconds (scanner thread): GO with the setting off, and once the offer has shown
-     * {@link #DECLINE_WAIT_MS} (or its countdown has {@link #DECLINE_WAIT_LAST_S} seconds or less left); WAIT until
+     * Auto-decline's wait (scanner thread): GO with the setting off, and once the offer has shown
+     * the slider's seconds (or its countdown has {@link #DECLINE_WAIT_LAST_S} seconds or less left); WAIT until
      * then, with a read due at its end and the touch watch up; YOURS from a touch of the user's or a tap of theirs on
      * Dasher during it, until another offer shows. A positively different offer, or a new showing of the same figures
      * (its countdown starting again after the offer was away), starts a wait of its own.
@@ -7777,13 +7780,13 @@ public final class OfferFilterService extends AccessibilityService {
             declineWaitTouches = declineWaitTouched.get();
             declineWaitBeganAt = now;
             declineWaitWatched = true;
-            DiagnosticLog.log(this, "accessibility", "Decline after 10 seconds: waiting for " + offer.summary());
+            DiagnosticLog.log(this, "accessibility", "Decline after " + declineWaitMs() / 1000 + " s: waiting for " + offer.summary());
         }
         if (!declineWaitYours && (dasherClicks.get() != declineWaitClicks
                 || declineWaitTouched.get() != declineWaitTouches)) {
             declineWaitYours = true;
             declineWaitTaken = new Takeover(declineWaitOffer, now);
-            DiagnosticLog.log(this, "accessibility", "Decline after 10 seconds: you touched the screen or tapped "
+            DiagnosticLog.log(this, "accessibility", "Decline after a wait: you touched the screen or tapped "
                     + "Dasher " + (now - declineWaitSince) + " ms into the wait; left to you");
         }
         scanner.removeCallbacks(declineWaitRead);
@@ -7791,7 +7794,7 @@ public final class OfferFilterService extends AccessibilityService {
             declineWaitWatched = false;
             return DeclineWait.YOURS;
         }
-        long due = declineWaitSince + DECLINE_WAIT_MS;
+        long due = declineWaitSince + declineWaitMs();
         if (now >= due || (secondsLeft >= 0 && secondsLeft <= DECLINE_WAIT_LAST_S)) {
             // The decline's own touch watch takes over from its tap.
             declineWaitWatched = false;
@@ -12944,8 +12947,8 @@ public final class OfferFilterService extends AccessibilityService {
                 return wait;
             }
         }
-        // Decline after 10 seconds (Settings, 0.6.35): this offer's first Decline waits until it has shown
-        // DECLINE_WAIT_MS, or its countdown is nearly out, so the user can take it by hand; a touch of theirs or a tap
+        // Auto-decline's wait (Settings, 0.6.35): this offer's first Decline waits until it has shown
+        // the slider's seconds, or its countdown is nearly out, so the user can take it by hand; a touch of theirs or a tap
         // on Dasher meanwhile leaves it theirs. Never during a peek: its offer is declined at once, so Dasher is not
         // left over the app the user was in.
         if (!again && !key.equals(declinedKey) && !key.equals(refusedKey) && !peek.active()) {
@@ -12967,7 +12970,7 @@ public final class OfferFilterService extends AccessibilityService {
                 // same offer's changes get the quiet gap, as an unchanged decided offer's do.
                 quietDecided = key.equals(waitingBefore) && !autoAcceptWatched;
                 waitingKey = key;
-                long left = declineWaitSince + DECLINE_WAIT_MS - now;
+                long left = declineWaitSince + declineWaitMs() - now;
                 status(detail + "\n" + decision.summary() + (yours
                         ? "\nYou touched the screen or tapped Dasher, so it is left to you."
                         : "\nDeclining in " + Math.max(1, (left + 999) / 1000) + " s unless you take it."));

@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.25 (the owner, 22 December 2026: "make the auto decline toggle a quantized slider instead").
+        release("0.7.25", "In Settings, Auto-decline is now a slider: decline at once, after 1 to 10 seconds, or Off.");
         // 0.7.24 (the owner, 22 December 2026: "it told a customer there "may be" another stop before theirs").
         release("0.7.24", "With several orders, On my way now tells the customer they're your next stop once Dasher shows "
                 + "it.");
