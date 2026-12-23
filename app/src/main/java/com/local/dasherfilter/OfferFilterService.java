@@ -1129,6 +1129,9 @@ public final class OfferFilterService extends AccessibilityService {
     private volatile boolean messageSendWatched;
     private volatile long messageSendBeganAt;
     private String lastOfferStore = "";
+    /** That offer's store address (0.7.30, memory only), "" with several stores or none read. */
+    private String lastOfferAddress = "";
+    private String lastOfferAddressOf = "";
     /** A window transition hides old overlay controls until a read started afterward classifies the new screen. */
     private final AtomicLong overlayTransition = new AtomicLong();
     private long overlayApprovedTransition;
@@ -4011,8 +4014,12 @@ public final class OfferFilterService extends AccessibilityService {
         // before it, in the next report.
         if (wasHeading && atStore && messageSend == null && dashFlowReady() && !messageTracker.arrivalAttempted()
                 && !messageTracker.headingToStore()) {
-            DashSummary.dashStep(this, "arrival: Dasher showed you at the store before the GPS arrival step"
-                    + ", store pin " + pinBefore, true);
+            DiagnosticLog.log(this, "dashflow", "arrival by GPS had not started: store pin " + pinBefore
+                    + "; last look " + (arrivalWaitLoggedAt < 0 ? "never" : (now - arrivalWaitLoggedAt) / 1000
+                    + " s before: " + arrivalWaitWhy) + "; last wait: " + (gateLogged.isEmpty() ? "none" : gateLogged)
+                    + "; precise location " + DeliveryLocation.hasPrecisePermission(this) + ", all the time "
+                    + DeliveryLocation.hasReadyLocation(this));
+            DashSummary.dashStep(this, "arrival: yours, before GPS; store pin " + pinBefore, true);
         }
         noteCustomer(now);
         notePickupLeg();
@@ -4825,6 +4832,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private long arrivalWaitLoggedAt = -1;
+    private String arrivalWaitWhy = "";
 
     /**
      * Why GPS has not started the arrival step yet, every 20 s while it watches (0.6.96; the owner: "it's not auto
@@ -4848,8 +4856,10 @@ public final class OfferFilterService extends AccessibilityService {
                     + (Float.isNaN(here.speedMps) ? "" : ", " + Math.round(here.speedMps * 10) / 10.0 + " m/s");
         }
         arrivalWaitLoggedAt = now;
+        arrivalWaitWhy = why;
         if (here != null && !here.pickupKnown) {
             why = "no store pin (" + deliveryLocation.pickupPin() + ")";
+            arrivalWaitWhy = why;
             deliveryLocation.lookUpPickupAgain(this, () -> scanner.post(this::refreshMessagePromptForGps));
         }
         DiagnosticLog.log(this, "dashflow", "arrival watch: " + why);
@@ -4945,6 +4955,22 @@ public final class OfferFilterService extends AccessibilityService {
                 gpsAtStoreSince = -1;
                 gpsAtStoreNoted = false;
             }
+            // Dasher behind another app: its step waits there, and goes on at once when you come back to it, walking
+            // in or standing, while GPS still has you at the store.
+            if (!arrivalAwayLeg.isEmpty() && (!arrivalAwayLeg.equals(messageTracker.legKey())
+                    || now - arrivalAwayAt > 10 * 60_000L)) arrivalAwayLeg = "";
+            if (!arrivalAwayLeg.isEmpty()) {
+                boolean still = here != null && here.hasFix && (here.pickupKnown ? here.isAtPickup()
+                        : Float.isNaN(here.speedMps) || here.speedMps <= DeliveryLocation.ARRIVAL_SPEED_MPS);
+                if (here != null && here.hasFix && here.pickupKnown && !here.isAtPickup()) arrivalAwayLeg = "";
+                else if (still && screen.area != null && !stillDriving && now - arrivalAwayAt >= 1_500L
+                        && arrivalMayStart(now)) {
+                    startArrival(here, now);
+                    return;
+                }
+                scheduleDashFlow(now);
+                return;
+            }
             if (arrivalTouchedOff && !here.arrivedAtPickup()) endArrivalTouch();
             if (arrivalTouchedOff) {
                 if (!stillDriving && now - arrivalTouchAt >= CustomerMessages.ARRIVAL_TOUCH_RETRY_MS
@@ -4984,6 +5010,11 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Your touch stopped this pickup's arrival step, the wait to be parked already done (0.7.27). */
     private volatile boolean arrivalTouchedOff;
+    /** The leg whose arrival step another app's window ended, when, and how often (0.7.30). */
+    private String arrivalAwayLeg = "";
+    private long arrivalAwayAt = -1;
+    private int arrivalAways;
+    private String arrivalAwaysOf = "";
     /** Your last touch since then; each one starts the {@link CustomerMessages#ARRIVAL_TOUCH_RETRY_MS} again. */
     private volatile long arrivalTouchAt = -1;
     private final Runnable arrivalTouchOver = this::endArrivalTouch;
@@ -4997,6 +5028,11 @@ public final class OfferFilterService extends AccessibilityService {
 
     private void startArrival(DeliveryLocation.Proximity here, long now) {
         endArrivalTouch();
+        if (!messageTracker.legKey().equals(arrivalAwaysOf)) {
+            arrivalAwaysOf = messageTracker.legKey();
+            arrivalAways = 0;
+        }
+        arrivalAwayLeg = "";
         gpsAtStoreSince = -1;
         gpsAtStoreNoted = false;
         messageTracker.markArrivalAttempted();
@@ -5980,6 +6016,9 @@ public final class OfferFilterService extends AccessibilityService {
         int inputTop = scan.chatInputBounds.top;
         CustomerMessageSender.ChatName title = null;
         String person = "";
+        // The name in the chat's heading, under Dasher's "Your Customer" (0.7.30).
+        boolean headed = false;
+        boolean says = false;
         for (CustomerMessageSender.ChatName name : names) {
             if (!name.placeholder) {
                 if (!session.self.isEmpty() && name.name.equals(session.self)) continue;
@@ -5999,6 +6038,9 @@ public final class OfferFilterService extends AccessibilityService {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names more than one person", counts);
                 }
                 person = name.name;
+                headed |= name.bottom <= inputTop && name.top - part.top <= Math.max(1, inputTop - part.top) / 4;
+            } else {
+                says = true;
             }
             if (name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
         }
@@ -6007,9 +6049,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (title.top - part.top > span / 3) {
             return new ChatTitle(ChatTitle.WAIT, "shows no title at its top", counts);
         }
+        if (session.loneTap && !says && session.dashName.isEmpty()) {
+            return new ChatTitle(ChatTitle.WAIT, "does not say it is the customer's", counts);
+        }
         return title.placeholder
-                ? new ChatTitle(ChatTitle.OK, "shows Dasher's word Customer as its title", counts + ",placeholder",
-                        person)
+                ? new ChatTitle(ChatTitle.OK, "shows Dasher's word Customer as its title", counts + ",placeholder"
+                        + (headed ? ",person" : ""), person)
                 : new ChatTitle(ChatTitle.OK, "names one person, no one from earlier in the dash", counts + ",person",
                         person);
     }
@@ -6082,9 +6127,9 @@ public final class OfferFilterService extends AccessibilityService {
             // Over directions the send leaves them first; the pickup screen under them decides.
             if (!pickup || directionsShown(withParts(scan))) return false;
             boolean way = hasChatWay(session, scan);
-            boolean nameWanted = session.nameless && session.dashName.isEmpty() && !session.exitedNavigation
-                    && !(session.stage + messageTracker.legKey()).equals(dashLookLeg);
-            if (way && !nameWanted) {
+            // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
+            // acknowledgement. it's on the message screen"): the chat's own heading has it.
+            if (way) {
                 session.dashLookOver = true;
                 return false;
             }
@@ -6101,17 +6146,16 @@ public final class OfferFilterService extends AccessibilityService {
             if (control == null || look == null || look.split || !tapChatControl(control, now)) {
                 session.dashLookOver = true;
                 DiagnosticLog.log(this, "dashflow", "no Current dash control to tap; chat on the pickup screen: "
-                        + (way ? "yes" : "no") + "; controls " + chatControlShapes(scan));
+                        + "no; controls " + chatControlShapes(scan));
                 return false;
             }
-            session.viaDash = !way;
+            session.viaDash = true;
             dashLookLeg = session.stage + messageTracker.legKey();
             session.dashLookAt = now;
             ownDashAt = now;
             ownDashBacks = 0;
-            session.deadlineAt += DASH_LOOK_MS + (way ? 3_000L : 5_000L);
-            DiagnosticLog.log(this, "dashflow", way ? "the hello's name: opened Dasher's Current dash"
-                    : "the pickup screen shows no way into the chat: opened Dasher's Current dash for it");
+            session.deadlineAt += DASH_LOOK_MS + 5_000L;
+            DiagnosticLog.log(this, "dashflow", "the pickup screen shows no way into the chat: opened Dasher's Current dash for it");
             scheduleMessageSendTick(300L);
             return true;
         }
@@ -6178,10 +6222,10 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /**
-     * The one chat control of a single order's pickup screen that names no one (0.7.29): with the customer known from
-     * Current dash it may open the chat though no "Customer" row shows round it (Dasher's screen came back from Current
-     * dash without that row, and the hello scrolled 10 s beside the button). The chat's title still decides: one naming
-     * anyone else, or a store, is never written in. Null when there is none, or more than one.
+     * The one chat control of a single order's pickup screen that names no one (0.7.29): it may open the chat
+     * though no "Customer" row shows round it (the hello scrolled 10 s beside the button). The chat's title still
+     * decides: with no name known it must say "Your Customer", and one naming anyone else, or a store, is never written
+     * in. Null when there is none, or more than one.
      */
     private static AccessibilityNodeInfo loneChatControl(CustomerMessageSender.Session session, Scan scan,
                                                          Set<String> names) {
@@ -6373,6 +6417,12 @@ public final class OfferFilterService extends AccessibilityService {
                         scheduleMessageSendTick(session.titleOkSince + CustomerMessageSender.TITLE_SETTLE_MS - now);
                         return;
                     }
+                    // Dasher draws "Your Customer" before the name under it: the first message waits a moment for it.
+                    if (session.nameless && session.automatic && session.dashName.isEmpty()
+                            && !title.counts.endsWith(",person") && now - session.titleOkSince < 1_800L) {
+                        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                        return;
+                    }
                     session.titleVerified = true;
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
@@ -6381,7 +6431,7 @@ public final class OfferFilterService extends AccessibilityService {
                     // The first message greets by name (0.7.26, the owner: "we can use name in first message if
                     // necessary, to combine greeting with name"): the one this chat's checked title shows, so it is
                     // the person's own whatever Dasher's delivery screen hid. Never one read elsewhere in the chat.
-                    if (session.automatic && session.stage == CustomerMessages.Stage.GREETING) {
+                    if (session.automatic && (session.nameless || session.stage == CustomerMessages.Stage.GREETING)) {
                         session.text = CustomerMessages.greetByName(session.written, !session.nameless
                                 ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person : "");
                     }
@@ -6587,19 +6637,13 @@ public final class OfferFilterService extends AccessibilityService {
         boolean nameless = session.nameless && session.recipient.isEmpty();
         // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
         boolean onCurrentDash = CustomerMessages.isCurrentDashScreen(scan.text);
-        if (nameless && session.stage != CustomerMessages.Stage.GREETING && session.dashLookOver
-                && session.dashName.isEmpty()) {
-            cancelMessageSend("no_recipient (nor one customer on Current dash)", true);
-            return;
-        }
         boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
         if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled) {
             AccessibilityNodeInfo directTarget = null;
             String directKey = "";
             boolean threadTap = false;
             Scan rowScan = scan;
-            AccessibilityNodeInfo lone = nameless && !session.dashName.isEmpty()
-                    ? loneChatControl(session, scan, screenNames) : null;
+            AccessibilityNodeInfo lone = nameless ? loneChatControl(session, scan, screenNames) : null;
             Scan.NavCandidate bestDirect = pickNavCandidate(
                     scan.chatButtons, screenKey, session.tappedScreenNavKeys, false,
                     c -> chatOpenTie(session, c.person, screenNames) >= 0
@@ -6648,6 +6692,8 @@ public final class OfferFilterService extends AccessibilityService {
                     session.navDepth++;
                     session.openedChatNav = true;
                     session.threadNamed |= threadTap;
+                    session.loneTap = lone != null && directTarget.equals(lone)
+                            && !scan.inCustomerRow(directTarget, session.helloRow);
                     session.lastNavWasBridge = threadTap && !inChatOverlay;
                     session.lastNavTapAt = now;
                     session.lastTapScreenKey = screenKey;
@@ -7230,6 +7276,12 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private void completeMessageSend(String outcome) {
+        if (messageSend != null && messageSend.arriving && messageSend.arrivedTaps > 0 && !outcome.equals("arrived")
+                && sceneLabels != null) {
+            // Dasher's sheet after Arrived at store, not known as its at-store screen (0.7.30): in its button words.
+            DiagnosticLog.log(this, "dashflow", "after Arrived at store, on " + (dasherFront.isEmpty() ? "?"
+                    : dasherFront) + ": " + NameTrail.shape(sceneLabels));
+        }
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
         stepEndedAt = SystemClock.uptimeMillis();
@@ -7248,7 +7300,18 @@ public final class OfferFilterService extends AccessibilityService {
         // directions come back at once, so you are never left without them on the road.
         boolean restoreDirections = false;
         if (session.arriving && !"arrived".equals(outcome)) {
-            messageTracker.arrivalMissed(now, outcome.startsWith("arrive_paused"));
+            // Another app in front: nothing of Dasher could be tapped, so it is no try (0.7.30; the owner: "failed to
+            // leave gps automatically on store arrival": he left Dasher a second after its directions were left, all
+            // three tries went in 46 s behind the other app, and none was left when he came back).
+            boolean away = outcome.startsWith("arrive_other_app") && arrivalAways < 10;
+            if (away) {
+                arrivalAways++;
+                arrivalAwayLeg = messageTracker.legKey();
+                arrivalAwayAt = now;
+                DiagnosticLog.log(this, "dashflow", "another app is in front: the arrival step goes on once Dasher is "
+                        + "back, still at the store");
+            }
+            messageTracker.arrivalMissed(now, away || outcome.startsWith("arrive_paused"));
             if (outcome.startsWith("return_user") && session.arrivedTaps == 0) {
                 // The owner, 22 December 2026: "it also didn't arrive at restaurant automatically": a touch 4 s into
                 // the step, Dasher still drawing, ended it, and its next try was 20 s off. Your touch still stops it.
@@ -11896,6 +11959,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (bothControls) {
             String offerStore = StoreName.read(scan.text);
             if (!offerStore.isEmpty()) lastOfferStore = offerStore;
+            // An offer still drawing has no address yet: the last one is only dropped with the store.
+            String offerAddress = offerStore.isEmpty() ? "" : DeliveryLocation.extractStreetAddress(scan.text);
+            if (!offerAddress.isEmpty()) {
+                lastOfferAddress = offerAddress;
+                lastOfferAddressOf = offerStore;
+            }
         }
         List<String> withParts = withParts(scan);
         // Any of the offer's figures (pay, its bound, miles, minutes, stops, items): the offer is drawn.
@@ -12998,7 +13067,10 @@ public final class OfferFilterService extends AccessibilityService {
         learningObservedOffer = null;
         ActiveRouteStore.save(this, accepted.routeAfter);
         if (CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
-            if (!accepted.addOn) deliveryLocation.clear();
+            if (!accepted.addOn) {
+                deliveryLocation.clear();
+                deliveryLocation.acceptedFrom(lastOfferAddressOf.equals(lastOfferStore) ? lastOfferAddress : "");
+            }
             OfferSnapshot route = accepted.routeAfter != null ? accepted.routeAfter : accepted.acceptedOffer;
             messageTracker.onOfferAccepted(lastOfferStore, route == null ? null : route.stops,
                     route != null && route.itemCountApplicable, SystemClock.uptimeMillis());

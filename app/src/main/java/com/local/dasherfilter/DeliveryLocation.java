@@ -447,6 +447,8 @@ final class DeliveryLocation {
         private double destLon = Double.NaN;
         private String destAddress = "";
         private String pendingPickupGeocode = "";
+        /** The accepted offer's own store address (0.7.30, memory only), for a pickup screen that shows none. */
+        private String offerAddress = "";
         private String pendingDestGeocode = "";
 
         /**
@@ -479,6 +481,7 @@ final class DeliveryLocation {
                     pickupLon = fix.lon;
                     pickupFromGps = true;
                 }
+                if (pickupScreen && pickupAddress.isEmpty() && !offerAddress.isEmpty()) pickupAddress = offerAddress;
                 if (pickupScreen && !pickupAddress.isEmpty() && !pickupFromGps
                         && !validCoords(pickupLat, pickupLon)
                         && !pickupAddress.equalsIgnoreCase(pendingPickupGeocode)) {
@@ -527,6 +530,7 @@ final class DeliveryLocation {
         void lookUpPickupAgain(Context context, Runnable onResolved) {
             Fix fix = hasAnyPermission(context) ? currentFix(context) : null;
             synchronized (lock) {
+                if (pickupAddress.isEmpty()) pickupAddress = offerAddress;
                 if (pickupAddress.isEmpty() || validCoords(pickupLat, pickupLon) || !pendingPickupGeocode.isEmpty()) {
                     return;
                 }
@@ -549,7 +553,15 @@ final class DeliveryLocation {
                     pickupFromGps = false;
                     pickupAddress = "";
                     pendingPickupGeocode = "";
+                    offerAddress = "";
                 }
+            }
+        }
+
+        /** An offer from one store was accepted: where that store is, as the offer said ("" when it did not). */
+        void acceptedFrom(String address) {
+            synchronized (lock) {
+                offerAddress = address == null ? "" : address;
             }
         }
 

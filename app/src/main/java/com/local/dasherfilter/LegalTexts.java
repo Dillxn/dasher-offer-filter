@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.29
+            Beta terms, effective 22 December 2026 · for {app} 0.7.30
 
             ## What {app} is
 
@@ -100,78 +100,77 @@ final class LegalTexts {
             on unless you turn it off, is on; with it off the steps below run with no message sent), and moves a \
             delivery through Dasher's steps: after you accept, a hello (from 0.6.90 under its own Order \
             acknowledgement switch; from 0.7.26 it greets by first name when the customer's chat shows it, and from \
-            0.7.27, when Dasher's pickup screen hides the name, the app may open Dasher's Current dash screen, read \
-            the name there and go back; from 0.7.28, when the pickup screen offers no way into the customer's chat, \
-            an automatic message opens the chat from that screen's chat button and the one row naming the customer, \
-            and from 0.7.29 the arrived message looks for the name there too when Dasher's at-store screen shows \
-            none), then Dasher's Directions to the store (from 0.6.91 only after that hello is sent, or after you \
-            send or skip its card when it could not be; from 0.7.18, a hello that could not be sent is tried once \
-            more, and the directions then open without it); when your phone's precise GPS places you at the store \
-            (from 0.6.88: a fix at most 15 seconds old, accurate to 35 metres, within 80 metres of the store, \
-            nearly stopped, under about 3 mph, in one spot for 20 seconds, and not while Dasher's own directions \
-            still count down 0.15 miles or more), it leaves Dasher's own directions (by their exit control, or Back \
-            with Dasher full screen) or brings Dasher back in front of Google Maps or Waze, taps Dasher's Arrived \
-            at store (twice at most; from 0.6.88 it first scrolls that control into view if it is below the fold) \
-            and leaves any question Dasher then asks to you; if Dasher's pickup screen offers no Arrived at store, \
-            the step stops and the directions it left open again, and one more try may follow 90 seconds later \
-            (from 0.7.8, up to two more, 20 seconds apart); once Dasher shows you at the store, by its tap or \
-            yours, the arrived message, the one message that names the customer; after you confirm the pickup, "On \
-            my way", then Directions to the customer. The hello goes only within three minutes of the accept, and \
-            "On my way" (from 0.6.97) only within 90 seconds of the pickup while GPS does not place you on the \
-            drive. A message goes only into a chat whose own title names the customer, and one it cannot send waits \
-            on its card for you. It never acts over Dasher's turn-by-turn directions while you are moving; from \
-            0.7.1, while your phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix \
-            at most 10 seconds old) within 75 seconds of the accept or 90 seconds of the pickup, the hello or "On \
-            my way" may leave Dasher's directions to send, and then opens them again. From 0.7.1 one arrived \
-            message goes per store visit on a single order. From 0.6.96 to 0.7.0 GPS arrival was looser (within 110 \
-            metres, accurate to 50, parked 12 then 5 seconds, and from 0.7.8 2 seconds, looked at each time the \
-            phone gets a fix), and from 0.6.98 the arrival step also starts when Dasher's own directions say you \
-            are arriving within about 260 feet with the phone not moving (from 0.7.8 for 3 seconds). From 0.6.88, \
-            while Dasher shows its word "Customer" in place of the name (as it does on the way to the store), or \
-            from 0.7.3 shows no customer name at all on the way to the store, the hello goes instead into the chat \
-            opened from the delivery screen's own Customer row, only when that chat's title is "Customer" or names \
-            one person who is not one of the customers of your dash so far, never on a stacked delivery; if that \
-            chat's person turns out not to be the customer Dasher names later, no hello goes without a name for the \
-            rest of the dash. From 0.7.4, no dash step acts while another of Dasher's own screens is open over the \
-            delivery screen; a step still due waits until Dasher's delivery screen is back. From 0.7.5, no dash \
-            step starts within 6 seconds (from 0.7.8, 3 seconds; from 0.7.12, 1 second when that tap opened \
-            Dasher's directions) of your own tap on Dasher; from 0.7.9 the arrived message goes by itself only \
-            within 3 minutes of Dasher showing you at the store, and Dasher's own directions opened after you \
-            reached the store (not to a store) count as the pickup, so "On my way" can go while you are still \
-            parked there, and (except in 0.7.6) an automatic message is not sent by itself within 2 minutes of your \
-            opening a customer's chat yourself: its card shows instead, for you to send or skip (from 0.7.20, not \
-            when you left that chat within 8 seconds with nothing tapped in it but the way out). From 0.7.18, when \
-            Dasher's delivery screen stands for about 4 seconds with no step under way, no tap of yours and \
-            Dasher's directions not yet opened for that part of the delivery, the app opens them, three tries at \
-            most, 10 seconds or more apart; once its Arrived at store tap is taken and your phone's GPS places you \
-            at the store, it counts you as there, and the arrived message may go within 10 minutes while GPS still \
-            does; and it shows a short note when the next step in Dasher is yours. From 0.7.21, the app does not \
-            tap Dasher's pickup or drop-off steps (such as Start pickup, a confirmation or a photo), which are \
-            yours; a message it sends by itself looks for the chat only by Dasher's own chat control and the \
-            Messages list, not behind other controls; a chat it opened and left unused it leaves again; and \
-            Dasher's screen to deliver to the customer, with its Directions, counts as the pickup confirmed. From \
-            0.7.22, Dasher's directions also count as at their end when they say "Arriving at" and "Arriving soon" \
-            with no distance, not while the store's known place is over about 150 metres away; and within that \
-            distance the arrived message keeps its 10 minutes while you move about. From 0.6.88, on a stacked \
-            delivery each pickup is a step of its own (directions to each store, and its arrival; nothing opens for \
-            the same store's next order), and the arrived message and "On my way" go by themselves to the customer \
-            Dasher's screen names alone at that stop; no hello goes on a stacked delivery, and a card that could \
-            not be sent is not shown. The store-wait and drop-off messages stay cards for you to send. From 0.6.88, \
-            if the screen goes off or the phone locks during a step, nothing is read or tapped until you unlock it \
-            (the app never wakes or unlocks your phone); once it is unlocked and you have not touched it for 2 \
-            seconds, with Dasher's delivery screen in front, the step goes on: a message you approved is sent as \
-            approved if its stage is still current (within 10 minutes), an automatic step is decided again from \
-            what Dasher shows, and directions it was about to open open (within 3 minutes). Directions open as from \
-            0.6.84: if Dasher drops back to the delivery screen, it taps Directions again, three taps at most \
-            within 45 seconds, and once they are open it never presses Back. Your touch, an incoming offer or \
-            another app in front stops a step; one your touch stopped goes on once you have left the phone alone \
-            for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the \
-            arrival step also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have \
-            arrived or show no distance over about 260 feet, and the store's address is looked up again while you \
-            drive if it was not found. It taps on Dasher's screen and messages customers for you, and it can \
-            misread a screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn \
-            it off in Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn \
-            directions head to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
+            0.7.30 read from the chat's own heading; from 0.7.28, only when the pickup screen offers no way into \
+            the customer's chat, an automatic message opens Dasher's Current dash screen, reads the name there and \
+            opens the chat from that screen's chat button and the one row naming the customer), then Dasher's \
+            Directions to the store (from 0.6.91 only after that hello is sent, or after you send or skip its card \
+            when it could not be; from 0.7.18, a hello that could not be sent is tried once more, and the \
+            directions then open without it); when your phone's precise GPS places you at the store (from 0.6.88: a \
+            fix at most 15 seconds old, accurate to 35 metres, within 80 metres of the store, nearly stopped, under \
+            about 3 mph, in one spot for 20 seconds, and not while Dasher's own directions still count down 0.15 \
+            miles or more), it leaves Dasher's own directions (by their exit control, or Back with Dasher full \
+            screen) or brings Dasher back in front of Google Maps or Waze, taps Dasher's Arrived at store (twice at \
+            most; from 0.6.88 it first scrolls that control into view if it is below the fold) and leaves any \
+            question Dasher then asks to you; if Dasher's pickup screen offers no Arrived at store, the step stops \
+            and the directions it left open again, and one more try may follow 90 seconds later (from 0.7.8, up to \
+            two more, 20 seconds apart); once Dasher shows you at the store, by its tap or yours, the arrived \
+            message, the one message that names the customer; after you confirm the pickup, "On my way", then \
+            Directions to the customer. The hello goes only within three minutes of the accept, and "On my way" \
+            (from 0.6.97) only within 90 seconds of the pickup while GPS does not place you on the drive. A message \
+            goes only into a chat whose own title names the customer, and one it cannot send waits on its card for \
+            you. It never acts over Dasher's turn-by-turn directions while you are moving; from 0.7.1, while your \
+            phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix at most 10 \
+            seconds old) within 75 seconds of the accept or 90 seconds of the pickup, the hello or "On my way" may \
+            leave Dasher's directions to send, and then opens them again. From 0.7.1 one arrived message goes per \
+            store visit on a single order. From 0.6.96 to 0.7.0 GPS arrival was looser (within 110 metres, accurate \
+            to 50, parked 12 then 5 seconds, and from 0.7.8 2 seconds, looked at each time the phone gets a fix), \
+            and from 0.6.98 the arrival step also starts when Dasher's own directions say you are arriving within \
+            about 260 feet with the phone not moving (from 0.7.8 for 3 seconds). From 0.6.88, while Dasher shows \
+            its word "Customer" in place of the name (as it does on the way to the store), or from 0.7.3 shows no \
+            customer name at all on the way to the store, the hello goes instead into the chat opened from the \
+            delivery screen's own Customer row, only when that chat's title is "Customer" or names one person who \
+            is not one of the customers of your dash so far, never on a stacked delivery; if that chat's person \
+            turns out not to be the customer Dasher names later, no hello goes without a name for the rest of the \
+            dash. From 0.7.4, no dash step acts while another of Dasher's own screens is open over the delivery \
+            screen; a step still due waits until Dasher's delivery screen is back. From 0.7.5, no dash step starts \
+            within 6 seconds (from 0.7.8, 3 seconds; from 0.7.12, 1 second when that tap opened Dasher's \
+            directions) of your own tap on Dasher; from 0.7.9 the arrived message goes by itself only within 3 \
+            minutes of Dasher showing you at the store, and Dasher's own directions opened after you reached the \
+            store (not to a store) count as the pickup, so "On my way" can go while you are still parked there, and \
+            (except in 0.7.6) an automatic message is not sent by itself within 2 minutes of your opening a \
+            customer's chat yourself: its card shows instead, for you to send or skip (from 0.7.20, not when you \
+            left that chat within 8 seconds with nothing tapped in it but the way out). From 0.7.18, when Dasher's \
+            delivery screen stands for about 4 seconds with no step under way, no tap of yours and Dasher's \
+            directions not yet opened for that part of the delivery, the app opens them, three tries at most, 10 \
+            seconds or more apart; once its Arrived at store tap is taken and your phone's GPS places you at the \
+            store, it counts you as there, and the arrived message may go within 10 minutes while GPS still does; \
+            and it shows a short note when the next step in Dasher is yours. From 0.7.21, the app does not tap \
+            Dasher's pickup or drop-off steps (such as Start pickup, a confirmation or a photo), which are yours; a \
+            message it sends by itself looks for the chat only by Dasher's own chat control and the Messages list, \
+            not behind other controls; a chat it opened and left unused it leaves again; and Dasher's screen to \
+            deliver to the customer, with its Directions, counts as the pickup confirmed. From 0.7.22, Dasher's \
+            directions also count as at their end when they say "Arriving at" and "Arriving soon" with no distance, \
+            not while the store's known place is over about 150 metres away; and within that distance the arrived \
+            message keeps its 10 minutes while you move about. From 0.6.88, on a stacked delivery each pickup is a \
+            step of its own (directions to each store, and its arrival; nothing opens for the same store's next \
+            order), and the arrived message and "On my way" go by themselves to the customer Dasher's screen names \
+            alone at that stop; no hello goes on a stacked delivery, and a card that could not be sent is not \
+            shown. The store-wait and drop-off messages stay cards for you to send. From 0.6.88, if the screen goes \
+            off or the phone locks during a step, nothing is read or tapped until you unlock it (the app never \
+            wakes or unlocks your phone); once it is unlocked and you have not touched it for 2 seconds, with \
+            Dasher's delivery screen in front, the step goes on: a message you approved is sent as approved if its \
+            stage is still current (within 10 minutes), an automatic step is decided again from what Dasher shows, \
+            and directions it was about to open open (within 3 minutes). Directions open as from 0.6.84: if Dasher \
+            drops back to the delivery screen, it taps Directions again, three taps at most within 45 seconds, and \
+            once they are open it never presses Back. Your touch, an incoming offer or another app in front stops a \
+            step; one your touch stopped goes on once you have left the phone alone for a few seconds (from 0.7.20, \
+            about 2.5, and up to three times for a message). From 0.7.20, the arrival step also starts, the phone \
+            not moving for 3 seconds, when Dasher's own directions say you have arrived or show no distance over \
+            about 260 feet, and the store's address is looked up again while you drive if it was not found. It taps \
+            on Dasher's screen and messages customers for you, and it can misread a screen or a GPS fix: a message \
+            or an Arrived at store tap you did not want is possible. Turn it off in Settings to send every message \
+            yourself. From 0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab \
+            shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -395,7 +394,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.29
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.30
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -1031,11 +1030,12 @@ final class LegalTexts {
             phone's own approximate position among them, once while a position remains cached. An evicted or \
             cleared position may be looked up again. Nothing about your offers goes with them.
             - Delivery destination lookups (from 0.6.81), only while optional Customer delivery messages is turned \
-            on during an active delivery: when Dasher shows a pickup or customer street address, the app may ask \
-            Android's own geocoder (Google's servers on most phones), biased to a roughly 50 km box around your \
-            current position, for that address's coordinates strictly in memory so it can show your distance to the \
-            destination and avoid premature drop-off prompts. No customer name, order items or message text is \
-            sent, and the address and coordinates are never saved on the phone.
+            on during an active delivery: when Dasher shows a pickup or customer street address (from 0.7.30 also \
+            the store's address on the offer you accepted), the app may ask Android's own geocoder (Google's \
+            servers on most phones), biased to a roughly 50 km box around your current position, for that address's \
+            coordinates strictly in memory so it can show your distance to the destination and avoid premature \
+            drop-off prompts. No customer name, order items or message text is sent, and the address and \
+            coordinates are never saved on the phone.
             - Navigation, only when you tap it. Opening an offer area hands that historical area's center \
             coordinates to your chosen Maps or Waze app, or to Google Maps in a browser. Gas and gas-price choices \
             hand a search phrase to the map provider. A Back to map tap opens your navigation app the way its own \

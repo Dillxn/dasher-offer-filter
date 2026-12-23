@@ -276,6 +276,8 @@ final class CustomerMessageSender {
         long dashDoneAt = -1;
         boolean viaDash;
         boolean threadNamed;
+        /** The chat was opened by the screen's one chat control, no name known (0.7.30): it must say "Your Customer". */
+        boolean loneTap;
         boolean dashListNoted;
         /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The

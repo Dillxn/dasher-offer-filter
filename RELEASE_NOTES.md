@@ -1,3 +1,14 @@
+## 0.7.30 — The name from the chat, and an arrival that waits for Dasher
+
+Version 0.7.30 (code 222) answers the owner, 22 December 2026: "failed to leave gps automatically on store arrival" and "took too many steps to learn customer name when sending acknowledgement. it's on the message screen".
+
+- The accept message no longer opens Current dash for the name. It opens the chat, whose heading says "Your Customer" with the name under it. The app had read that name all along and kept only "Customer". Current dash is now used only when the pickup screen has no way into the chat.
+- With no name known, a lone chat button's chat must say "Your Customer" before anything is written.
+- Arrival: his report shows GPS had him 33 m from the store, parked, and the directions were left. A second later another app was in front, and all three tries were used behind it in 46 seconds, so Arrived at store was his to tap. Another app in front is no longer a try: the step waits, and goes on when Dasher is back and GPS still has you at the store.
+- When Dasher's pickup screen shows no store address, which left some arrivals with nothing to measure from, the address on the accepted offer is used.
+- Reports now say why GPS had not started an arrival, and what Dasher shows after Arrived at store.
+- Terms and Privacy 0.7.30 say so; notice kept, and LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.29 — The chat button it already saw
 
 Version 0.7.29 (code 221) answers the owner, 22 December 2026: "the steps, automation, and message sending is still failing catastrophically", from his reports of 23:07, 23:17 and 23:27 UTC.

@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.30 (22 December 2026): the chat's heading, and arrivals behind another app
+
+- Dasher's chat heading is two labels: "Your Customer" (a placeholder, on top) and "First L" under it. `namelessChatTitle` marks a name in the top quarter with ",person"; `greetByName` uses it. Never open Current dash for the name alone.
+- `loneTap`: a chat opened by the lone control with no name known must say "Your Customer".
+- `arrive_other_app` is not an attempt; `arrivalAwayLeg` resumes it once `screen.area` is Dasher's again.
+- `DeliveryLocation.acceptedFrom`: the one-store offer's address, only when the pickup screen shows none ("store pin n" in older reports meant no street address read).
+
 # 0.7.29 (22 December 2026): the lone chat control
 
 - Dasher's pickup screen can come back from Current dash without its Customer row. `loneChatControl`: one order, a pickup screen, one unnamed chat control, and a name from Current dash. The title check is what keeps it safe; never tap it with no name known.

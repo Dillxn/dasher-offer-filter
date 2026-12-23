@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.30 (the owner, 22 December 2026: "failed to leave gps automatically on store arrival").
+        release("0.7.30", "The accept message goes straight to the chat and takes the customer's name from there. "
+                + "Arriving at the store now waits for you if you switch apps, then finishes.");
         // 0.7.29 (the owner, 22 December 2026: "message sending is still failing catastrophically").
         release("0.7.29", "The accept message opens the customer's chat at once instead of scrolling, and the arrived "
                 + "message finds the customer's name when Dasher hides it.");
