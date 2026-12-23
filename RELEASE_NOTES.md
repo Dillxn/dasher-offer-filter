@@ -1,3 +1,11 @@
+## 0.7.36 — Learning the taps after item verification
+
+Version 0.7.36 (code 228) answers the owner, 22 December 2026: "i don't want to automatically start pickup for instance, but like after i pass item verification i feel like there's a tap or two that i need to manually do before moving to the next step".
+
+- Earlier reports show Dasher's verification camera closing by itself, then a pop-up or its delivery screen, and the order picked up some 6 to 11 seconds later. They did not say what those screens' buttons are called.
+- For 40 seconds after the camera closes, and after a tap at the drop-off, the log now keeps the short labels Dasher shows and which button was tapped. Only words from a fixed list are spelled out; any other word is an X, a name is [customer], and a label of more than five words is only "(text)".
+- It taps nothing new. Which taps only move Dasher's screens on is decided from these lines.
+
 ## 0.7.35 — Messages go out sooner
 
 Version 0.7.35 (code 227) answers the owner, 22 December 2026: "yes speed up the message sending too".

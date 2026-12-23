@@ -2274,6 +2274,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (click != null && dasherOnDelivery(this)) {
                 ChatControlMemory.INSTANCE.noteTap(click.source, at);
                 armNameTrail(event, click.source, at);
+                noteStepTap(event, click.source, at);
             }
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
@@ -2550,6 +2551,7 @@ public final class OfferFilterService extends AccessibilityService {
                 userChatAt = -1;
                 DiagnosticLog.log(this, "dashflow", "you looked into the chat and wrote nothing: its message still goes");
             }
+            if (cameraWindow(before) && !cameraWindow(dasherFront)) scanner.post(() -> stepTrailFrom(at, true));
             boolean directions = dasherFront.endsWith(DIRECTIONS_ACTIVITY);
             boolean opened = directions && !directionsFront && messageSend == null;
             directionsFront = directions;
@@ -2620,6 +2622,75 @@ public final class OfferFilterService extends AccessibilityService {
             if (!framework) describeDasherActivity(full);
         }
         if (!framework) lastDasherClass = shortName;
+    }
+
+    /**
+     * What Dasher shows, and what you tap, once its item verification closes and at the drop-off (0.7.36; the owner:
+     * "after i pass item verification i feel like there's a tap or two that i need to manually do"): Dasher's own words
+     * only ({@link NameTrail#steps}), so a later version can tell which of those taps only move its screens on. It
+     * notes; it taps nothing.
+     */
+    private long stepTrailUntil = -1;
+    private int stepTrailLines;
+    private boolean stepTrailVerified;
+    private String stepTrailLast = "";
+    private static final long STEP_TRAIL_MS = 40_000L;
+    private static final int STEP_TRAIL_LINES = 14;
+
+    private static boolean cameraWindow(String name) {
+        return name != null && (name.contains("Verification") || name.contains("CameraActivity"));
+    }
+
+    private void stepTrailFrom(long at, boolean verified) {
+        if (stopped || !messageTracker.isActive() || !DashSummary.collecting(this)) return;
+        if (!verified && at <= stepTrailUntil) return;
+        stepTrailUntil = at + STEP_TRAIL_MS;
+        stepTrailLines = 0;
+        stepTrailLast = "";
+        stepTrailVerified = verified;
+        DashSummary.dashStep(this, verified ? "screens after item verification noted"
+                : "screens at the drop-off noted", false);
+    }
+
+    /** Main thread: your tap; its control's class, view id and Dasher's own words only. */
+    private void noteStepTap(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
+        if (!DashSummary.collecting(this)) return;
+        String id = "";
+        try {
+            CharSequence own = source == null ? null : source.getViewIdResourceName();
+            if (own != null) id = ChatControlMemory.entry(own.toString()).replaceAll("[0-9]", "#");
+        } catch (RuntimeException gone) {
+            id = "";
+        }
+        CharSequence words = event.getContentDescription();
+        if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
+        String tap = (id.isEmpty() ? "(no id)" : "#" + id)
+                + (words == null ? "" : " \"" + NameTrail.step(words.toString()) + "\"");
+        scanner.post(() -> {
+            if (stopped || !messageTracker.isActive()) return;
+            if (at > stepTrailUntil && messageTracker.hasLeftPickup() && !directionsFront) stepTrailFrom(at, false);
+            if (at > stepTrailUntil || stepTrailLines >= STEP_TRAIL_LINES) return;
+            stepTrailLines++;
+            DiagnosticLog.log(this, "dashflow", stepTrailWhere() + ": you tapped " + tap);
+        });
+    }
+
+    private void noteStepTrail(List<String> labels, long now) {
+        if (now > stepTrailUntil || stepTrailLines >= STEP_TRAIL_LINES || labels == null || labels.isEmpty()
+                || !messageTracker.isActive() || offerOnScreen || CustomerMessageSender.isChatOrInboxScreen(labels)
+                || chatInFront(now) || DasherScene.showsNavigation(labels) || PersonalText.hardAccountScreen(labels)) {
+            return;
+        }
+        String shape = NameTrail.steps(labels);
+        if (shape.equals(stepTrailLast)) return;
+        stepTrailLast = shape;
+        stepTrailLines++;
+        DiagnosticLog.log(this, "dashflow", stepTrailWhere() + ", on " + (dasherFront.isEmpty() ? "?" : dasherFront)
+                + ": " + shape);
+    }
+
+    private String stepTrailWhere() {
+        return stepTrailVerified ? "after item verification" : "at the drop-off";
     }
 
     /** Your tap before the store, Dasher naming no customer: what it was on, and until when its screens are noted. */
@@ -12209,6 +12280,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         sceneLabels = scan.text;
         noteNameTrail(scan.text, now);
+        noteStepTrail(scan.text, now);
         readGear = scan.gear;
         episode.readDuration(SystemClock.uptimeMillis() - currentReadStartedAt);
         noteEndDashRead(scan, now);

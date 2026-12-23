@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.36 (22 December 2026): which pickup taps change nothing
+
+- The owner wants taps automated that only move Dasher's screens on (after item verification, for one), never one that changes the order or the dash. Decide from the "after item verification" and "at the drop-off" lines; `isYourStep` still refuses all of them until then.
+- Agreed next, once 0.7.35 has been seen on a dash: leave directions when parked at the customer, send the delivered message, send the long-wait message once an order, and "you're next" to a stacked order's second customer.
+
 # 0.7.35 (22 December 2026): a send goes on by what Dasher shows
 
 - Waits in a send are ceilings (`FOCUS_WAIT_MS`, `PASTE_WAIT_MS`, `POST_SEND_SETTLE_MS`, `BACK_SETTLE_MS`), looked at every `SIGNAL_MS` or `RECHECK_MS`. Never paste again before `PASTE_WAIT_MS`: `hasExpectedText` passes a doubled text.

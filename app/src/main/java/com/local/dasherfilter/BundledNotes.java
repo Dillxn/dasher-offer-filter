@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.36 (the owner, 22 December 2026: a tap or two after item verification that the app could do).
+        release("0.7.36", "Reports now show which buttons Dasher asks for after item verification, so more of them can be "
+                + "automated.");
         // 0.7.35 (the owner, 22 December 2026: "yes speed up the message sending too").
         release("0.7.35", "Messages that go by themselves are sent sooner: each step goes on once Dasher shows the last "
                 + "one worked.");

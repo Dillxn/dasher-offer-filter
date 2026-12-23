@@ -25,7 +25,48 @@ final class NameTrail {
             + "timeline current next task tasks issue report open more menu info information edit cancel share "
             + "location map route confirm continue start number account language sound sounds").split(" ")));
 
+    /** Dasher's own words on its pickup and drop-off steps (0.7.36), only for {@link #steps}. */
+    private static final Set<String> STEP_WORDS = new HashSet<>(Arrays.asList(("got it ok okay verify verified "
+            + "verification complete completed success successful great good all set ready looks photo picture camera take "
+            + "retake submit upload slide swipe skip later not now yes no correct check sealed bag bags pickup picked "
+            + "steps step finish finished leave door hand me red card pay thanks rate review try again x").split(" ")));
+    /** A label of more words than this is a sentence, perhaps a customer's: never spelled out. */
+    private static final int STEP_LABEL_WORDS = 5;
+
     private NameTrail() {
+    }
+
+    /** A step screen's short labels in Dasher's own words; anything longer is "(text)". */
+    static String steps(List<String> labels) {
+        StringBuilder out = new StringBuilder();
+        int shown = 0;
+        String last = "";
+        for (String label : labels) {
+            String one = label == null ? "" : step(label);
+            if (one.isEmpty() || one.equals(last)) continue;
+            last = one;
+            if (shown == MAX_LABELS || out.length() + one.length() > MAX_CHARS) return out + " | …";
+            if (shown++ > 0) out.append(" | ");
+            out.append(one);
+        }
+        return out.toString();
+    }
+
+    static String step(String label) {
+        if (!CustomerMessages.personRowName(label).isEmpty()
+                || !CustomerMessages.customerNamesOn(java.util.Collections.singletonList(label)).isEmpty()) {
+            return "[customer]";
+        }
+        String[] words = label.trim().toLowerCase(Locale.US).split("[^\\p{L}\\p{N}'’]+");
+        if (words.length > STEP_LABEL_WORDS) return "(text)";
+        StringBuilder out = new StringBuilder();
+        for (String word : words) {
+            if (word.isEmpty()) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(WORDS.contains(word) || STEP_WORDS.contains(word) ? word
+                    : Character.isDigit(word.codePointAt(0)) ? "#" : "X");
+        }
+        return out.toString();
     }
 
     /** One label's shape: "Order for [customer]", "X X #". */
