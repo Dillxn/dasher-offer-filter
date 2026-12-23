@@ -397,7 +397,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.32
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.33
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -1041,11 +1041,11 @@ final class LegalTexts {
             cleared position may be looked up again. Nothing about your offers goes with them.
             - Delivery destination lookups (from 0.6.81), only while optional Customer delivery messages is turned \
             on during an active delivery: when Dasher shows a pickup or customer street address (from 0.7.30 also \
-            the store's address on the offer you accepted), the app may ask Android's own geocoder (Google's \
-            servers on most phones), biased to a roughly 50 km box around your current position, for that address's \
-            coordinates strictly in memory so it can show your distance to the destination and avoid premature \
-            drop-off prompts. No customer name, order items or message text is sent, and the address and \
-            coordinates are never saved on the phone.
+            the store's address on the offer you accepted, from 0.7.33 as soon as a delivery screen follows that \
+            offer), the app may ask Android's own geocoder (Google's servers on most phones), biased to a roughly \
+            50 km box around your current position, for that address's coordinates strictly in memory so it can \
+            show your distance to the destination and avoid premature drop-off prompts. No customer name, order \
+            items or message text is sent, and the address and coordinates are never saved on the phone.
             - Navigation, only when you tap it. Opening an offer area hands that historical area's center \
             coordinates to your chosen Maps or Waze app, or to Google Maps in a browser. Gas and gas-price choices \
             hand a search phrase to the map provider. A Back to map tap opens your navigation app the way its own \

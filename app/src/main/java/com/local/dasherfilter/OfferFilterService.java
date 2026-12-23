@@ -2262,6 +2262,7 @@ public final class OfferFilterService extends AccessibilityService {
             dasherClicks.incrementAndGet();
             if (isDasherPackage(event.getPackageName())) {
                 userTapAt = at;
+                if (tappedArrived(event)) arrivedTapAt = at;
                 // Your first tap in a chat you opened yourself.
                 if (userChatAt >= 0 && userChatTapAt < userChatAt && at > userChatAt
                         && ChatControlMemory.chatWindow(dasherFront)) {
@@ -2630,6 +2631,14 @@ public final class OfferFilterService extends AccessibilityService {
     private String trailLeg = "";
     private int trailTaps;
     static final long TRAIL_MS = 12_000L;
+
+    /** Whether your tap was on Dasher's Arrived at store, by the words Android tells of it (kept nowhere). */
+    private static boolean tappedArrived(AccessibilityEvent event) {
+        List<String> words = new ArrayList<>();
+        if (event.getContentDescription() != null) words.add(event.getContentDescription().toString());
+        for (CharSequence word : event.getText()) if (word != null) words.add(word.toString());
+        return CustomerMessages.showsArriveControl(words);
+    }
 
     /** Main thread: see {@link NameTrail}; the control's class, view id and Dasher's own words only. */
     private void armNameTrail(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
@@ -3956,6 +3965,56 @@ public final class OfferFilterService extends AccessibilityService {
         });
     }
 
+    /** When an offer last showed with no delivery under way (0.7.33): what follows it begins where you are. */
+    private long freshOfferAt = -1;
+    /** When Arrived at store was last tapped, by you or the app. */
+    private volatile long arrivedTapAt = -1;
+    /** The delivery whose at-store screen was not believed, and why as last logged. */
+    private long atStoreDoubtSeed = -1;
+    private String atStoreDoubtLogged = "";
+
+    private boolean freshOffer(long now) {
+        return freshOfferAt >= 0 && now >= freshOfferAt && now - freshOfferAt < DashDecision.FRESH_OFFER_MS;
+    }
+
+    private String offerAddressKnown() {
+        return lastOfferAddressOf.equals(lastOfferStore) ? lastOfferAddress : "";
+    }
+
+    private boolean arrivedTapped(long now) {
+        return arrivedTapAt >= 0 && arrivedTapAt > freshOfferAt && now - arrivedTapAt < 3 * 60_000L;
+    }
+
+    /** How far GPS places you from the store's address, its accuracy aside; NaN when either is not known. */
+    private double metersFromStore() {
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        if (here == null || !here.hasFix || !here.preciseFix || !here.pickupKnown || here.fixAgeMs > 60_000L
+                || !Double.isFinite(here.metersFromPickup)) return Double.NaN;
+        return Math.max(0, here.metersFromPickup - here.fixAccuracyMeters);
+    }
+
+    private String atStoreDoubt(long now) {
+        return DashDecision.atStoreDoubt(arrivedTapped(now), metersFromStore(),
+                freshOfferAt < 0 ? -1 : now - freshOfferAt,
+                messageTracker.isActive() && atStoreDoubtSeed == messageTracker.deliverySeed());
+    }
+
+    private String atStoreProof(long now) {
+        double meters = metersFromStore();
+        return (arrivedTapped(now) ? "Arrived at store tapped" : "no tap on Arrived at store seen") + ", GPS "
+                + (Double.isNaN(meters) ? "or the store's address not known" : Math.round(meters / 10) * 10 + " m away");
+    }
+
+    private void noteAtStoreDoubt(List<String> labels, String doubt) {
+        String line = doubt + " (\"" + CustomerMessages.atStoreMarker(labels) + "\")";
+        if (line.equals(atStoreDoubtLogged) && messageTracker.isActive()
+                && atStoreDoubtSeed == messageTracker.deliverySeed()) return;
+        atStoreDoubtLogged = line;
+        DiagnosticLog.log(this, "dashflow", "an at-store screen not believed: " + line + "; "
+                + atStoreProof(SystemClock.uptimeMillis()) + "; shows " + NameTrail.shape(labels));
+        DashSummary.dashStep(this, "at-store screen not believed", true);
+    }
+
     /** Since when a screen read as the at-store one while GPS placed you away from the store (0.7.14), or -1. */
     private long awayFromStoreSince = -1;
     private long awayFromStoreSeenAt = -1;
@@ -4009,8 +4068,31 @@ public final class OfferFilterService extends AccessibilityService {
         String prevCustomer = messageTracker.customerFirstName();
         String nextCustomer = DasherScene.showsRoute(labels)
                 ? CustomerMessages.soleCustomerFirstName(labels, config.dasherName) : "";
+        // Dasher's delivery screen can come before the accept is counted: the offer's store address is known already.
+        if ((!messageTracker.isActive() || messageTracker.completedDropOff()) && freshOffer(now)
+                && !offerAddressKnown().isEmpty() && !deliveryLocation.isFrom(offerAddressKnown())) {
+            deliveryLocation.clear();
+            deliveryLocation.acceptedFrom(offerAddressKnown());
+        }
         boolean atStore = CustomerMessages.isAtStoreScreen(labels);
-        if (atStore && messageTracker.headingToStore() && arrivalContradicted(now)) return;
+        if (atStore && !(messageTracker.atStoreSettled() && !messageTracker.completedDropOff())) {
+            String doubt = atStoreDoubt(now);
+            messageTracker.doubtAtStore(!doubt.isEmpty());
+            if (!doubt.isEmpty()) {
+                noteAtStoreDoubt(labels, doubt);
+                atStore = false;
+                // Looked at again without waiting for Dasher to change: the address found, a tap, the drive done.
+                scanner.removeCallbacks(awayFromStoreTick);
+                scanner.postDelayed(awayFromStoreTick, 2_000L);
+            } else {
+                if (arrivalContradicted(now)) return;
+                DiagnosticLog.log(this, "dashflow", "at the store by Dasher's screen (\""
+                        + CustomerMessages.atStoreMarker(labels) + "\"), " + atStoreProof(now));
+                atStoreDoubtSeed = -1;
+            }
+        } else {
+            messageTracker.doubtAtStore(false);
+        }
         boolean pickup = atStore || CustomerMessages.isPickupScreen(labels);
         boolean dropoffCtx = !pickup
                 && (messageTracker.hasLeftPickup() || CustomerMessages.isActiveDropoffLeg(labels));
@@ -4027,6 +4109,7 @@ public final class OfferFilterService extends AccessibilityService {
         boolean wasHeading = messageTracker.headingToStore();
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
+        if (!atStore && CustomerMessages.isAtStoreScreen(labels)) atStoreDoubtSeed = messageTracker.deliverySeed();
         if (!dasherFront.isEmpty()) {
             deliveryActivity = dasherFront;
             // When the read began (0.7.12): a window that opened during it is newer than what it read.
@@ -5299,6 +5382,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             session.arrivedTaps++;
             arrivedTapLeg = messageTracker.legKey();
+            arrivedTapAt = now;
             session.arrivedTappedAt = now;
             DiagnosticLog.log(this, "dashflow", "tapped Arrived at store (" + session.arrivedTaps + " of "
                     + CustomerMessageSender.MAX_ARRIVED_TAPS + ")");
@@ -12066,6 +12150,7 @@ public final class OfferFilterService extends AccessibilityService {
         boolean bothControls = scan.accept != null && scan.decline != null;
         if (scan.accept != null || scan.decline != null) hideHelloCover();
         if (bothControls) {
+            if (!messageTracker.isActive() || messageTracker.completedDropOff()) freshOfferAt = now;
             String offerStore = StoreName.read(scan.text);
             if (!offerStore.isEmpty()) lastOfferStore = offerStore;
             // An offer still drawing has no address yet: the last one is only dropped with the store.
@@ -13182,8 +13267,8 @@ public final class OfferFilterService extends AccessibilityService {
         ActiveRouteStore.save(this, accepted.routeAfter);
         if (CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
             if (!accepted.addOn) {
-                deliveryLocation.clear();
-                deliveryLocation.acceptedFrom(lastOfferAddressOf.equals(lastOfferStore) ? lastOfferAddress : "");
+                if (!deliveryLocation.isFrom(offerAddressKnown())) deliveryLocation.clear();
+                deliveryLocation.acceptedFrom(offerAddressKnown());
             }
             OfferSnapshot route = accepted.routeAfter != null ? accepted.routeAfter : accepted.acceptedOffer;
             messageTracker.onOfferAccepted(lastOfferStore, route == null ? null : route.stops,

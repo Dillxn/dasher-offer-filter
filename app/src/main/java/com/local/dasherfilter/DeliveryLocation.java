@@ -559,6 +559,12 @@ final class DeliveryLocation {
         }
 
         /** An offer from one store was accepted: where that store is, as the offer said ("" when it did not). */
+        boolean isFrom(String address) {
+            synchronized (lock) {
+                return address != null && !address.isEmpty() && address.equals(offerAddress);
+            }
+        }
+
         void acceptedFrom(String address) {
             synchronized (lock) {
                 offerAddress = address == null ? "" : address;

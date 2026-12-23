@@ -1,3 +1,15 @@
+## 0.7.33 — "At the store" needs more than a screen's words
+
+Version 0.7.33 (code 225) answers the owner, 22 December 2026: "it just sent an "at restaurant" message right after I accepted, I'm at home not the restaurant. i thought our message system was supposed to be robustly situationally aware, including gps?"
+
+- The first screen after his accept matched the app's at-store words. The app believed it and took his position, at home, as the store's, so GPS then showed him 0 m from it. The check that compares GPS with an at-store screen ran only once a delivery was already heading to the store, so not on that first screen.
+- An at-store screen is now believed only with evidence of its own: Arrived at store was tapped, or GPS places you at the store's own address. Within 3 minutes of an offer, more than 150 m from that address, or no address or GPS to compare, is not enough; later, more than 500 m never is without the tap. Until then you are on the way to the store and the hello goes.
+- Your position is taken as the store's only once the arrival is believed.
+- The arrived message has its own last check: never with GPS more than 500 m from the store.
+- The offer's store address is used from the first delivery screen, before the accept is counted.
+- The log names which at-store words matched. His report did not hold them, so the words that misled the app are not known yet.
+- Privacy 0.7.33 says so; notice kept, and LegalTextsTest's version pin follows. Not yet seen on a phone.
+
 ## 0.7.32 — Directions waits for the hello
 
 Version 0.7.32 (code 224) answers the owner, 22 December 2026: "it was either not fast enough or not aggressive enough because it let me accidentally skip the acknowledgement text by hitting directions after accept".

@@ -867,6 +867,17 @@ final class CustomerMessages {
      * Whether Dasher's screen proves the dasher has arrived at the pickup store (post-arrival controls), never while
      * it still shows the drive there ({@link #stillHeadingToStore}).
      */
+    /** Which of the app's own at-store words {@code labels} matched, for the log; never the label itself. */
+    static String atStoreMarker(List<String> labels) {
+        for (String marker : AT_STORE_LABELS) {
+            if (showsAny(labels, Collections.singletonList(marker), null)) return marker;
+        }
+        for (String marker : AT_STORE_PREFIXES) {
+            if (showsAny(labels, null, Collections.singletonList(marker))) return marker.trim();
+        }
+        return "none";
+    }
+
     static boolean isAtStoreScreen(List<String> labels) {
         return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES) && !stillHeadingToStore(labels);
     }
@@ -1962,7 +1973,7 @@ final class CustomerMessages {
                 for (String name : customerNames(labels, false)) model = model.recognise(name, salt);
             }
 
-            boolean atStore = isAtStoreScreen(labels);
+            boolean atStore = isAtStoreScreen(labels) && !atStoreDoubted;
             boolean pickup = atStore || isPickupScreen(labels);
             lastScreenAtStore = atStore;
             lastScreenAtDropoff = !pickup && showsDropOffComplete(labels, true);
@@ -2093,7 +2104,7 @@ final class CustomerMessages {
                 arrivedAtStore = true;
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
             }
-            if (showsAny(labels, ACTIVE_SHOPPING_LABELS, null) && !stillHeadingToStore(labels)) {
+            if (showsAny(labels, ACTIVE_SHOPPING_LABELS, null) && !stillHeadingToStore(labels) && !atStoreDoubted) {
                 shopping = true;
                 arrivedAtStore = true;
                 activelyShopping = true;
@@ -2549,6 +2560,18 @@ final class CustomerMessages {
         }
 
         /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
+        /** The next screens' at-store words are not believed ({@link DashDecision#atStoreDoubt}): the way to the store. */
+        private boolean atStoreDoubted;
+
+        void doubtAtStore(boolean doubted) {
+            atStoreDoubted = doubted;
+        }
+
+        /** Whether this pickup's arrival is already settled. */
+        boolean atStoreSettled() {
+            return active && arrivedAtStore && !leftPickup;
+        }
+
         boolean headingToStore() {
             return active && !arrivedAtStore && !leftPickup
                     && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE);

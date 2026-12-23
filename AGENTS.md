@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.33 (22 December 2026): an at-store screen is a claim, not proof
+
+- `DashDecision.atStoreDoubt` decides whether Dasher's at-store words are believed. `Tracker.doubtAtStore` makes such a screen count as the way to the store.
+- Never pin the store by GPS from a screen that has not passed it: that made GPS confirm the mistake (0 m from "the store" at home).
+- `freshOfferAt` is set only by an offer with no delivery under way; `arrivedTapAt` by the app's tap or the owner's.
+
 # 0.7.32 (22 December 2026): the cover over Directions
 
 - `HelloCover` stands on Dasher's Directions button only while `DashDecision.helloHoldsDirections`; never over an offer, a chat or directions. Every read puts it up again or takes it down (`syncHelloCover`), and it goes 4 s after the last one.

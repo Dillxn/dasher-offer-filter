@@ -468,8 +468,37 @@ final class DashDecision {
         return d.stage == CustomerMessages.Stage.ON_THE_WAY ? onTheWayStep(d) : Step.NOTHING;
     }
 
+    /** GPS this far from the store, its accuracy aside: no screen's words place you at it (0.7.33). */
+    static final double FAR_FROM_STORE_METERS = 500.0;
+    /** So soon after an offer with no delivery under way, an at-store screen alone is not believed (0.7.33). */
+    static final long FRESH_OFFER_MS = 3 * 60_000L;
+
+    /**
+     * Why Dasher's at-store screen is not believed, or "" (0.7.33; the owner, 22 December 2026: "it just sent an "at
+     * restaurant" message right after I accepted, I'm at home"). A tap on Arrived at store settles it. Else the store's
+     * own address must not be far from you, and with no address found, not right after the offer, nor later on a
+     * delivery whose at-store screen was doubted before.
+     *
+     * @param metersAway from the store's address, the fix's accuracy aside; NaN when GPS or the address is not known
+     */
+    static String atStoreDoubt(boolean tappedArrived, double metersAway, long sinceFreshOffer, boolean doubtedBefore) {
+        if (tappedArrived) return "";
+        boolean fresh = sinceFreshOffer >= 0 && sinceFreshOffer < FRESH_OFFER_MS;
+        if (!Double.isNaN(metersAway)) {
+            // Nearer than that an address can be off, once you have had time to drive there.
+            return metersAway > (fresh ? NEAR_STORE_METERS : FAR_FROM_STORE_METERS)
+                    ? "GPS places you away from the store" : "";
+        }
+        if (fresh) {
+            return "the offer was just accepted and nothing else places you there";
+        }
+        return doubtedBefore ? "nothing else places you there" : "";
+    }
+
     private static Step arrivedStep(Delivery d) {
         CustomerMessages.Stage stage = CustomerMessages.Stage.ARRIVED;
+        // Whatever the screens said, never "I'm at the store" with GPS far from it (0.7.33).
+        if (!d.gpsAtStore && d.metersFromStore > FAR_FROM_STORE_METERS && !d.arrived.started) return Step.NOTHING;
         if (d.stacked && !d.named && !d.arrived.started) {
             return Step.skip(StepKind.NONE, stage, "arrived-stacked", "arrived message: not sent, a stacked delivery "
                     + "naming no one customer");
