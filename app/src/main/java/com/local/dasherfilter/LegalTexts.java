@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.30
+            Beta terms, effective 22 December 2026 · for {app} 0.7.32
 
             ## What {app} is
 
@@ -163,14 +163,17 @@ final class LegalTexts {
             and directions it was about to open open (within 3 minutes). Directions open as from 0.6.84: if Dasher \
             drops back to the delivery screen, it taps Directions again, three taps at most within 45 seconds, and \
             once they are open it never presses Back. Your touch, an incoming offer or another app in front stops a \
-            step; one your touch stopped goes on once you have left the phone alone for a few seconds (from 0.7.20, \
-            about 2.5, and up to three times for a message). From 0.7.20, the arrival step also starts, the phone \
-            not moving for 3 seconds, when Dasher's own directions say you have arrived or show no distance over \
-            about 260 feet, and the store's address is looked up again while you drive if it was not found. It taps \
-            on Dasher's screen and messages customers for you, and it can misread a screen or a GPS fix: a message \
-            or an Arrived at store tap you did not want is possible. Turn it off in Settings to send every message \
-            yourself. From 0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab \
-            shows that store's name beside it, as Dasher names it.
+            step (from 0.7.32, while the hello after an accept is being sent, for at most 15 seconds, a labeled \
+            cover stands over Dasher's Directions button alone: one tap there is held and directions open after the \
+            hello, and a second tap skips the hello and opens them); one your touch stopped goes on once you have \
+            left the phone alone for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). \
+            From 0.7.20, the arrival step also starts, the phone not moving for 3 seconds, when Dasher's own \
+            directions say you have arrived or show no distance over about 260 feet, and the store's address is \
+            looked up again while you drive if it was not found. It taps on Dasher's screen and messages customers \
+            for you, and it can misread a screen or a GPS fix: a message or an Arrived at store tap you did not \
+            want is possible. Turn it off in Settings to send every message yourself. From 0.6.88, while Dasher's \
+            own turn-by-turn directions head to a pickup, the floating tab shows that store's name beside it, as \
+            Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -394,7 +397,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.31
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.32
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -520,10 +523,11 @@ final class LegalTexts {
             Auto-decline slider before declining an offer (from 0.7.25; from 0.6.35, 10 seconds with a switch), and \
             before and during a peek, an invisible one-pixel watch notes when a finger lands, so your touch hands \
             the offer back, keeps a waiting offer yours or keeps Peek from opening Dasher; the touch still goes \
-            where you touched. It never learns a touch's position or what was touched; {app}'s own screens note \
-            when they are touched, so in split screen a touch on {app}'s half is not taken for one on Dasher's. \
-            Touch times stay in memory; the logs say only that a touch came, how soon after the app's own tap, and \
-            whether it was on {app}'s half.
+            where you touched. It never learns a touch's position or what was touched; {app}'s own screens, and \
+            from 0.7.32 its cover over Dasher's Directions button while the hello after an accept is being sent, \
+            note when they are touched, so in split screen a touch on {app}'s half is not taken for one on \
+            Dasher's. Touch times stay in memory; the logs say only that a touch came, how soon after the app's own \
+            tap, and whether it was on {app}'s half.
             - For the screen hold during a dash (see Your choices): whether the phone is on and unlocked, whether a \
             call is under way, the battery level, whether it is charging and whether battery saver is on. It looks \
             at no other app's windows or words for it.

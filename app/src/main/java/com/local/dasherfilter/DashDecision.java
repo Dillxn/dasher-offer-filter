@@ -401,6 +401,18 @@ final class DashDecision {
         }
     }
 
+    /**
+     * Whether the accept message is due or being sent, so one tap on Dasher's Directions waits for it (0.7.32): on the
+     * way to the store, not settled, tried or given up, and not past {@link HelloCover#LONGEST_MS}.
+     */
+    static boolean helloHoldsDirections(Delivery d, boolean sending) {
+        if (!d.active || !d.automating || d.manual || d.stage != CustomerMessages.Stage.GREETING) return false;
+        if (!d.acknowledge || !d.autoSend || d.leftPickup || d.atStore || d.gpsAtStore || d.sameStoreNext) return false;
+        if (d.stacked && !d.named && !d.namesHidden) return false;
+        if (d.hello.settled() || d.arrived.sent || (d.hello.started && !sending)) return false;
+        return d.helloAge >= 0 && d.helloAge <= HelloCover.LONGEST_MS;
+    }
+
     enum StepKind {
         /** Nothing is due now. */
         NONE,

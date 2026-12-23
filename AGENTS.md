@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.32 (22 December 2026): the cover over Directions
+
+- `HelloCover` stands on Dasher's Directions button only while `DashDecision.helloHoldsDirections`; never over an offer, a chat or directions. Every read puts it up again or takes it down (`syncHelloCover`), and it goes 4 s after the last one.
+- A finger on it also reaches `TouchWatch` as an outside touch: `touched` waits 60 ms and `HelloCover.took` compares event times. Touches elsewhere keep winning.
+- `HELLO_SETTLE_MS` is 0.
+
 # 0.7.31 (22 December 2026): the message record outlives the process
 
 - `MessageLedgerStore` holds `Tracker.save()`: marks by stage name, never a name or a store. `Tracker.restore` runs in `restoreRestartState`; `DeliveryModel.recognise` turns a "#code" order back into the customer Dasher names. Anything new that must not happen twice belongs in the ledger's marks.

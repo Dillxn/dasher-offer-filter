@@ -1,3 +1,12 @@
+## 0.7.32 — Directions waits for the hello
+
+Version 0.7.32 (code 224) answers the owner, 22 December 2026: "it was either not fast enough or not aggressive enough because it let me accidentally skip the acknowledgement text by hitting directions after accept".
+
+- His report: the hello began 1.6 s after Dasher's delivery screen was read and was opening the chat when his tap on Directions stopped it, twice.
+- While the hello goes out (15 seconds at most), a cover stands over the Directions button alone: "Sending hello first, then directions…". One tap there is held, and directions open after the hello. A second tap skips the hello and opens directions. A touch anywhere else still stops the step, and the cover goes when an offer or another of Dasher's screens is read.
+- The hello starts on the first read of the delivery screen, with no settle time.
+- Terms and Privacy 0.7.32 say so; notice kept, and LegalTextsTest's version pins follow. Not yet seen on a phone.
+
 ## 0.7.31 — An update forgets no message, and the store is named once
 
 Version 0.7.31 (code 223) answers the owner, 22 December 2026: "New version just sent an erroneous second at the store message after updating mid-dash. And also, it's using the restaurant name redundantly in the message conversation."

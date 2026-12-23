@@ -52,8 +52,11 @@ final class CustomerMessages {
      * I accepted an order and I accidentally aborted it by interacting manually"): shorter than a card's settle.
      */
     static final long AUTO_SETTLE_MS = 600L;
-    /** The same for the acknowledgement (0.7.21; the owner: "it's not fast enough"): your Directions tap comes fast. */
-    static final long HELLO_SETTLE_MS = 200L;
+    /**
+     * The same for the acknowledgement (0.7.21; the owner: "it's not fast enough"): your Directions tap comes fast. None
+     * from 0.7.32: 200 ms meant a second look, which came 1.6 s later, and he had tapped Directions by then.
+     */
+    static final long HELLO_SETTLE_MS = 0L;
 
     static long autoSettleMs(Stage stage, boolean atStore) {
         return stage == Stage.GREETING && !atStore ? HELLO_SETTLE_MS : AUTO_SETTLE_MS;

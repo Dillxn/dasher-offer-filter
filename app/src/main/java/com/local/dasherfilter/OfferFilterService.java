@@ -466,6 +466,10 @@ public final class OfferFilterService extends AccessibilityService {
     // ---- Main thread only ----
 
     private TouchWatch touchWatch;
+    private HelloCover helloCover;
+    /** The delivery whose hello the cover last stood for (scanner thread). */
+    private long helloCoverSeed = -1;
+    private boolean helloCoverAsked;
     private DasherOverlay overlay;
     /**
      * Touches in split screen not judged yet: each its time and when (uptime) it is judged the user's unless Offer
@@ -1941,6 +1945,7 @@ public final class OfferFilterService extends AccessibilityService {
         };
         touchWatch = new TouchWatch(this, this::touched);
         overlay = new DasherOverlay(this);
+        helloCover = new HelloCover(this, () -> scanner.post(this::skipHello));
         overlay.setBackToMap(this::backToMapTapped);
         overlay.setOpenOurs(this::ourScreenFromTab);
         overlay.setMessageListener(new MessagePromptCard.Listener() {
@@ -2224,7 +2229,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (!windowsChanged && !isDasherPackage(event.getPackageName())) return;
         if (windowsChanged || type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             overlayTransition.incrementAndGet();
-            onMain(() -> { if (overlay != null) overlay.suspend(); });
+            boolean dasherWindow = !windowsChanged;
+            onMain(() -> {
+                if (overlay != null) overlay.suspend();
+                // Another of Dasher's screens is coming up (its chat): the button is not under the cover any more.
+                if (dasherWindow && helloCover != null) helloCover.hide();
+            });
         }
         if (screenAwake != null) screenAwake.start();
         long at = SystemClock.uptimeMillis();
@@ -2361,6 +2371,7 @@ public final class OfferFilterService extends AccessibilityService {
         userTapSettleAt = settle;
         overlayTransition.incrementAndGet();
         if (overlay != null) overlay.suspend();
+        if (helloCover != null) helloCover.hide();
         scanner.removeCallbacks(afterUserTap);
         scanner.postAtTime(afterUserTap, settle);
     }
@@ -3166,6 +3177,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (overlay != null) overlay.hide();
         if (touchWatch != null) touchWatch.stop();
+        if (helloCover != null) helloCover.hide();
         messageSendWatched = false;
         messageSend = null;
         messagePrompt = null;
@@ -4321,6 +4333,68 @@ public final class OfferFilterService extends AccessibilityService {
     private String gateLogged = "";
 
     /** Everything {@link DashDecision} looks at, read now (0.7.5). */
+    /** Whether the hello of this delivery is due or on its way, so Dasher's Directions waits for it (0.7.32). */
+    private boolean helloCoverWanted(long now) {
+        CustomerMessageSender.Session session = messageSend;
+        if (!dashFlowReady() || offerOnScreen || readShowsQuestion || decliningOffer != null) return false;
+        if (session != null && (!session.automatic || session.newOrder || session.tappedSend || session.arriving
+                || session.navigating || session.returning
+                || session.stage != CustomerMessages.Stage.GREETING)) return false;
+        DashDecision.Delivery d = messageTracker.delivery(now, CustomerMessageStore.load(this));
+        return DashDecision.helloHoldsDirections(d, session != null);
+    }
+
+    /** Puts the cover over this read's Directions button, or takes it down. */
+    private void syncHelloCover(Scan scan, long now) {
+        AccessibilityNodeInfo label = scan == null ? null : scan.directionsLabel;
+        if (label == null || !helloCoverWanted(now) || DasherScene.showsNavigation(scan.text)
+                || !DasherScene.showsRoute(scan.text) || CustomerMessageSender.isChatOrInboxScreen(scan.text)) {
+            hideHelloCover();
+            return;
+        }
+        AccessibilityNodeInfo button = scan.chatClickTarget(label);
+        Rect bounds = new Rect();
+        if (button != null) button.getBoundsInScreen(bounds);
+        Rect whole = display();
+        // Its button alone: never most of the screen, nor a sliver.
+        if (bounds.isEmpty() || !whole.contains(bounds) || bounds.height() > whole.height() / 6
+                || bounds.width() < whole.width() / 8) {
+            hideHelloCover();
+            return;
+        }
+        boolean fresh = helloCoverSeed != messageTracker.deliverySeed();
+        helloCoverSeed = messageTracker.deliverySeed();
+        helloCoverAsked = true;
+        onMain(() -> {
+            if (stopped || scannerFaulted) return;
+            if (fresh) helloCover.newDelivery();
+            helloCover.show(bounds);
+        });
+    }
+
+    private void hideHelloCover() {
+        // Asked for on this thread, so a cover still on its way up is taken down too.
+        if (!helloCoverAsked) return;
+        helloCoverAsked = false;
+        onMain(helloCover::hide);
+    }
+
+    /** Your second tap on the cover: no hello for this customer, directions now. */
+    private void skipHello() {
+        if (stopped || !dashFlowReady() || !messageTracker.headingToStore()) return;
+        long now = SystemClock.uptimeMillis();
+        CustomerMessageSender.Session session = messageSend;
+        if (session != null && (session.tappedSend || session.stage != CustomerMessages.Stage.GREETING)) return;
+        DiagnosticLog.log(this, "dashflow", "your second tap on Directions: the hello is left out");
+        if (session != null) cancelMessageSend("superseded (your second tap on Directions)", false);
+        endHeld();
+        messageTracker.markAutoHandled(CustomerMessages.Stage.GREETING);
+        messageTracker.dismiss(CustomerMessages.Stage.GREETING);
+        messagePrompt = null;
+        saveMessageLedger();
+        startDirections(CustomerMessages.Stage.GREETING, now, "you tapped Directions twice", true);
+    }
+
     private DashDecision.Situation dashSituation(List<String> labels, long now) {
         boolean onDirections = messageCardHeldForDriving();
         boolean due = messageTracker.dueOverDirections(now);
@@ -6322,6 +6396,7 @@ public final class OfferFilterService extends AccessibilityService {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
         session.dasherAbsentSince = -1;
+        syncHelloCover(primaryScan, now);
         if (session.arriving) {
             stepArrive(primaryScan, look, now);
             return;
@@ -8000,6 +8075,22 @@ public final class OfferFilterService extends AccessibilityService {
      *     stamped when this main thread got to it, so one of the app's own taps' echo even long after its window
      */
     private void touched(long touchAt, boolean madeUp) {
+        // A finger on the hello's cover comes here too, as a touch outside the watch (0.7.32): which it was is known
+        // once the cover got it. Never held back while an offer, a decline or a peek listens.
+        if (!madeUp && helloCover != null && helloCover.up() && !autoAcceptWatched && !gearWatched
+                && !declineWaitWatched && !peekWatched && decliningOffer == null) {
+            main.postDelayed(() -> {
+                if (!stopped && !helloCover.took(touchAt)) judgeTouch(touchAt, false);
+            }, COVER_TOUCH_MS);
+            return;
+        }
+        judgeTouch(touchAt, madeUp);
+    }
+
+    /** How long a touch waits for the cover to say it was its own. */
+    private static final long COVER_TOUCH_MS = 60L;
+
+    private void judgeTouch(long touchAt, boolean madeUp) {
         // Judged once for all who look at it: the app's own tap coming back, or null for the user's.
         OwnTaps.Tap echo = ownTaps.touchEcho(touchAt, madeUp);
         if (autoAcceptWatched && touchAt >= autoAcceptBeganAt && echo == null) {
@@ -11973,6 +12064,7 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("offer_appeared", false);
         }
         boolean bothControls = scan.accept != null && scan.decline != null;
+        if (scan.accept != null || scan.decline != null) hideHelloCover();
         if (bothControls) {
             String offerStore = StoreName.read(scan.text);
             if (!offerStore.isEmpty()) lastOfferStore = offerStore;
@@ -12599,6 +12691,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (messageSend == null && DasherScene.showsRoute(scan.text) && CustomerMessageStore.tracking(this)
                     && Consent.accepted(this) && !PersonalText.hardAccountScreen(scan.text)) {
                 updateMessagePromptFromRoute(scan.text, now);
+                syncHelloCover(scan, now);
             }
             return false;
         }
@@ -12691,6 +12784,9 @@ public final class OfferFilterService extends AccessibilityService {
                                 && !DasherScene.showsEndDashQuestion(scan.text)))
                 && CustomerMessageStore.tracking(this) && Consent.accepted(this)) {
             updateMessagePromptFromRoute(scan.text, now);
+            syncHelloCover(scan, now);
+        } else if (messageSend == null) {
+            hideHelloCover();
         }
         if (scan.accept == null && scan.decline == null) {
             // With capture on, Dasher's other screens (a shopping list, an item, a delivery) are kept too, so their
@@ -15013,6 +15109,8 @@ public final class OfferFilterService extends AccessibilityService {
         int navExitPriority;
         String navExitKey = "";
         AccessibilityNodeInfo directionsButton;
+        /** The node saying "Directions", noted on every read (0.7.32: the hello's cover stands over its button). */
+        AccessibilityNodeInfo directionsLabel;
         /** Dasher's Arrived at store, while Automate dash steps' arrival step runs (0.6.87). */
         AccessibilityNodeInfo arrivedButton;
         AccessibilityNodeInfo chatInput;
@@ -15627,6 +15725,7 @@ public final class OfferFilterService extends AccessibilityService {
             } else {
                 if (!text.contains(label)) text.add(label);
                 if (gear == null && GEAR_LABEL.equalsIgnoreCase(label)) gear = node;
+                if (directionsLabel == null && "directions".equalsIgnoreCase(label)) directionsLabel = node;
                 if (dashControl == null && CustomerMessages.CURRENT_DASH.equalsIgnoreCase(label)) dashControl = node;
             }
             if (collectChatControls && label.length() <= OfferEvidence.MAX_LABEL_LENGTH) {

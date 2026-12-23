@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.32 (the owner, 22 December 2026: his Directions tap after an accept skipped the hello).
+        release("0.7.32", "After you accept, Directions waits while the hello is sent, then opens by itself. Tap it twice "
+                + "to skip the hello.");
         // 0.7.31 (the owner, 22 December 2026: a second arrived message after updating mid-dash).
         release("0.7.31", "Updating or restarting during a delivery no longer repeats a message that already went. "
                 + "Messages name the store once per customer.");
