@@ -161,6 +161,8 @@ final class CustomerMessages {
         final DeliveryLocation.Proximity proximity;
         /** Dasher's own delivery screen has this customer as the stop you drive to now (0.7.24). */
         final boolean nextStop;
+        /** An earlier message in this chat already named the store (0.7.31): this one does not again. */
+        final boolean storeNamed;
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
@@ -198,6 +200,18 @@ final class CustomerMessages {
                         boolean storeSaysBusy, int waitMinutes, long seed,
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
                         DeliveryLocation.Proximity proximity, boolean nextStop) {
+            this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop, false);
+        }
+
+        DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
+                        DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed,
+                        boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
+                        DeliveryLocation.Proximity proximity, boolean nextStop, boolean storeNamed) {
+            this.storeNamed = storeNamed;
             this.nextStop = nextStop;
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
             this.storeName = storeName == null || !plausibleStore(storeName) ? "" : storeName;
@@ -230,13 +244,15 @@ final class CustomerMessages {
         DeliveryContext withoutName() {
             return new DeliveryContext("", storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
                     arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
-                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop);
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop, storeNamed);
         }
 
+        /** As after an earlier message, which named the store unless the trip has several orders (the previews). */
         DeliveryContext withPrior(boolean priorMessage, boolean waitUpdate, Set<String> used) {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMinutes, seed, priorMessage, waitUpdate, used, proximity, nextStop);
+                    waitMinutes, seed, priorMessage, waitUpdate, used, proximity, nextStop,
+                    priorMessage && !stacked && !storeName.isEmpty());
         }
 
         static DeliveryContext sample() {
@@ -1382,11 +1398,21 @@ final class CustomerMessages {
         return salutation + " " + action;
     }
 
+    /**
+     * Where you are, in a chat that already has a message of yours: the store's name once in a chat (0.7.31, the
+     * owner: "it's using the restaurant name redundantly in the message conversation"), then words that fit a
+     * restaurant and a shop alike.
+     */
+    private static String placeAgain(DeliveryContext c, String store) {
+        if (c.storeNamed) return c.shopping ? "the store" : "the pickup spot";
+        return store.isEmpty() || !plausibleStore(store) ? "the store" : store;
+    }
+
     /** The arrived message in a chat that already has one of yours. */
     private static String arrivedAgain(DeliveryContext c, CustomerMessageStore.Tone tone, boolean emojiOn,
                                        Set<String> used, String store, int variant) {
         boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
-        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
+        String atPlace = placeAgain(c, store);
         String pin = takeStageEmoji(emojiOn, used, "📍");
         String end = (formal ? "." : "!") + (pin.isEmpty() ? "" : " " + pin);
         if (c.shopping) {
@@ -1402,8 +1428,9 @@ final class CustomerMessages {
 
     private static String composeWaitUpdate(DeliveryContext c, CustomerMessageStore.Tone tone,
                                             boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        String place = store.isEmpty() ? "the store" : store;
-        String placeCap = store.isEmpty() ? "The store" : store;
+        String place = placeAgain(c, store);
+        String placeIs = c.storeNamed ? "they're" : place + " is";
+        String placeIsCap = c.storeNamed ? "They're" : (store.isEmpty() ? "The store" : store) + " is";
         // Neutral wait icons only (never assume a kitchen chef 👨‍🍳 on retail/grocery/pharmacy pickups).
         String waitEmoji = takeStageEmoji(emojiOn, used, "⏳", "⏱️");
         // Only use a food emoji if Greeting was never sent (and it hasn't been used yet).
@@ -1419,18 +1446,18 @@ final class CustomerMessages {
         // Stick strictly to facts observed on screen: never claim "busy" or "slow line" unless Dasher literally showed it.
         if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             if (c.storeSaysBusy) {
-                return firstHi + "Update: " + place + " is busy; waiting on " + theirs + waited + emojiTail + ".";
+                return firstHi + "Update: " + placeIs + " busy; waiting on " + theirs + waited + emojiTail + ".";
             }
             if (c.storeSaysNotReady) {
-                return firstHi + "Update: " + place + " is still getting " + theirs + " ready" + waited + emojiTail + ".";
+                return firstHi + "Update: " + placeIs + " still getting " + theirs + " ready" + waited + emojiTail + ".";
             }
             return firstHi + "Update: still waiting at " + place + waited + emojiTail + ".";
         }
         if (c.storeSaysBusy) {
-            return firstHi + placeCap + " is busy" + waited + emojiTail + " — " + headOut + " once ready!";
+            return firstHi + placeIsCap + " busy" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (c.storeSaysNotReady) {
-            return firstHi + placeCap + " is still getting " + theirs + " ready" + waited + emojiTail + " — " + headOut + " once ready!";
+            return firstHi + placeIsCap + " still getting " + theirs + " ready" + waited + emojiTail + " — " + headOut + " once ready!";
         }
         if (variant == 1) {
             return firstHi + "Still at " + place + waited + emojiTail + " — " + headOut + " once ready!";
@@ -1927,6 +1954,10 @@ final class CustomerMessages {
             if (config == null || !config.enabled || labels == null || labels.isEmpty()) return null;
             if (!active) startNew(uptimeMs);
             lastProximity = proximity;
+            if (restored) {
+                model = model.recognise(soleCustomerFirstName(labels, config.dasherName), salt);
+                for (String name : customerNames(labels, false)) model = model.recognise(name, salt);
+            }
 
             boolean atStore = isAtStoreScreen(labels);
             boolean pickup = atStore || isPickupScreen(labels);
@@ -1945,6 +1976,12 @@ final class CustomerMessages {
             if (hidden) namesHidden = true;
 
             if (showsAny(labels, STACKED_MARKERS, null) || hiddenNameRows(labels) >= 2) stacked = true;
+            // Restarted after one store's arrived message, and Dasher now heads to a store: another visit, whose own
+            // arrived message is due (a customer who had theirs still gets no second, by their ledger).
+            if (restored && pickup && !atStore && !arrivedAtStore && model.arrivedLeg == pickupLeg) {
+                pickupLeg++;
+                legSameStore = false;
+            }
 
             // An order accepted during this delivery (0.6.98; the owner's dash of 18 December 2026, three orders, one
             // hello): within its window, a customer name Dasher shows for the first time on this delivery, while the
@@ -2545,6 +2582,10 @@ final class CustomerMessages {
         void markSent(Stage stage, String sentText, long uptimeMs) {
             Set<String> emojis = sentText == null || sentText.isEmpty() ? null : FoodEmoji.extractEmojis(sentText);
             model = model.sent(stage, emojis, pickupLeg);
+            if (sentText != null && !storeName.isEmpty()
+                    && sentText.toLowerCase(Locale.US).contains(storeName.toLowerCase(Locale.US))) {
+                model = model.mark(DeliveryModel.Mark.NAMED_STORE, stage);
+            }
             manualStage = null;
         }
 
@@ -2824,6 +2865,8 @@ final class CustomerMessages {
         void clear() {
             active = false;
             seed = 0;
+            salt = 0;
+            restored = false;
             freshAcceptAt = -1;
             nextStop = false;
             stepNoted.clear();
@@ -2866,7 +2909,42 @@ final class CustomerMessages {
             clear();
             active = true;
             seed = Math.abs(uptimeMs / 1_000L);
+            salt = new java.security.SecureRandom().nextLong();
         }
+
+        /** What went to whom on this delivery, with no name in it, for a restart of the app (0.7.31); "" for none. */
+        String save() {
+            return !active ? "" : salt + ";" + pickupLeg + ";" + (stacked ? 1 : 0) + ";" + model.save(salt);
+        }
+
+        /**
+         * Takes back what {@link #save} wrote before the app restarted: only what went and to which code. Where you
+         * are, the store and the customer are read again from Dasher's screen.
+         */
+        boolean restore(String saved, long uptimeMs) {
+            if (active || saved == null || saved.isEmpty()) return false;
+            String[] parts = saved.split(";", 4);
+            DeliveryModel back = parts.length < 4 ? null : DeliveryModel.restore(parts[3]);
+            if (back == null) return false;
+            try {
+                long savedSalt = Long.parseLong(parts[0]);
+                int leg = Integer.parseInt(parts[1]);
+                startNew(uptimeMs);
+                salt = savedSalt;
+                pickupLeg = leg;
+                stacked = "1".equals(parts[2]);
+                model = back;
+                restored = true;
+                return true;
+            } catch (NumberFormatException unreadable) {
+                return false;
+            }
+        }
+
+        /** This delivery's own random number, for the saved codes ({@link DeliveryModel#code}). */
+        private long salt;
+        /** The orders were taken back after a restart: a customer Dasher names may be one of their codes. */
+        private boolean restored;
 
         private DeliveryContext snapshot(long uptimeMs) {
             int waitMins = atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs
@@ -2876,7 +2954,7 @@ final class CustomerMessages {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
                     stacked || model.acceptedDuring > 0, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
                     waitMins, seed, led().sentAny(), led().sent(Stage.WAITING_UPDATE), led().emojis(),
-                    lastProximity, nextStop);
+                    lastProximity, nextStop, led().namedStore());
         }
     }
 }

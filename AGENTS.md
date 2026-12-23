@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.31 (22 December 2026): the message record outlives the process
+
+- `MessageLedgerStore` holds `Tracker.save()`: marks by stage name, never a name or a store. `Tracker.restore` runs in `restoreRestartState`; `DeliveryModel.recognise` turns a "#code" order back into the customer Dasher names. Anything new that must not happen twice belongs in the ledger's marks.
+- Facts of where you are (at the store, left, the store's name) are not saved: Dasher's screen says them again.
+- `Mark.NAMED_STORE`: a sent message named the store, so `placeAgain` says no name.
+
 # 0.7.30 (22 December 2026): the chat's heading, and arrivals behind another app
 
 - Dasher's chat heading is two labels: "Your Customer" (a placeholder, on top) and "First L" under it. `namelessChatTitle` marks a name in the top quarter with ",person"; `greetByName` uses it. Never open Current dash for the name alone.

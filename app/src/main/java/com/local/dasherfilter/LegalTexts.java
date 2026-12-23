@@ -394,7 +394,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.30
+            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.31
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -433,13 +433,19 @@ final class LegalTexts {
             delivery ends, so no message goes to them twice), you turn the switch off, you clear history or screen \
             reading stops (from 0.6.88, a message you approved that the screen going off stopped is kept in memory \
             for at most 10 minutes, to send once the phone is unlocked), and are never written to storage, logs, \
-            history or reports; only your own preferences (on/off, tone, enabled stages, emoji toggle and optional \
-            sign-off first name, and from 0.6.84 the Automate dash steps switch) are saved on the phone, and logs \
-            note only fixed-word stage and step events, never a name. From 0.6.89, when you tap a control in Dasher \
-            during a delivery and Dasher's chat opens right after, the app saves that control's view id on the \
-            phone (Dasher's own code name for the button, such as "chat_button"; never a label, a name or anything \
-            of the customer's) so its sends open the chat the way you did; Clear history removes it, and when no \
-            chat is found the log lists the view ids of the controls Dasher's screen offered.
+            history or reports; from 0.7.31 the app does save on the phone, so that a restart or an update sends no \
+            message twice, which kinds of message (such as hello or arrived) were sent, skipped or started on the \
+            delivery under way and whether one named the store, with each customer as a two-byte code made from \
+            their first name and a random number new for each delivery, which many names share (no name, store, \
+            address or message text; never sent anywhere; deleted when Dasher shows the delivery is over, when you \
+            forget the route, clear history or turn the messages off, and never used more than three hours after it \
+            was written); besides that, only your own preferences (on/off, tone, enabled stages, emoji toggle and \
+            optional sign-off first name, and from 0.6.84 the Automate dash steps switch) are saved on the phone, \
+            and logs note only fixed-word stage and step events, never a name. From 0.6.89, when you tap a control \
+            in Dasher during a delivery and Dasher's chat opens right after, the app saves that control's view id \
+            on the phone (Dasher's own code name for the button, such as "chat_button"; never a label, a name or \
+            anything of the customer's) so its sends open the chat the way you did; Clear history removes it, and \
+            when no chat is found the log lists the view ids of the controls Dasher's screen offered.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \

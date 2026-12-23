@@ -3640,6 +3640,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
                     DecisionLog.clear(this);
                     QualifyingWaitStore.clear(this);
                     ChatControlMemory.clear(this);
+                    MessageLedgerStore.clear(this);
                     // A clean start (the owner, 19 November 2026, after a clear left adopted minimums in place while
                     // Autopilot went back to 100% for its first 20 offers: "Also reset minimums"). Before Autopilot's
                     // clear, so its own jump ("history cleared") is the bar's reason, with no other bar note.

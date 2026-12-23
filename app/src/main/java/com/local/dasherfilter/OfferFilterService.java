@@ -2176,6 +2176,12 @@ public final class OfferFilterService extends AccessibilityService {
             previousCountdownAt = at;
             DiagnosticLog.log(this, "takeover", "earlier offer left to you after screen reading restarted; no tap authority restored");
         }
+        // The messages that went before the restart (0.7.31): none goes twice because the app was updated.
+        if (CustomerMessageStore.tracking(this)
+                && messageTracker.restore(MessageLedgerStore.load(this), SystemClock.uptimeMillis())) {
+            loggedPickupLeg = messageTracker.pickupLeg();
+            DiagnosticLog.log(this, "messages", "the app restarted during a delivery: which messages went is known");
+        }
     }
 
     /**
@@ -3871,6 +3877,8 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private void scheduleMessageCadence(long now) {
+        // Every change of what went, was skipped or was started passes here (0.7.31).
+        saveMessageLedger();
         scanner.removeCallbacks(messageCadenceTick);
         if (stopped || messageSend != null || !messageTracker.isActive()
                 || !CustomerMessageStore.tracking(this) || !Consent.accepted(this)) {
@@ -3899,6 +3907,7 @@ public final class OfferFilterService extends AccessibilityService {
                 service.cancelMessageSend("disabled", false);
                 service.endHeld();
                 service.earlierCustomers.clear();
+                MessageLedgerStore.clear(service);
                 service.scanner.removeCallbacks(service.messageCadenceTick);
                 service.messageTracker.clear();
                 service.deliveryLocation.clear();
@@ -3923,6 +3932,7 @@ public final class OfferFilterService extends AccessibilityService {
             service.cancelMessageSend("cleared", false);
             service.endHeld();
             service.earlierCustomers.clear();
+            MessageLedgerStore.clear(service);
             service.namelessOffUntil = -1;
             service.scanner.removeCallbacks(service.messageCadenceTick);
             service.scanner.removeCallbacks(service.dashFlowTick);
@@ -4028,6 +4038,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (orders != null) DiagnosticLog.log(this, "dashflow", orders);
         scheduleMessageCadence(now);
         maybeAutoStep(labels, now);
+        saveMessageLedger();
         // A step whose stage is still settling runs the moment it has (0.6.93), not at the next 3 s tick.
         long settle = messageTracker.nextStepInMs(now);
         if (messageSend == null && settle > 0 && dashFlowReady()) {
@@ -4039,6 +4050,12 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** The tracker's pickup legs as last logged: a stacked delivery's next pickup is logged once (0.6.88). */
     private int loggedPickupLeg;
+
+    private void saveMessageLedger() {
+        if (stopped || !messageTracker.isActive() || !CustomerMessageStore.tracking(this)
+                || !Consent.accepted(this)) return;
+        MessageLedgerStore.save(this, messageTracker.save());
+    }
 
     private void notePickupLeg() {
         int leg = messageTracker.pickupLeg();
@@ -12553,6 +12570,7 @@ public final class OfferFilterService extends AccessibilityService {
                 DiagnosticLog.log(this, "route", "stored route cleared: " + end + "; no delivery marker");
             }
             ActiveRouteStore.clear(this);
+            MessageLedgerStore.clear(this);
             // Do not let a "Dash" menu/chat label wipe an active customer-message send unless the dash truly ended.
             if (messageSend == null || (!messageSend.returning && !messageSend.navigating
                     && OfferEvidence.isDashOver(scan.text))) {

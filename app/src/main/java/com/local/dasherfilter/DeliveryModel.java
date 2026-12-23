@@ -36,7 +36,9 @@ final class DeliveryModel {
         /** Automate dash steps started on it (sent or not, never started again for this customer). */
         STARTED,
         /** Automate dash steps could not send it: its card shows instead. */
-        GAVE_UP
+        GAVE_UP,
+        /** The message sent named the store (0.7.31): no later one to this customer names it again. */
+        NAMED_STORE
     }
 
     /** Where an order is, as Dasher's screens and GPS showed it; only ever moves forward. */
@@ -95,6 +97,12 @@ final class DeliveryModel {
         /** Sent or skipped: its message is settled. */
         boolean settled(CustomerMessages.Stage stage) {
             return sent(stage) || dismissed(stage);
+        }
+
+        /** Whether a message to this customer already named the store. */
+        boolean namedStore() {
+            Set<CustomerMessages.Stage> set = marks.get(Mark.NAMED_STORE);
+            return set != null && !set.isEmpty();
         }
 
         boolean sentAny() {
@@ -402,6 +410,78 @@ final class DeliveryModel {
         }
         while (next.size() > MAX_KEPT) next.remove(next.keySet().iterator().next());
         return Collections.unmodifiableMap(next);
+    }
+
+    // ---- The record kept across a restart (0.7.31, MessageLedgerStore) ----
+
+    /**
+     * {@code key}'s customer as saved: "#" and two bytes of a digest with the delivery's own random {@code salt}, so
+     * the phone's storage holds no name and many names share each code. "" stays "", and a code stays itself.
+     */
+    static String code(String key, long salt) {
+        if (key == null || key.isEmpty() || key.startsWith("#")) return key == null ? "" : key;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((salt + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return String.format(Locale.US, "#%02x%02x", digest[0] & 0xff, digest[1] & 0xff);
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            return "#none";
+        }
+    }
+
+    /** The marks of every order, the followed one first: "accepted;arrived leg;order;order...". */
+    String save(long salt) {
+        StringBuilder out = new StringBuilder().append(acceptedDuring).append(';').append(arrivedLeg);
+        List<Order> all = new ArrayList<>();
+        all.add(current);
+        all.addAll(kept.values());
+        for (Order order : all) {
+            out.append(';').append(code(order.key, salt)).append(',').append(order.acknowledged ? 1 : 0);
+            for (Mark mark : Mark.values()) {
+                Set<CustomerMessages.Stage> set = order.ledger.marks.get(mark);
+                if (set == null) continue;
+                for (CustomerMessages.Stage stage : set) {
+                    out.append(',').append(mark.name()).append('=').append(stage.name());
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    /** What {@link #save} wrote, its customers still codes ({@link #recognise}); null when it does not read. */
+    static DeliveryModel restore(String saved) {
+        try {
+            String[] parts = saved.split(";");
+            Order followed = null;
+            Map<String, Order> others = Collections.emptyMap();
+            for (int i = 2; i < parts.length; i++) {
+                String[] fields = parts[i].split(",");
+                Ledger ledger = Ledger.EMPTY;
+                for (int f = 2; f < fields.length; f++) {
+                    int eq = fields[f].indexOf('=');
+                    ledger = ledger.with(Mark.valueOf(fields[f].substring(0, eq)),
+                            CustomerMessages.Stage.valueOf(fields[f].substring(eq + 1)));
+                }
+                Order order = Order.of(fields[0]).withLedger(ledger);
+                if ("1".equals(fields[1])) order = order.acknowledge();
+                if (followed == null) followed = order;
+                else others = put(others, order, null);
+            }
+            return followed == null ? null : new DeliveryModel(others, followed, Integer.parseInt(parts[0]),
+                    Integer.parseInt(parts[1]));
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /** {@code name}, read on Dasher's screen after a restart: the order saved under their code is theirs again. */
+    DeliveryModel recognise(String name, long salt) {
+        String key = keyOf(name);
+        if (key.isEmpty() || knows(name)) return this;
+        String code = code(key, salt);
+        if (code.equals(current.key)) return withCurrent(current.renamed(key));
+        Order order = kept.get(code);
+        return order == null ? this : with(put(kept, order.renamed(key), code), current, acceptedDuring, arrivedLeg);
     }
 
     /**

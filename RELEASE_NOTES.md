@@ -1,3 +1,12 @@
+## 0.7.31 — An update forgets no message, and the store is named once
+
+Version 0.7.31 (code 223) answers the owner, 22 December 2026: "New version just sent an erroneous second at the store message after updating mid-dash. And also, it's using the restaurant name redundantly in the message conversation."
+
+- Which messages went was kept in memory only, so the update forgot it, and the arrived message went again 11 seconds after the app came back. It is now kept on the phone until the delivery is over, with no name in it: each customer is a short code. A replay of that restart sends the message again on 0.7.30 and nothing now.
+- The store is named once in a chat. After that: "Made it to the pickup spot!", "They're still getting it ready".
+- Updating to this version during a delivery can still repeat one message, since 0.7.30 kept no record: install it between orders. Later updates are covered.
+- Privacy 0.7.31 says what is kept; notice kept, and LegalTextsTest's version pin follows.
+
 ## 0.7.30 — The name from the chat, and an arrival that waits for Dasher
 
 Version 0.7.30 (code 222) answers the owner, 22 December 2026: "failed to leave gps automatically on store arrival" and "took too many steps to learn customer name when sending acknowledgement. it's on the message screen".
