@@ -6605,11 +6605,21 @@ public final class OfferFilterService extends AccessibilityService {
         if (chatComposerReady && !session.tappedSend) {
             ChatTitle title = chatTitle(session, scan);
             long settledAt = session.lastNavTapAt < 0 ? 0 : session.lastNavTapAt + CustomerMessageSender.CHAT_OPEN_SETTLE_MS;
+            // Quicker where the title must show the customer's own name (0.7.35).
+            boolean nameDecides = session.nameDecides();
+            long okSettledAt = nameDecides && session.lastNavTapAt >= 0
+                    ? Math.max(session.lastNavTapAt, session.tapEndedAt) + CustomerMessageSender.NAMED_CHAT_OPEN_SETTLE_MS
+                    : settledAt;
+            // A hidden name's chat now showing one person: the tap's own wait stays, the second read may come sooner.
+            boolean personShown = session.nameless && !session.stacked && !session.viaDash && session.helloRows <= 1
+                    && title.counts.endsWith(",person");
+            long titleGap = nameDecides || personShown ? CustomerMessageSender.NAMED_TITLE_SETTLE_MS
+                    : CustomerMessageSender.TITLE_SETTLE_MS;
             // A tap since the title was read (another chat, or the same one moved on), or a message box in another
             // window, means the chat is read afresh.
-            if (session.titleOkSince >= 0 && session.titleOkSince < settledAt) session.titleOkSince = -1;
+            if (session.titleOkSince >= 0 && session.titleOkSince < okSettledAt) session.titleOkSince = -1;
             if (session.titleBadSince >= 0 && session.titleBadSince < settledAt) session.titleBadSince = -1;
-            if (session.titleVerified && (session.titleVerifiedAt < settledAt
+            if (session.titleVerified && (session.titleVerifiedAt < okSettledAt
                     || scan.chatInput.getWindowId() != session.titleWindowId)) {
                 session.titleVerified = false;
                 session.titleVerifiedAt = -1;
@@ -6626,17 +6636,17 @@ public final class OfferFilterService extends AccessibilityService {
                         cancelMessageSend("wrong_chat_after_paste (pasted before its title was checked)", true);
                         return;
                     }
-                    if (now < settledAt) {
-                        scheduleMessageSendTick(settledAt - now);
+                    if (now < okSettledAt) {
+                        scheduleMessageSendTick(okSettledAt - now);
                         return;
                     }
                     if (session.titleOkSince < 0) {
                         session.titleOkSince = now;
-                        scheduleMessageSendTick(CustomerMessageSender.TITLE_SETTLE_MS);
+                        scheduleMessageSendTick(titleGap);
                         return;
                     }
-                    if (now - session.titleOkSince < CustomerMessageSender.TITLE_SETTLE_MS) {
-                        scheduleMessageSendTick(session.titleOkSince + CustomerMessageSender.TITLE_SETTLE_MS - now);
+                    if (now - session.titleOkSince < titleGap) {
+                        scheduleMessageSendTick(session.titleOkSince + titleGap - now);
                         return;
                     }
                     // Dasher draws "Your Customer" before the name under it: the first message waits a moment for it.
@@ -6739,20 +6749,28 @@ public final class OfferFilterService extends AccessibilityService {
         if (chatComposerReady && !session.filledText && session.titleVerified) {
             if (CustomerMessageSender.hasExpectedText(scan.chatInput, session.text)) {
                 session.filledText = true;
-                scheduleMessageSendTick(220L);
+                scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
                 return;
             }
             if (!scan.chatInput.isFocused() && !session.focusedInput) {
                 session.focusedInput = true;
                 focusChatInput(scan.chatInput, now);
-                scheduleMessageSendTick(320L);
+                session.focusedAt = SystemClock.uptimeMillis();
+                scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
+                return;
+            }
+            // Focused by the app: pasted once Dasher shows it so, or the old wait is over.
+            if (!scan.chatInput.isFocused() && session.focusedAt >= 0
+                    && now - session.focusedAt < CustomerMessageSender.FOCUS_WAIT_MS) {
+                scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
                 return;
             }
             boolean pasted = pasteChatInput(session, scan.chatInput, now);
             session.fillRetries++;
             if (pasted) {
                 session.filledText = true;
-                scheduleMessageSendTick(260L);
+                session.pastedAt = SystemClock.uptimeMillis();
+                scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
                 return;
             }
             if (!session.focusedInput) {
@@ -6773,6 +6791,12 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.filledText && !session.tappedSend) {
             boolean textConfirmed = scan.chatInput != null
                     && CustomerMessageSender.hasExpectedText(scan.chatInput, session.text);
+            // Never pasted again while the first may still be on its way in: that would double the message.
+            if (scan.chatInput != null && !textConfirmed && session.pastedAt >= 0
+                    && now - session.pastedAt < CustomerMessageSender.PASTE_WAIT_MS) {
+                scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
+                return;
+            }
             if (scan.chatInput != null && !textConfirmed) {
                 if (!scan.chatInput.isFocused() && !session.focusedInput) {
                     session.focusedInput = true;
@@ -6787,7 +6811,8 @@ public final class OfferFilterService extends AccessibilityService {
                         focusChatInput(scan.chatInput, now);
                     }
                     pasteChatInput(session, scan.chatInput, now);
-                    scheduleMessageSendTick(280L);
+                    session.pastedAt = SystemClock.uptimeMillis();
+                    scheduleMessageSendTick(CustomerMessageSender.SIGNAL_MS);
                     return;
                 }
             }
@@ -6913,6 +6938,7 @@ public final class OfferFilterService extends AccessibilityService {
                     session.navTaps++;
                     session.navDepth++;
                     session.openedChatNav = true;
+                    session.tapEndedAt = SystemClock.uptimeMillis();
                     session.threadNamed |= threadTap;
                     session.loneTap = lone != null && directTarget.equals(lone)
                             && !scan.inCustomerRow(directTarget, session.helloRow);
@@ -7047,6 +7073,7 @@ public final class OfferFilterService extends AccessibilityService {
                     if (chosen == bestThread) {
                         ownChatTapAt = now;
                         session.openedChatNav = true;
+                        session.tapEndedAt = SystemClock.uptimeMillis();
                         session.threadNamed = true;
                     }
                     session.forgetChatTitle();
@@ -7157,13 +7184,18 @@ public final class OfferFilterService extends AccessibilityService {
         }
 
         // Wait briefly after Send so Dasher dispatches the message cleanly before closing chat.
+        // Its box empty again says it did (0.7.35).
+        boolean took = scan.chatInput != null && !CustomerMessageSender.hasExpectedText(scan.chatInput, session.text)
+                && now - session.sentAt >= CustomerMessageSender.SENT_SHOWN_MS;
         long postSendWait = CustomerMessageSender.POST_SEND_SETTLE_MS - (now - session.sentAt);
-        if (postSendWait > 0) {
-            scheduleMessageSendTick(Math.max(150L, postSendWait));
+        if (postSendWait > 0 && !took) {
+            scheduleMessageSendTick(Math.min(postSendWait, CustomerMessageSender.SIGNAL_MS));
             return;
         }
         // Count a real screen exit as soon as the chat composer disappears (keyboard-only Back keeps chatInput visible).
-        if (session.sawInputBeforeLastBack && scan.chatInput == null) {
+        // Only once Back has had its time: a half-drawn screen shows no box either (0.7.35).
+        if (session.sawInputBeforeLastBack && scan.chatInput == null
+                && now - session.lastBackAt >= CustomerMessageSender.BACK_SETTLE_MS) {
             session.screenExits++;
             session.sawInputBeforeLastBack = false;
         }
@@ -7209,7 +7241,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.lastBackAt >= 0) {
             long backWait = CustomerMessageSender.BACK_SETTLE_MS - (now - session.lastBackAt);
             if (backWait > 0) {
-                scheduleMessageSendTick(Math.max(150L, backWait));
+                scheduleMessageSendTick(Math.min(backWait, CustomerMessageSender.RECHECK_MS));
                 return;
             }
         }
@@ -7239,7 +7271,8 @@ public final class OfferFilterService extends AccessibilityService {
             session.lastBackAt = now;
             session.sawInputBeforeLastBack = hadInput;
             if (!hadInput) session.screenExits++;
-            scheduleMessageSendTick(CustomerMessageSender.BACK_SETTLE_MS);
+            // Looked at sooner; another Back still waits its full time.
+            scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
         } else {
             completeMessageSend("return_back_unavailable");
         }
@@ -7252,7 +7285,11 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
         messagePrompt = null;
         scheduleMessageCadence(now);
-        DiagnosticLog.log(this, "messages", "customer message sent: stage=" + session.stage.name()
+        DiagnosticLog.log(this, "messages", "customer message sent " + (now - session.beganAt) / 100 / 10.0
+                + " s after it began (chat opened at "
+                + (session.lastNavTapAt < 0 ? "-" : String.valueOf((session.lastNavTapAt - session.beganAt) / 100 / 10.0))
+                + ", checked at " + (session.titleVerifiedAt - session.beganAt) / 100 / 10.0 + "): stage="
+                + session.stage.name()
                 + " (navDepth=" + session.navDepth + ",exitedNav=" + session.exitedNavigation
                 + ",scrolls=" + session.totalScrolls + ")");
         onMain(() -> Toast.makeText(this, "Message sent.", Toast.LENGTH_SHORT).show());
@@ -7265,8 +7302,8 @@ public final class OfferFilterService extends AccessibilityService {
             scheduleMessageSendTick(CustomerMessageSender.POST_SEND_SETTLE_MS);
             syncOverlay();
         } else if (session.navDepth > 0 || session.exitedNavigation || session.wantsDirections) {
-            session.startReturn(now);
-            scheduleMessageSendTick(CustomerMessageSender.POST_SEND_SETTLE_MS);
+            session.startReturn(SystemClock.uptimeMillis());
+            scheduleMessageSendTick(CustomerMessageSender.SENT_SHOWN_MS);
             syncOverlay();
         } else {
             completeMessageSend("sent_in_place");

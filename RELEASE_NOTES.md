@@ -1,3 +1,13 @@
+## 0.7.35 — Messages go out sooner
+
+Version 0.7.35 (code 227) answers the owner, 22 December 2026: "yes speed up the message sending too".
+
+- A send was a row of fixed waits, each run in full even when Dasher was ready. Focusing the box, pasting, Send and the way back now look every 0.1 to 0.2 s and go on once the screen shows it worked. The old wait stays as the longest.
+- The chat's title is still read twice before anything is pasted, and once more before Send. For a named customer alone on the delivery, the first read may come 0.3 s after the chat was opened (was 0.8 s) and the second 0.2 s later (was 0.6 s): only that customer's own name passes. Where Dasher hides the name, only the second read is sooner, and only once the chat shows one person's name. Stacked orders, add-ons and chats reached by Current dash keep the full waits.
+- The text is never pasted again within 0.4 s of a paste, so a slow one cannot be doubled (the old wait was about 0.3 s).
+- The log says how long a send took, and when the chat was opened and checked.
+- Not yet seen on a phone.
+
 ## 0.7.34 — Every dash step sooner
 
 Version 0.7.34 (code 226) answers the owner, 22 December 2026: "the moment it put the badge up was seconds after I hit accept", and, offered an earlier badge, "no that's a symptom" and "not just that step". The delay was in what every step waits on.

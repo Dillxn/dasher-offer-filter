@@ -26,7 +26,7 @@ final class CustomerMessageSender {
     /** Total wall-time budget for locating chat, entering text, and tapping Send. */
     static final long DEADLINE_MS = 18_000L;
     /** Poll interval while waiting for Dasher's chat screen, text box, Send button, or return transition. */
-    static final long RECHECK_MS = 320L;
+    static final long RECHECK_MS = 220L;
     /**
      * A chat's title must read as the recipient's on two reads this far apart before anything is pasted (0.6.85), so a
      * chat still loading, which may show the last chat's name for a moment, is never taken for the recipient's.
@@ -34,6 +34,18 @@ final class CustomerMessageSender {
     static final long TITLE_SETTLE_MS = 600L;
     /** A chat's title read sooner than this after the last tap (the one that opened it) does not count. */
     static final long CHAT_OPEN_SETTLE_MS = 800L;
+    /**
+     * The same two waits where the title must show the customer's own name (0.7.35): a chat still
+     * loading then shows another name, which never passes, so two agreeing reads need less time apart.
+     */
+    static final long NAMED_TITLE_SETTLE_MS = 200L;
+    static final long NAMED_CHAT_OPEN_SETTLE_MS = 300L;
+    /** How often a step waiting for the screen to show it worked looks again; its old fixed wait stays the longest. */
+    static final long SIGNAL_MS = 100L;
+    static final long FOCUS_WAIT_MS = 320L;
+    static final long PASTE_WAIT_MS = 400L;
+    /** After Send, with Dasher's message box empty again: it took the message. */
+    static final long SENT_SHOWN_MS = 250L;
     /** Names a chat's part of the screen may show; one with more is never taken for the recipient's. */
     static final int MAX_CHAT_NAMES = 64;
     /** Wait time with zero navigation or scroll progress before stopping cleanly. */
@@ -341,6 +353,18 @@ final class CustomerMessageSender {
          * tapped only while it still reads so.
          */
         boolean titleVerified;
+        /** When the app's last tap in this send ended, and when the box was focused and pasted into (0.7.35). */
+        long tapEndedAt = -1;
+        long focusedAt = -1;
+        long pastedAt = -1;
+
+        /**
+         * Whether only this customer's own name lets a chat through: a named customer, alone on the delivery. Hidden
+         * names, stacked orders (two may share a first name) and chats reached by Current dash keep the longer check.
+         */
+        boolean nameDecides() {
+            return !nameless && !stacked && !viaDash && !newOrder && !addOn && !recipient.isEmpty();
+        }
         long titleVerifiedAt = -1;
         /** The window the checked chat's message box was in: a box in another window is another chat. */
         int titleWindowId = -1;

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.35 (22 December 2026): a send goes on by what Dasher shows
+
+- Waits in a send are ceilings (`FOCUS_WAIT_MS`, `PASTE_WAIT_MS`, `POST_SEND_SETTLE_MS`, `BACK_SETTLE_MS`), looked at every `SIGNAL_MS` or `RECHECK_MS`. Never paste again before `PASTE_WAIT_MS`: `hasExpectedText` passes a doubled text.
+- The two title reads and the one before Send stay. Only `Session.nameDecides` may shorten the wait after the tap: a stale title could pass where no name is asked for.
+
 # 0.7.34 (22 December 2026): step delays are in the shared path, not in each step
 
 - Pure label functions go through `LabelMemo`; never memoize anything that depends on more than the label. `clearAll` runs on every read that is neither an offer nor a delivery.
