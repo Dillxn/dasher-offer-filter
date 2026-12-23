@@ -139,7 +139,7 @@ final class DashTrace {
     private static String delivery(DashDecision.Delivery d) {
         return flags(d.active, d.automating, d.manual, d.newOrder, d.leftPickup, d.atStore, d.stacked) + "_"
                 + flags(d.named, d.namesHidden, d.arrivedThisVisit, d.sameStoreNext, d.screenAtStore,
-                        d.screenAtDropoff, d.driveSeen) + "_"
+                        d.screenAtDropoff, d.driveSeen, d.nextDrop) + "_"
                 + flags(d.acknowledge, d.greeting, d.onTheWayOn, d.autoSend, d.gpsAtStore, d.gpsNearCustomer,
                         d.gpsDriven) + "_"
                 + sent(d.hello) + "_" + sent(d.arrived) + "_" + sent(d.onTheWay) + "_n" + d.acceptedDuring + "_"
@@ -153,7 +153,7 @@ final class DashTrace {
     }
 
     private static String route(DashDecision.RouteFacts r) {
-        return flags(r.named, r.stacked, r.addOn, r.namelessHello, r.stackHello, r.awaitName) + "_" + r.onScreen
+        return flags(r.named, r.stacked, r.addOn, r.namelessHello, r.stackHello, r.awaitName, r.oneStore) + "_" + r.onScreen
                 + "_n" + r.hiddenRows + "_n" + r.maxStackRows + "_y" + capped(r.userChatAge);
     }
 
@@ -223,6 +223,7 @@ final class DashTrace {
         d.screenAtStore = on(p[1], 4);
         d.screenAtDropoff = on(p[1], 5);
         d.driveSeen = on(p[1], 6);
+        d.nextDrop = on(p[1], 7);
         d.acknowledge = on(p[2], 0);
         d.greeting = on(p[2], 1);
         d.onTheWayOn = on(p[2], 2);
@@ -249,7 +250,10 @@ final class DashTrace {
     }
 
     private static DashDecision.RouteFacts readRoute(String[] p) {
-        return new DashDecision.RouteFacts(number(p[4]), on(p[0], 0), DashDecision.OnScreen.valueOf(p[1]), on(p[0], 1),
-                on(p[0], 2), (int) number(p[2]), on(p[0], 3), on(p[0], 4), (int) number(p[3]), on(p[0], 5));
+        DashDecision.RouteFacts r = new DashDecision.RouteFacts(number(p[4]), on(p[0], 0),
+                DashDecision.OnScreen.valueOf(p[1]), on(p[0], 1), on(p[0], 2), (int) number(p[2]), on(p[0], 3),
+                on(p[0], 4), (int) number(p[3]), on(p[0], 5));
+        r.oneStore = on(p[0], 6);
+        return r;
     }
 }

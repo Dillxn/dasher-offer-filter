@@ -212,6 +212,9 @@ final class DashDecision {
         final int maxStackRows;
         final boolean awaitName;
 
+        /** A stack picked up at one store, shown on its pickup screen, which names no one (0.7.37). */
+        boolean oneStore;
+
         RouteFacts(long userChatAge, boolean named, OnScreen onScreen, boolean stacked, boolean addOn, int hiddenRows,
                    boolean namelessHello, boolean stackHello, int maxStackRows, boolean awaitName) {
             this.userChatAge = userChatAge;
@@ -248,7 +251,9 @@ final class DashDecision {
         if (f.userChatAge >= 0 && f.userChatAge < USER_CHAT_MS) {
             return new Route(RouteKind.CARD, 0, "you opened the customer's chat yourself under 2 minutes ago");
         }
-        boolean stale = f.named && !f.addOn && (f.stacked ? f.onScreen != OnScreen.SAME : f.onScreen == OnScreen.OTHER);
+        boolean stale = f.named && !f.addOn && (f.stacked
+                ? f.onScreen != OnScreen.SAME && !(f.oneStore && f.onScreen == OnScreen.NONE)
+                : f.onScreen == OnScreen.OTHER);
         if (!f.named && (f.namelessHello || f.stackHello)) {
             int rows = f.stackHello ? Math.min(f.hiddenRows, f.maxStackRows) : 1;
             return new Route(RouteKind.NAMELESS, Math.max(1, rows), "");
@@ -357,6 +362,8 @@ final class DashDecision {
         boolean screenAtStore;
         boolean screenAtDropoff;
         boolean driveSeen;
+        /** The customer before this one has just been dropped off: this one's own drive starts here (0.7.37). */
+        boolean nextDrop;
         Sent hello = new Sent(false, false, false);
         Sent arrived = new Sent(false, false, false);
         Sent onTheWay = new Sent(false, false, false);
@@ -385,6 +392,10 @@ final class DashDecision {
         }
 
         boolean onTheWayPassed() {
+            if (nextDrop) {
+                return gpsNearCustomer || stageAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
+                        || screenAtDropoff;
+            }
             return gpsNearCustomer || gpsDriven || onTheWayAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
                     || screenAtDropoff;
         }

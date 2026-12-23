@@ -2539,7 +2539,9 @@ public final class OfferFilterService extends AccessibilityService {
     private void noteDasherWindow(AccessibilityEvent event, long at) {
         CharSequence named = event.getClassName();
         if (named != null && named.length() > 0) directionsWindow(named.toString(), event.getWindowId(), at);
-        if (named != null && named.toString().endsWith("Activity") && !frameworkClass(named.toString())) {
+        // "CameraReceiptVerificationActivityV2" too (0.7.37): unseen until then, so steps acted behind the camera.
+        if (named != null && DASHER_ACTIVITY.matcher(shortClass(named.toString())).matches()
+                && !frameworkClass(named.toString())) {
             String before = dasherFront;
             dasherFront = shortClass(named.toString());
             dasherFrontAt = at;
@@ -4316,6 +4318,8 @@ public final class OfferFilterService extends AccessibilityService {
      * store, say) is a screen of yours: no step acts over it.
      */
     private volatile String dasherFront = "";
+    private static final java.util.regex.Pattern DASHER_ACTIVITY =
+            java.util.regex.Pattern.compile("\\w*Activity(?:V?\\d+)?");
     private volatile long dasherFrontAt = -1;
     private String deliveryActivity = "";
     private long deliveryReadAt = -1;
@@ -4894,6 +4898,19 @@ public final class OfferFilterService extends AccessibilityService {
             hiddenAs = recipient;
             recipient = "";
         }
+        // Two customers of one accepted offer, one store (0.7.37): its pickup screen names neither, and "on my way" and
+        // "at the store" are true for both. Only from that screen; the chat's title must still name the recipient.
+        boolean oneStore = stacked && !recipient.isEmpty() && onScreen.isEmpty() && rows == 0
+                && messageTracker.oneStoreForAll() && (step.stage == CustomerMessages.Stage.GREETING
+                        || step.stage == CustomerMessages.Stage.ARRIVED);
+        if (oneStore && !(routeShown && CustomerMessages.isPickupScreen(shown)
+                && CustomerMessages.customerNamesOn(shown).isEmpty())) {
+            if (!routeShown || CustomerMessages.customerNamesOn(shown).isEmpty()) {
+                scheduleDashFlow(now);
+                return;
+            }
+            oneStore = false;
+        }
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
@@ -4903,6 +4920,7 @@ public final class OfferFilterService extends AccessibilityService {
                         : onScreen.equalsIgnoreCase(recipient) ? DashDecision.OnScreen.SAME : DashDecision.OnScreen.OTHER,
                 stacked, addOn, rows, namelessHelloAllowed(step.stage, now) || !hiddenAs.isEmpty(), stackHello, MAX_STACK_HELLOS,
                 DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
+        facts.oneStore = oneStore;
         DashDecision.Route route = DashDecision.route(facts);
         traceFlow(labels, situation, messageTracker.lastDelivery(), facts);
         if (route.kind == DashDecision.RouteKind.WAIT_NAME && step.stage == CustomerMessages.Stage.ARRIVED
@@ -5404,6 +5422,31 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("arrive_stopped_screen");
             return;
         }
+        // Dasher's order sheet may be a window of its own, the main one showing next to nothing (0.7.37).
+        if (scan.arrivedButton == null && !CustomerMessages.isPickupScreen(scan.text)
+                && !directionsShown(withParts(scan))) {
+            boolean found = false;
+            for (Scan other : dasherElsewhere(look)) {
+                if (other.arrivedButton == null && !CustomerMessages.isPickupScreen(other.text)) continue;
+                scan = other;
+                found = true;
+                break;
+            }
+            if (found) {
+                if (!session.arriveElsewhere) DiagnosticLog.log(this, "dashflow", "the pickup is in another of "
+                        + "Dasher's windows: read there");
+                session.arriveElsewhere = true;
+            } else if (session.arriveBlankSince < 0) {
+                session.arriveBlankSince = now;
+            } else if (!session.arriveBlankNoted && now - session.arriveBlankSince >= 4_000L) {
+                session.arriveBlankNoted = true;
+                logArrivalSaw(scan);
+                DiagnosticLog.log(this, "dashflow", "the arrival step finds nothing to tap; " + dasherShows(scan, look));
+                DashSummary.dashStep(this, "arrival: nothing to tap found", true);
+            }
+        } else {
+            session.arriveBlankSince = -1;
+        }
         if (CustomerMessages.isAtStoreScreen(scan.text)) {
             DiagnosticLog.log(this, "dashflow", "Dasher shows you at the store (" + session.arrivedTaps
                     + " tap(s) on Arrived at store, " + session.arriveExits + " way(s) out of directions)");
@@ -5531,6 +5574,14 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         AccessibilityWindowInfo active = look == null ? null : look.activeApp;
+        if (!session.arriveAwayNoted && now - session.beganAt >= 4_000L) {
+            session.arriveAwayNoted = true;
+            DiagnosticLog.log(this, "dashflow", "the arrival step cannot read Dasher: "
+                    + (coverNoted.isEmpty() ? active == null ? "no app is active" : isOwnWindow(active.getId())
+                            ? "Offer Filter's own window is active" : "another window is active" : coverNoted)
+                    + " (" + readWin + ")");
+            DashSummary.dashStep(this, "arrival: Dasher not readable", true);
+        }
         if (active == null || isOwnWindow(active.getId())) return;
         AccessibilityNodeInfo root;
         try {
@@ -5911,6 +5962,91 @@ public final class OfferFilterService extends AccessibilityService {
         AccessibilityNodeInfo root = look.roots.containsKey(topApp) ? look.roots.get(topApp)
                 : windowRoot(topApp, true);
         return isDasher(root) ? root : null;
+    }
+
+    /**
+     * Dasher's other windows (its sheets and dialogs), front-most first, two at most: never an offer, its question or
+     * an account screen.
+     */
+    private List<Scan> dasherElsewhere(Look look) {
+        List<Scan> found = new ArrayList<>();
+        if (look == null || look.windows == null) return found;
+        List<AccessibilityWindowInfo> others = new ArrayList<>();
+        for (AccessibilityWindowInfo window : look.windows) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || isOwnWindow(window.getId())
+                    || window == look.dasherWindow
+                    || (look.dasherWindow == null && look.dasherActive && window.isActive())) continue;
+            others.add(window);
+        }
+        others.sort((a, b) -> Integer.compare(b.getLayer(), a.getLayer()));
+        for (AccessibilityWindowInfo window : others) {
+            if (found.size() >= MAX_CONFIRM_WINDOWS) break;
+            AccessibilityNodeInfo root = look.roots.containsKey(window) ? look.roots.get(window)
+                    : windowRoot(window, true);
+            if (root == null || !isDasher(root)) continue;
+            Scan one = read(root, MAX_SCAN_NODES, null);
+            if (PersonalText.hardAccountScreen(one.text) || one.accept != null || one.decline != null
+                    || one.acceptLabel || one.declineLabel || DasherScene.showsNewOffer(one.text)
+                    || DeclineConfirmation.isSurface(one.text)) continue;
+            found.add(one);
+        }
+        return found;
+    }
+
+    /** What Dasher shows, window by window, in its own words only ({@link NameTrail#steps}). */
+    private String dasherShows(Scan scan, Look look) {
+        StringBuilder out = new StringBuilder("in front ").append(dasherFront.isEmpty() ? "?" : dasherFront)
+                .append(": ").append(NameTrail.steps(scan.text));
+        for (Scan other : dasherElsewhere(look)) {
+            out.append(" || another window: ").append(NameTrail.steps(other.text)).append(" [")
+                    .append(chatControlShapes(other)).append(']');
+        }
+        return out.toString();
+    }
+
+    /**
+     * The app tapped Dasher's chat control and no chat came (0.7.37; the owner's dash of 23 December 2026: three
+     * hellos each sat on an unchanged screen to the 18 s deadline): tapped once more, then given up in seconds, with
+     * what Dasher showed. True when this read is done.
+     */
+    private boolean chatNotOpened(CustomerMessageSender.Session session, Scan scan, Look look, String screenKey,
+                                  long now) {
+        if (!session.openedChatNav || session.filledText || session.titleVerified || session.lastNavTapAt < 0
+                || scan.chatInput != null || session.viaDash) return false;
+        long since = now - session.lastNavTapAt;
+        boolean unchanged = screenKey.equals(session.chatTapScreen) && !ChatControlMemory.chatWindow(dasherFront);
+        if (since < (unchanged ? CHAT_TAP_UNANSWERED_MS : CHAT_BOX_LATEST_MS)) return false;
+        if (!unchanged && !session.automatic) return false;
+        DiagnosticLog.log(this, "messages", (unchanged ? "the tap on Dasher's chat control (" + session.chatTapControl
+                + ") changed nothing in " : "Dasher's chat control opened no message box in ") + since + " ms; "
+                + dasherShows(scan, look));
+        // A pop-up beside the unchanged screen is what the tap opened: never tapped again under it.
+        boolean popup = unchanged && !dasherElsewhere(look).isEmpty();
+        if (unchanged && !popup && session.chatRetaps < 1) {
+            session.chatRetaps++;
+            session.openedChatNav = false;
+            session.tappedScreenNavKeys.remove(session.chatTapKey);
+            return false;
+        }
+        // Nothing of Dasher's was opened, so nothing is left to step back out of.
+        if (unchanged && !popup) session.openedChatNav = false;
+        cancelMessageSend(unchanged && !popup ? "chat_did_not_open" : "no_message_box", true);
+        return true;
+    }
+
+    /** Dasher's chat came up 1.3 s after a tap at the slowest reports showed. */
+    private static final long CHAT_TAP_UNANSWERED_MS = 1_800L;
+    private static final long CHAT_BOX_LATEST_MS = 8_000L;
+
+    private static String controlShape(AccessibilityNodeInfo node) {
+        try {
+            CharSequence id = node.getViewIdResourceName();
+            CharSequence kind = node.getClassName();
+            return (kind == null ? "?" : shortClass(kind.toString()))
+                    + (id == null ? "" : "#" + ChatControlMemory.entry(id.toString()).replaceAll("[0-9]", "#"));
+        } catch (RuntimeException gone) {
+            return "?";
+        }
     }
 
     /**
@@ -6945,6 +7081,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             session.lastScrollScreenKey = "";
         }
+        if (chatNotOpened(session, scan, look, screenKey, now)) return;
 
         // Step 3a: Direct visible chat button -> Call-adjacent chat icon -> customer row inside Messages/Contact sheet.
         // Only controls that can reach the recipient: one naming someone else is never tapped, nor an unnamed one on a
@@ -7018,6 +7155,9 @@ public final class OfferFilterService extends AccessibilityService {
                     session.lastTapScreenKey = screenKey;
                     session.lastTapIncrementedDepth = true;
                     session.tappedScreenNavKeys.add(screenKey + "|" + directKey);
+                    session.chatTapScreen = screenKey;
+                    session.chatTapKey = screenKey + "|" + directKey;
+                    session.chatTapControl = controlShape(directTarget);
                     session.resetScreenExploration();
                     scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
                 } else {
@@ -7782,6 +7922,8 @@ public final class OfferFilterService extends AccessibilityService {
                     ? "Couldn't enter message in chat."
                     : reason.startsWith("send_click_refused")
                     ? "Couldn't tap Send in chat."
+                    : reason.startsWith("chat_did_not_open") || reason.startsWith("no_message_box")
+                    ? "Dasher's chat didn't open."
                     : reason.startsWith("chat_open_refused")
                     ? "Couldn't open Dasher's chat."
                     : reason.startsWith("account_screen")
@@ -13435,6 +13577,8 @@ public final class OfferFilterService extends AccessibilityService {
             OfferSnapshot route = accepted.routeAfter != null ? accepted.routeAfter : accepted.acceptedOffer;
             messageTracker.onOfferAccepted(lastOfferStore, route == null ? null : route.stops,
                     route != null && route.itemCountApplicable, SystemClock.uptimeMillis());
+            // An add-on's stops may be three as well, from two stores.
+            if (accepted.addOn) messageTracker.notOneStore();
         }
         status("Acceptance observed.");
     }

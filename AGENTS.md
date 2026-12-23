@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.37 (23 December 2026): two customers, one store
+
+- A step's deadline is ended by `messageSendTick` before the step's own code sees it, so a log line written only at the deadline never appears. Note what a stuck step sees while it is stuck.
+- Open: what Dasher's chat button does on a two-customer pickup screen ("changed nothing in" / "opened no message box in" lines), and why the arrival step found nothing ("the arrival step finds nothing to tap" / "cannot read Dasher").
+- Dasher's activities may end in "ActivityV2".
+
 # 0.7.36 (22 December 2026): which pickup taps change nothing
 
 - The owner wants taps automated that only move Dasher's screens on (after item verification, for one), never one that changes the order or the dash. Decide from the "after item verification" and "at the drop-off" lines; `isYourStep` still refuses all of them until then.

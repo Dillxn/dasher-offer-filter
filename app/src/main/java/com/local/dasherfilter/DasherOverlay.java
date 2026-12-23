@@ -97,6 +97,8 @@ final class DasherOverlay implements DasherTab.Listener {
     private boolean messagePromptCurrent;
     private MessagePromptCard.Listener messageListener;
     private Runnable openMessagePrompt;
+    /** When you opened the message card from the tab: then it comes up whole. */
+    private long openedByHandAt = -10_000L;
     /**
      * What the score tag shows: a score (-1 for none) and what came of its offer (DECLINE, KEEP or REVIEW), and
      * whether its DECLINE is only what auto-decline would do (paused, 0.6.35: nothing tapped).
@@ -440,6 +442,7 @@ final class DasherOverlay implements DasherTab.Listener {
                 layoutTab();
                 if (scene == DasherScene.ROUTE && messagePrompt == null && CustomerMessageStore.enabled(service)) {
                     Runnable open = openMessagePrompt;
+                    openedByHandAt = SystemClock.uptimeMillis();
                     if (open != null) open.run();
                 }
                 return;
@@ -948,6 +951,8 @@ final class DasherOverlay implements DasherTab.Listener {
      * Shown only over Dasher's delivery screens ({@link DasherScene#ROUTE}) when the opt-in customer messaging feature
      * has a ready suggestion, never over an offer, confirmation, wait screen, or another app.
      */
+    private static final int SMALL_CARD_DP = 230;
+
     private void syncMessageCard() {
         boolean wanted = messagePrompt != null && !suspended && !dragging && !oursBeside
                 && verdict == null && !area.isEmpty() && CustomerMessageStore.tracking(service);
@@ -960,6 +965,10 @@ final class DasherOverlay implements DasherTab.Listener {
                 ui.dp(MessagePromptCard.MAX_WIDTH_DP));
         if (messageCard == null) {
             MessagePromptCard view = new MessagePromptCard(service, ui, messageListener);
+            if (DashAutomationStore.enabled(service) && SystemClock.uptimeMillis() - openedByHandAt > 3_000L) {
+                view.startSmall(this::syncMessageCard);
+                width = Math.min(width, ui.dp(SMALL_CARD_DP));
+            }
             view.show(messagePrompt);
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                     width, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -980,6 +989,7 @@ final class DasherOverlay implements DasherTab.Listener {
                 return;
             }
         } else {
+            if (messageCard.small()) width = Math.min(width, ui.dp(SMALL_CARD_DP));
             messageCard.show(messagePrompt);
         }
         int statusBar = statusBarHeight(service);

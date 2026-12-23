@@ -40,7 +40,12 @@ final class MessagePromptCard extends LinearLayout {
     private final Button sendButton;
     private final Button skipButton;
     private final TextView nextStep;
+    private final LinearLayout actions;
+    private final TextView skipSmall;
     private CustomerMessages.Prompt current;
+    /** One line until tapped (0.7.37; the owner: "I hit skip on one message because the thing was in the way"). */
+    private boolean small;
+    private Runnable resized;
 
     MessagePromptCard(Context context, Ui ui, Listener listener) {
         super(context);
@@ -68,7 +73,13 @@ final class MessagePromptCard extends LinearLayout {
         stagePill.setFocusable(true);
         stagePill.setContentDescription("Switch message stage");
         stagePill.setOnClickListener(v -> {
-            if (this.listener != null) this.listener.cycleStage();
+            if (small) {
+                small = false;
+                if (current != null) show(current);
+                if (resized != null) resized.run();
+            } else if (this.listener != null) {
+                this.listener.cycleStage();
+            }
         });
         header.addView(stagePill);
 
@@ -83,6 +94,16 @@ final class MessagePromptCard extends LinearLayout {
 
         LinearLayout spacer = new LinearLayout(context);
         header.addView(spacer, new LayoutParams(0, 1, 1f));
+        skipSmall = new TextView(context);
+        skipSmall.setText("\u2715");
+        skipSmall.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        skipSmall.setTextColor(ui.inkSecondary);
+        skipSmall.setGravity(Gravity.CENTER);
+        skipSmall.setMinWidth(ui.dp(40));
+        skipSmall.setMinHeight(ui.dp(32));
+        skipSmall.setContentDescription("Skip this message");
+        skipSmall.setVisibility(GONE);
+        header.addView(skipSmall);
         addView(header, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Context hint line (store + emoji + situational cues).
@@ -105,7 +126,7 @@ final class MessagePromptCard extends LinearLayout {
         addView(preview, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Action row: Send (primary) and Skip (this stage's message is not sent).
-        LinearLayout actions = new LinearLayout(context);
+        actions = new LinearLayout(context);
         actions.setOrientation(HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -130,6 +151,7 @@ final class MessagePromptCard extends LinearLayout {
                 this.listener.skipPrompt(current);
             }
         });
+        skipSmall.setOnClickListener(v -> skipButton.performClick());
         LayoutParams skipParams = new LayoutParams(0, ui.dp(38), 1f);
         actions.addView(skipButton, skipParams);
 
@@ -161,16 +183,33 @@ final class MessagePromptCard extends LinearLayout {
         return button;
     }
 
+    /** Whether it shows as one line; the overlay narrows its window then. */
+    boolean small() {
+        return small;
+    }
+
+    /** As one line until it is tapped; {@code whenResized} runs once it opens. */
+    void startSmall(Runnable whenResized) {
+        small = true;
+        resized = whenResized;
+    }
+
     void show(CustomerMessages.Prompt prompt) {
         // The same suggestion shown again (the overlay re-syncs often) keeps a tap already in flight: Send stays
         // "Sending…" and Skip stays off until the card goes or a new suggestion comes.
         boolean again = prompt != null && prompt.equals(current);
         current = prompt;
         if (prompt == null) return;
-        stagePill.setText(prompt.badge + " ▾");
+        stagePill.setText(small ? "Not sent: " + prompt.badge + " ▸" : prompt.badge + " ▾");
+        stagePill.setContentDescription(small ? "Open the message not sent" : "Switch message stage");
+        skipSmall.setVisibility(small ? VISIBLE : GONE);
+        preview.setVisibility(small ? GONE : VISIBLE);
+        actions.setVisibility(small ? GONE : VISIBLE);
+        int padV = ui.dp(small ? 3 : 10);
+        setPadding(ui.dp(small ? 6 : 14), padV, ui.dp(small ? 2 : 14), padV);
         sentTag.setVisibility(prompt.alreadySent ? VISIBLE : GONE);
         contextHint.setText(prompt.contextHint);
-        contextHint.setVisibility(prompt.contextHint.isEmpty() ? GONE : VISIBLE);
+        contextHint.setVisibility(small || prompt.contextHint.isEmpty() ? GONE : VISIBLE);
         preview.setText(prompt.message);
         if (!again) {
             sendButton.setEnabled(true);
@@ -179,7 +218,7 @@ final class MessagePromptCard extends LinearLayout {
         }
         boolean directionsNext = prompt.stage == CustomerMessages.Stage.ON_THE_WAY
                 && DashAutomationStore.enabled(getContext());
-        nextStep.setVisibility(directionsNext ? VISIBLE : GONE);
+        nextStep.setVisibility(directionsNext && !small ? VISIBLE : GONE);
         setContentDescription("Customer message suggestion for " + prompt.badge + ": " + prompt.message
                 + (directionsNext ? ". Then GPS directions open." : ""));
     }

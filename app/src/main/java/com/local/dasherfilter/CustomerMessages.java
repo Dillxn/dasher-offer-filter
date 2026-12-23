@@ -879,6 +879,8 @@ final class CustomerMessages {
     }
 
     static boolean isAtStoreScreen(List<String> labels) {
+        // The drop-off's photo step says "Verify correct order" as well (0.7.37): never a store.
+        if (showsDropOffComplete(labels, false)) return false;
         return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES) && !stillHeadingToStore(labels);
     }
 
@@ -1901,6 +1903,11 @@ final class CustomerMessages {
         private boolean dropoffNavSeen;
         /** The latest screen is Dasher's drop-off completion (photo, hand-off, Complete delivery). */
         private boolean lastScreenAtDropoff;
+        /** The customer followed was at their drop-off's last step; and the one followed now comes after such a one. */
+        private boolean dropReached;
+        private boolean nextDrop;
+        /** The accepted offer was one pickup for two customers (three stops). */
+        private boolean oneStoreOffer;
         /**
          * A stacked delivery's pickups (0.6.88; the owner: "it's also struggling with multi stop dashes"): the store of
          * the pickup under way, as first read on its own screen; how many pickups came before it; and whether it is
@@ -1955,6 +1962,7 @@ final class CustomerMessages {
                 freshAcceptAt = uptimeMs;
             }
             if (stops != null && stops >= 3) stacked = true;
+            oneStoreOffer = stops != null && stops == 3 && model.acceptedDuring == 0;
             // On stacked offers (multiple possible restaurants), wait for each pickup screen to confirm its own store.
             if (!stacked && offerStore != null && !offerStore.trim().isEmpty()) {
                 storeName = offerStore.trim();
@@ -1983,6 +1991,8 @@ final class CustomerMessages {
             boolean pickup = atStore || isPickupScreen(labels);
             lastScreenAtStore = atStore;
             lastScreenAtDropoff = !pickup && showsDropOffComplete(labels, true);
+            boolean dropBefore = dropReached;
+            if (lastScreenAtDropoff && leftPickup) dropReached = true;
             // A fresh pickup screen after the prior order already reached DROP_OFF is a new delivery even if Dasher
             // skipped the "Finding offers" screen in between. So is one hiding its customer's name after the drop-off
             // leg of a delivery whose customer was named (0.6.88): never that customer's.
@@ -2062,6 +2072,11 @@ final class CustomerMessages {
                         activelyShopping = false;
                         atStoreSinceMs = -1;
                     }
+                    // The one before was dropped off, and Dasher moves on to this one (0.7.37): the drive that was
+                    // seen was to the other door, so "on my way" is still due here.
+                    nextDrop = !pickup && leftPickup && dropBefore;
+                    if (nextDrop) dropoffNavSeen = false;
+                    dropReached = false;
                     detectedStage = null;
                     manualStage = null;
                     if (pickup) {
@@ -2228,6 +2243,8 @@ final class CustomerMessages {
             activelyShopping = false;
             leftPickup = false;
             dropoffNavSeen = false;
+            dropReached = false;
+            nextDrop = false;
             lastScreenAtDropoff = false;
             arrivalAttempts = 0;
             arrivalMissedAt = -1;
@@ -2347,7 +2364,8 @@ final class CustomerMessages {
                 // Nor at the drop-off screen, nor once you have driven there under Dasher's directions (0.6.94).
                 if (target == Stage.ON_THE_WAY && (lastScreenAtDropoff || dropoffNavSeen)) return null;
                 // Nor once GPS places you well along the drive from the store (0.6.97).
-                if (target == Stage.ON_THE_WAY && lastProximity != null && lastProximity.drivenFromPickup()) {
+                if (target == Stage.ON_THE_WAY && !nextDrop && lastProximity != null
+                        && lastProximity.drivenFromPickup()) {
                     return null;
                 }
             }
@@ -2516,6 +2534,7 @@ final class CustomerMessages {
             d.screenAtStore = lastScreenAtStore;
             d.screenAtDropoff = lastScreenAtDropoff;
             d.driveSeen = dropoffNavSeen;
+            d.nextDrop = nextDrop;
             d.hello = ledgerOf(Stage.GREETING);
             d.arrived = ledgerOf(Stage.ARRIVED);
             d.onTheWay = ledgerOf(Stage.ON_THE_WAY);
@@ -2861,6 +2880,15 @@ final class CustomerMessages {
         }
 
         /** Whether Dasher showed this delivery as stacked (several orders, several customers possible). */
+        void notOneStore() {
+            oneStoreOffer = false;
+        }
+
+        /** Whether every order of this delivery comes from the one store of the offer accepted (0.7.37). */
+        boolean oneStoreForAll() {
+            return oneStoreOffer && pickupLeg == 0 && model.acceptedDuring == 0;
+        }
+
         boolean isStacked() {
             return stacked;
         }
@@ -2959,6 +2987,9 @@ final class CustomerMessages {
             pickupLeg = 0;
             legSameStore = false;
             lastScreenAtStore = false;
+            dropReached = false;
+            nextDrop = false;
+            oneStoreOffer = false;
         }
 
         private void startNew(long uptimeMs) {

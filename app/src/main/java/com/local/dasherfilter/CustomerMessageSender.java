@@ -423,6 +423,16 @@ final class CustomerMessageSender {
         int navTaps;
         int navDepth;
         boolean openedChatNav;
+        /** The app's last tap on Dasher's chat control: the screen it was on, its key and shape, and taps made again. */
+        String chatTapScreen = "";
+        String chatTapKey = "";
+        String chatTapControl = "";
+        int chatRetaps;
+        /** The arrival step's notes, each once (0.7.37). */
+        boolean arriveElsewhere;
+        long arriveBlankSince = -1;
+        boolean arriveBlankNoted;
+        boolean arriveAwayNoted;
         boolean lastNavWasBridge;
         boolean exitedNavigation;
         int navExitAttempts;

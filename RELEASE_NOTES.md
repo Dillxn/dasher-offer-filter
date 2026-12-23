@@ -1,3 +1,15 @@
+## 0.7.37 — A two-customer order's missed messages, and a card out of the way
+
+Version 0.7.37 (code 229) answers the owner, 23 December 2026, after a dash on 0.7.36: "missed multiple things. I hit skip on one message because the thing was in the way". The order had two customers and one store.
+
+- **The hello.** Dasher's chat button was tapped and its screen did not change; the app then waited for its 18-second limit, and the same happened on both later tries. A tap that changes nothing is now made once more after 1.8 s and given up after that, and a chat that shows no message box is given up after 8 s. The log says what Dasher showed. Why the button did nothing on that screen is not known yet.
+- **"I'm here" on a two-customer order.** It was left to its card because the store's screen names neither customer. For one accepted offer of three stops, both orders come from that store, so the hello and "I'm here" now go to the customer followed; the chat's title must still name them.
+- **"On my way" to the second customer.** It was left out because directions to the first customer had been up. Once the first drop-off's last step has shown, the second customer's drive counts as its own.
+- **The drop-off's photo step** says "Verify correct order", which the app read as being at the store. It no longer does.
+- **Arrival.** The step ran for up to 40 seconds and found nothing to tap, and the log did not say why. It now also reads Dasher's other windows, where its order sheet can be, and notes what it saw after 4 seconds.
+- **The verification camera** was never recognised as a screen of its own, because its name ends in "V2". Steps now wait while it is up, and 0.7.36's notes of the screens after it can start.
+- **The message card** is one short line until it is tapped, with an ✕ to skip it.
+
 ## 0.7.36 — Learning the taps after item verification
 
 Version 0.7.36 (code 228) answers the owner, 22 December 2026: "i don't want to automatically start pickup for instance, but like after i pass item verification i feel like there's a tap or two that i need to manually do before moving to the next step".

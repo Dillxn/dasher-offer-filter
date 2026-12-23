@@ -659,6 +659,11 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.37 (the owner, 23 December 2026: "missed multiple things. I hit skip on one message because the thing was
+        // in the way").
+        release("0.7.37", "On two-customer orders, \"I'm here\" and the second customer's \"on my way\" can now go by "
+                + "themselves. A chat that won't open is given up in seconds, and the message card is one small line "
+                + "until you tap it.");
         // 0.7.36 (the owner, 22 December 2026: a tap or two after item verification that the app could do).
         release("0.7.36", "Reports now show which buttons Dasher asks for after item verification, so more of them can be "
                 + "automated.");
