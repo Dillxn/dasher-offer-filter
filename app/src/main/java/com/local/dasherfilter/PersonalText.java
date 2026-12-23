@@ -508,8 +508,10 @@ final class PersonalText {
      * it.
      */
     static String mask(String label) {
-        return apply(label, true, false);
+        return label == null ? apply(null, true, false) : MASKED.of(label);
     }
+
+    private static final LabelMemo MASKED = new LabelMemo(label -> apply(label, true, false));
 
     /**
      * Labels as read, in their order: each masked as {@link #mask(String)}, and a label that is a name, a card's secret

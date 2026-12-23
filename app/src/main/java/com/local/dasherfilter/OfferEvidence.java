@@ -33,7 +33,12 @@ final class OfferEvidence {
 
     /** NFKC-normalizes, maps U+2212 to '-', strips format characters, and collapses whitespace. */
     static String normalize(String text) {
-        if (text == null) return "";
+        return text == null ? "" : NORMALIZED.of(text);
+    }
+
+    private static final LabelMemo NORMALIZED = new LabelMemo(OfferEvidence::normalizeNow);
+
+    private static String normalizeNow(String text) {
         return Normalizer.normalize(text, Normalizer.Form.NFKC)
                 .replace('\u2212', '-')
                 .replaceAll("\\p{Cf}", "")

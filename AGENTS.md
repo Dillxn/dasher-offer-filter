@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.34 (22 December 2026): step delays are in the shared path, not in each step
+
+- Pure label functions go through `LabelMemo`; never memoize anything that depends on more than the label. `clearAll` runs on every read that is neither an offer nor a delivery.
+- `calmReads` decides when a delivery keeps to one read a second (the owner's decision of 6 October 2026): always with Dasher's directions up.
+- `progressAt` (a change of `Tracker.progressKey`) answers the owner's last tap. A tap within the pickup steps changes no progress, so the 3 s wait still holds there: those steps are the owner's.
+- `acceptExpectedAt` starts the order from the offer itself; every decline must reset it.
+
 # 0.7.33 (22 December 2026): an at-store screen is a claim, not proof
 
 - `DashDecision.atStoreDoubt` decides whether Dasher's at-store words are believed. `Tracker.doubtAtStore` makes such a screen count as the way to the store.

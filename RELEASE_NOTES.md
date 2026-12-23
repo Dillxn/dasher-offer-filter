@@ -1,3 +1,14 @@
+## 0.7.34 — Every dash step sooner
+
+Version 0.7.34 (code 226) answers the owner, 22 December 2026: "the moment it put the badge up was seconds after I hit accept", and, offered an earlier badge, "no that's a symptom" and "not just that step". The delay was in what every step waits on.
+
+- In 98 slow reads from earlier reports (median 634 ms), 56% of the time was the app's own work, mostly cleaning the same screen words again and again. Each label's cleaned form is now worked out once and kept in memory only (`LabelMemo`), emptied on any screen that is neither an offer nor a delivery. On a computer that work fell from 5.6 ms a read to 1.9 ms; the phone is slower and not yet measured.
+- Reads were held to one a second for a whole delivery. For 6 seconds after a tap, an offer or a change of the order, and while a step runs, they now follow Dasher's changes as fast as the last read's cost allows. With Dasher's directions up it stays one a second, which is what that limit was for.
+- Every step waited 3 seconds after any tap of the owner's that Dasher reported. Once a read begun after the tap shows the order further along, the tap has its answer and the wait ends. Otherwise the step goes the moment the 3 seconds are over, not at the next look up to 1.5 s later.
+- A delivery's hello waited for a pickup word on the screen. After an offer that was not declined, Dasher's delivery screen with its customer on it is enough.
+- The log says how long after the offer the hello came due, and how much of a slow read was the app's own.
+- Pickup steps stay manual, and a touch still stops a step. Not yet seen on a phone.
+
 ## 0.7.33 — "At the store" needs more than a screen's words
 
 Version 0.7.33 (code 225) answers the owner, 22 December 2026: "it just sent an "at restaurant" message right after I accepted, I'm at home not the restaurant. i thought our message system was supposed to be robustly situationally aware, including gps?"

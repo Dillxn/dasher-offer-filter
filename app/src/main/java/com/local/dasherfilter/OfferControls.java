@@ -22,6 +22,12 @@ final class OfferControls {
 
     /** NFKC-normalized, whitespace-collapsed, lower-case label. */
     static String normalize(String label) {
+        return NORMALIZED.of(label);
+    }
+
+    private static final LabelMemo NORMALIZED = new LabelMemo(OfferControls::normalizeNow);
+
+    private static String normalizeNow(String label) {
         return Normalizer.normalize(label, Normalizer.Form.NFKC)
                 .replaceAll("[\\p{Z}\\s]+", " ")
                 .trim()

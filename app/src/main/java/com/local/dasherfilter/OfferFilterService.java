@@ -1258,7 +1258,7 @@ public final class OfferFilterService extends AccessibilityService {
             long now = SystemClock.uptimeMillis();
             // A timer's read of a screen with nothing of an offer on it waits on the read budget.
             if (timerBudgeted(now)) {
-                long due = budget.dueAt(now, deliveryCalm);
+                long due = budget.dueAt(now, calmReads(now));
                 if (now < due) {
                     if (due < recheckUntil) {
                         recheckPending = true;
@@ -1267,7 +1267,7 @@ public final class OfferFilterService extends AccessibilityService {
                     watchWindows();
                     return;
                 }
-                budget.take(now, deliveryCalm);
+                budget.take(now, calmReads(now));
                 routineRead = true;
             }
             boolean more;
@@ -2395,12 +2395,12 @@ public final class OfferFilterService extends AccessibilityService {
                 return;
             }
             if (timerBudgeted(now)) {
-                long due = budget.dueAt(now, deliveryCalm);
+                long due = budget.dueAt(now, calmReads(now));
                 if (now < due) {
                     scanner.postAtTime(this, due);
                     return;
                 }
-                budget.take(now, deliveryCalm);
+                budget.take(now, calmReads(now));
             }
             routineRead = true;
             try {
@@ -3497,7 +3497,8 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** A budgeted read, now: it takes its token, and its root comes without uninterruptible prefetch. */
     private void budgetedReadNow(long at, String trigger) {
-        budget.take(SystemClock.uptimeMillis(), deliveryCalm);
+        long now = SystemClock.uptimeMillis();
+        budget.take(now, calmReads(now));
         routineRead = true;
         try {
             scanNow(at, trigger);
@@ -3549,7 +3550,26 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private long eventDue() {
         long quietDue = quietReadEndAt + QUIET_SCAN_GAP_MS;
-        return readCut ? budget.dueAt(quietDue, deliveryCalm) : budget.calmDueAt(quietDue);
+        boolean calm = calmReads(SystemClock.uptimeMillis());
+        if (readCut) return budget.dueAt(quietDue, calm);
+        // While a step is changing: as soon as the last read's cost allows, and never later than a delivery's one a
+        // second.
+        return calm ? budget.calmDueAt(quietDue)
+                : Math.min(budget.dueAt(quietDue, false), quietReadEndAt + ReadBudget.CALM_MS);
+    }
+
+    /** How long after your tap, an offer or a change of the order Dasher is watched closely (0.7.34). */
+    private static final long STEP_WATCH_MS = 6_000L;
+
+    /**
+     * Whether a delivery's reads keep to one a second (the owner's decision of 6 October 2026): not while Automate
+     * dash steps has a change to catch, but always with Dasher's directions up, which that decision was for.
+     */
+    private boolean calmReads(long now) {
+        if (!deliveryCalm) return false;
+        if (directionsFront || !dashFlowReady()) return true;
+        long since = Math.max(Math.max(userTapAt, progressAt), offerSeenAt);
+        return messageSend == null && (since < 0 || now - since > STEP_WATCH_MS);
     }
 
     /**
@@ -3973,6 +3993,12 @@ public final class OfferFilterService extends AccessibilityService {
     private long atStoreDoubtSeed = -1;
     private String atStoreDoubtLogged = "";
 
+    /** As {@link #freshOfferAt}, -1 once that offer is declined (0.7.34). */
+    private long acceptExpectedAt = -1;
+    /** When the read that last found the order further along began, and where it stood. */
+    private long progressAt = -1;
+    private String progressSeen = "";
+
     private boolean freshOffer(long now) {
         return freshOfferAt >= 0 && now >= freshOfferAt && now - freshOfferAt < DashDecision.FRESH_OFFER_MS;
     }
@@ -4107,8 +4133,14 @@ public final class OfferFilterService extends AccessibilityService {
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
         boolean wasHeading = messageTracker.headingToStore();
+        messageTracker.expectAccepted(acceptExpectedAt >= 0 && now - acceptExpectedAt < DashDecision.FRESH_OFFER_MS);
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
+        String progress = messageTracker.progressKey();
+        if (!progress.equals(progressSeen)) {
+            progressSeen = progress;
+            progressAt = readBeganAt >= 0 && readBeganAt <= now ? readBeganAt : now;
+        }
         if (!atStore && CustomerMessages.isAtStoreScreen(labels)) atStoreDoubtSeed = messageTracker.deliverySeed();
         if (!dasherFront.isEmpty()) {
             deliveryActivity = dasherFront;
@@ -4501,6 +4533,8 @@ public final class OfferFilterService extends AccessibilityService {
     private long tapStillYours(long now) {
         long tap = userTapAt;
         long opened = dasherFrontAt;
+        // Your tap was Accept, Arrived or the pickup's last one, and Dasher has shown its result (0.7.34).
+        if (tap >= 0 && progressAt >= tap) return -1;
         boolean openedThem = directionsFront && tap >= 0 && opened >= tap - 300 && opened - tap < 2_000L;
         return openedThem && now - Math.max(opened, tap) >= DIRECTIONS_TAP_QUIET_MS ? -1 : tap;
     }
@@ -4709,6 +4743,14 @@ public final class OfferFilterService extends AccessibilityService {
                 }
             }
             noteGate(gate.why);
+            if (gate.verdict == DashDecision.Verdict.WAIT && situation.userActive()) {
+                // The moment the wait after your tap ends, not at the next timed look (0.7.34).
+                scanner.removeCallbacks(dashFlowTick);
+                dashFlowScheduled = true;
+                scanner.postDelayed(dashFlowTick,
+                        Math.max(20L, situation.userTapAt + DashDecision.USER_QUIET_MS + 20L - now));
+                return;
+            }
             scheduleDashFlow(now);
             return;
         }
@@ -4752,6 +4794,10 @@ public final class OfferFilterService extends AccessibilityService {
             messageTracker.markAutoHandled(step.stage);
             startDirections(step.stage, now, "the " + step.stage.name() + " step, no message", false);
             return;
+        }
+        if (step.stage == CustomerMessages.Stage.GREETING && offerSeenAt >= 0 && now - offerSeenAt < 120_000L) {
+            DiagnosticLog.log(this, "dashflow", "hello due " + (now - offerSeenAt) / 100 / 10.0 + " s after the offer "
+                    + "was last read; this read has taken " + (SystemClock.uptimeMillis() - readBeganAt) + " ms");
         }
         String recipient = step.prompt.recipient;
         List<String> shown = sceneLabels;
@@ -7986,6 +8032,7 @@ public final class OfferFilterService extends AccessibilityService {
             // The user's own Decline: held until Dasher moves on (the wait for offers, or another offer), then it counts
             // as their Decline; going back to the offer or accepting it counts nothing.
             acceptedTracker.declineTapped(now);
+            acceptExpectedAt = -1;
         } else if (tap.endDash()) {
             // The user's "End dash" on Dasher's "End your current dash?": the dash ends once its screen goes away.
             acceptedTracker.endDashTapped(now);
@@ -11285,6 +11332,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             // After the read's decision and tap: what the tab and guide make of the screen, and the slow-read line.
             scene = sceneOfRead(before);
+            if (scene != DasherScene.OFFER && scene != DasherScene.ROUTE) LabelMemo.clearAll();
             noteDashOnScreen();
             noteLaunchRead(started);
             noteBackToMapRead();
@@ -11881,6 +11929,8 @@ public final class OfferFilterService extends AccessibilityService {
                 + scanWindows + " windows, after " + trigger + " (waited " + ReadLoad.ms(Math.max(0, waitedMs))
                 + "); windows " + ReadLoad.ms(readWindowsNanos / 1_000_000L) + ", root "
                 + ReadLoad.ms(readRootNanos / 1_000_000L) + ", traversal " + ReadLoad.ms(readTraversalNanos / 1_000_000L)
+                + ", the app's own " + ReadLoad.ms(Math.max(0, tookMs
+                        - (readWindowsNanos + readRootNanos + readTraversalNanos) / 1_000_000L))
                 + "; remote fetches " + remoteFetches + " (≥2 ms)" + (offerUp ? "; offer up" : ""));
     }
 
@@ -12150,7 +12200,10 @@ public final class OfferFilterService extends AccessibilityService {
         boolean bothControls = scan.accept != null && scan.decline != null;
         if (scan.accept != null || scan.decline != null) hideHelloCover();
         if (bothControls) {
-            if (!messageTracker.isActive() || messageTracker.completedDropOff()) freshOfferAt = now;
+            if (!messageTracker.isActive() || messageTracker.completedDropOff()) {
+                freshOfferAt = now;
+                acceptExpectedAt = now;
+            }
             String offerStore = StoreName.read(scan.text);
             if (!offerStore.isEmpty()) lastOfferStore = offerStore;
             // An offer still drawing has no address yet: the last one is only dropped with the store.
@@ -13491,6 +13544,7 @@ public final class OfferFilterService extends AccessibilityService {
             declinedOfferShowing = false;
             // Its decline was ours, even though the user has it now: a seen Accept tap on it still counts.
             acceptedTracker.offerDeclinedByApp(decision.basis, isAddOn, now);
+            acceptExpectedAt = -1;
             applyNotes();
             boolean wasPeeked = peekReads(offer);
             record(scan, isAddOn, decision, settings, takeover.action, wasPeeked);
@@ -13577,6 +13631,7 @@ public final class OfferFilterService extends AccessibilityService {
                 diagnostic(phase, scan, offer, decision);
                 declinedOfferShowing = false;
                 acceptedTracker.offerDeclinedByApp(decision.basis, isAddOn, now);
+                acceptExpectedAt = -1;
                 applyNotes();
                 if (back == DeclineEpisode.Back.HAND_BACK) {
                     handBack(HandBack.BACK_TO_OFFER, "it showed again, and no tap on its question's Decline was "
@@ -13700,6 +13755,7 @@ public final class OfferFilterService extends AccessibilityService {
                     now);
         } else {
             acceptedTracker.offerDeclinedByApp(decision.basis, isAddOn, now);
+            acceptExpectedAt = -1;
         }
         applyNotes();
         boolean peeked = peekReads(offer);

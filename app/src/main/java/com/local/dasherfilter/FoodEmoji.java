@@ -599,6 +599,14 @@ final class FoodEmoji {
      * compound dishes never emit stray sub-words.
      */
     static List<String> matchFoods(String raw) {
+        if (raw == null) return matchFoodsNow(null);
+        String found = MATCHED.of(raw);
+        return found.isEmpty() ? new ArrayList<>() : new ArrayList<>(java.util.Arrays.asList(found.split("\n")));
+    }
+
+    private static final LabelMemo MATCHED = new LabelMemo(raw -> String.join("\n", matchFoodsNow(raw)));
+
+    private static List<String> matchFoodsNow(String raw) {
         List<String> out = new ArrayList<>();
         String text = normalize(raw);
         if (text.isEmpty()) return out;

@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.34 (the owner, 22 December 2026: every step came seconds late).
+        release("0.7.34", "Automate dash steps reacts sooner: faster screen reading, and no fixed wait once your tap "
+                + "has done its job.");
         // 0.7.33 (the owner, 22 December 2026: an arrived message went from home, right after the accept).
         release("0.7.33", "\"I'm at the store\" no longer goes by Dasher's screen alone: GPS at the store's address or "
                 + "Arrived at store must agree.");

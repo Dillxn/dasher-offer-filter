@@ -1729,6 +1729,12 @@ final class CustomerMessages {
     }
 
     private static String cleanLower(String raw) {
+        return raw == null ? cleanLowerNow(null) : LOWERED.of(raw);
+    }
+
+    private static final LabelMemo LOWERED = new LabelMemo(CustomerMessages::cleanLowerNow);
+
+    private static String cleanLowerNow(String raw) {
         return cleanLabel(raw).replace('’', '\'').toLowerCase(Locale.US);
     }
 
@@ -2164,6 +2170,14 @@ final class CustomerMessages {
 
             Stage stage = detectStage(labels, atStoreSinceMs >= 0, leftPickup, atStoreWaitMs, storeDelayCue,
                     proximity, remainingMiles);
+            // The offer you just took is the order's start (0.7.34): with its customer on Dasher's delivery screen,
+            // the hello does not wait for a pickup word to be drawn.
+            if (stage == null && detectedStage == null && acceptExpected && !leftPickup && !arrivedAtStore
+                    && !nearDestination(proximity) && DasherScene.showsRoute(labels) && !isDropoffScreenContext(labels)
+                    && !DasherScene.showsNavigation(labels) && !CustomerMessageSender.isInAppNavScreen(labels)
+                    && (hiddenNameRows(labels) >= 1 || !customerFirstName.isEmpty())) {
+                stage = Stage.GREETING;
+            }
             // Dasher's own directions opened after you reached the store, not to a store (0.7.9; the owner: "it just
             // missed the ... pickedup/omw messages": he confirms the pickup and opens Directions at once, and his
             // drive showed no drop-off screen until 400 m past the store): Dasher routes to the customer only once
@@ -2562,6 +2576,22 @@ final class CustomerMessages {
         /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
         /** The next screens' at-store words are not believed ({@link DashDecision#atStoreDoubt}): the way to the store. */
         private boolean atStoreDoubted;
+
+        /** An offer with no delivery before it closed and was not declined (0.7.34): what follows is its order. */
+        private boolean acceptExpected;
+
+        void expectAccepted(boolean expected) {
+            acceptExpected = expected;
+        }
+
+        private static boolean nearDestination(DeliveryLocation.Proximity here) {
+            return here != null && here.isNearDestination();
+        }
+
+        /** Where this order stands: a change of it answers the tap that came before (0.7.34). */
+        String progressKey() {
+            return legKey() + "/" + detectedStage + "/" + arrivedAtStore + "/" + leftPickup;
+        }
 
         void doubtAtStore(boolean doubted) {
             atStoreDoubted = doubted;
