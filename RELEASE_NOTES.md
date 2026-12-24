@@ -1,3 +1,11 @@
+## 0.7.47 — Never left sitting in the chat
+
+Version 0.7.47 (code 239) answers the owner, 24 December 2026: "it sent message and then just sat at the chat screen".
+
+- A touch while the app was on its way back from a chat ended the step for good: what picks a step up again knew only a chat left before its message was sent. The directions due next then waited for a delivery screen that never came.
+- One path now leaves whatever the app had opened, the chat, the chat list or Current dash, before or after the message, once the phone is left alone 2.5 s. It also covers a way back that ran out of time. It reads the screen before each Back, presses four at most, and stops when you tap something in Dasher yourself.
+- That dash's report was sent before the way back ended, so it does not show what stopped it there. The new path notes how each one ends.
+
 ## 0.7.46 — Reports without the noise
 
 Version 0.7.46 (code 238) follows the owner's question of 24 December 2026, "how did that dash do?". 0.7.45 logged every one of Dasher's notifications that is no offer. Its directions post one each second, and those lines crowded the dash's steps out of the reports. Each kind is now logged once, running notices are skipped, and a customer's message is always noted, never with its words.

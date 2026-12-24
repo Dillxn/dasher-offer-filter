@@ -1470,7 +1470,7 @@ public final class OfferFilterService extends AccessibilityService {
         @Override public void run() {
             boolean wanted = !stopped && (decliningOffer != null || peekWatched || autoAcceptWatched
                     || SystemClock.uptimeMillis() < lateCompletionUntil || gearWatched || declineWaitWatched
-                    || messageSendWatched || heldWatched || arrivalTouchedOff);
+                    || messageSendWatched || heldWatched || arrivalTouchedOff || strandedAt >= 0);
             if (wanted) touchWatch.start();
             else touchWatch.stop();
             boolean up = touchWatch.isWatching();
@@ -4359,7 +4359,6 @@ public final class OfferFilterService extends AccessibilityService {
     /** When the app itself last tapped Dasher's chat control (0.7.17), or -1. */
     private volatile long ownChatTapAt = -1;
     /** Backs left for a chat the app opened and your touch then stopped it in (0.7.17). */
-    private int heldChatBacks;
 
     /** Refreshes the prompt card on the scanner thread once an async in-memory destination geocode resolves. */
     private void refreshMessagePromptForGps() {
@@ -5575,7 +5574,7 @@ public final class OfferFilterService extends AccessibilityService {
         // Parked is known from before directions open (0.7.21), so a message over them does not start counting then.
         if (dashFlowReady() && messageTracker.dueOverDirections(now)) parkedForMessage(now);
         if (messageSend == null && dashFlowReady() && messageTracker.isActive()
-                && (leaveOwnChat(now) || leaveOwnDash(now))) {
+                && strandedAt < 0 && (leaveOwnChat(now) || leaveOwnDash(now))) {
             scheduleDashFlow(now);
             return;
         }
@@ -6095,7 +6094,6 @@ public final class OfferFilterService extends AccessibilityService {
             messageTracker.unmarkAutoHandled(session.stage);
             forgetCutLook(session);
             heldAutomatic = true;
-            heldChatBacks = session.openedChatNav ? 2 : 0;
         }
         heldSince = now;
         heldQuietMs = TOUCH_QUIET_MS;
@@ -6127,13 +6125,96 @@ public final class OfferFilterService extends AccessibilityService {
         scanner.postDelayed(heldTick, heldQuietMs);
     }
 
+    /**
+     * One of Dasher's chat, chat list or Current dash that the app opened and did not leave (0.7.47; the owner: "it
+     * sent message and then just sat at the chat screen"): a touch, or the way back's own limits, ended the step there.
+     * What followed knew only a chat left before its message was sent. Left again here, whichever of them it is and
+     * whatever ended the step, once the phone is alone {@link #TOUCH_QUIET_MS}: since when (uptime, or -1), your last
+     * touch, the Backs it may still press, and whether the message had gone.
+     */
+    private volatile long strandedAt = -1;
+    private volatile long strandedTouchAt = -1;
+    private int strandedBacks;
+    private boolean strandedSent;
+    private final Runnable strandedTick = this::leaveStranded;
+
+    private void strand(CustomerMessageSender.Session session, boolean sent, long now) {
+        if (session.arriving || session.text.isEmpty() || !dashFlowReady()
+                || !(session.openedChatNav || session.viaDash || (sent && session.wantsDirections))) return;
+        strandedAt = now;
+        strandedTouchAt = now;
+        strandedBacks = 4;
+        strandedSent = sent;
+        main.post(syncWatch);
+        scanner.removeCallbacks(strandedTick);
+        scanner.postDelayed(strandedTick, TOUCH_QUIET_MS);
+    }
+
+    private void endStranded(String word) {
+        if (strandedAt < 0) return;
+        strandedAt = -1;
+        scanner.removeCallbacks(strandedTick);
+        main.post(syncWatch);
+        if (word.isEmpty()) return;
+        DiagnosticLog.log(this, "dashflow", "left open by a step: " + word);
+        DashSummary.dashStep(this, "left open by a step: " + word, false);
+    }
+
+    private void leaveStranded() {
+        if (strandedAt < 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (stopped || scannerFaulted || !dashFlowReady() || messageSend != null) {
+            endStranded("");
+            return;
+        }
+        // After the message, a tap of your own on Dasher later than the touch that stopped it: you are using it.
+        if (strandedSent && userTapAt > strandedAt + 1_000L) {
+            endStranded("yours, you tapped Dasher");
+            return;
+        }
+        if (now - strandedAt > TOUCH_HELD_MS) {
+            endStranded("no delivery screen in " + TOUCH_HELD_MS / 1000 + " s");
+            return;
+        }
+        scanner.removeCallbacks(strandedTick);
+        long quiet = now - strandedTouchAt;
+        if (quiet < TOUCH_QUIET_MS) {
+            scanner.postDelayed(strandedTick, TOUCH_QUIET_MS - quiet);
+            return;
+        }
+        // Read now, never Back on what an older read showed.
+        if (phoneReadable()) scanNow(now, "a screen left open by a step");
+        if (strandedAt < 0 || messageSend != null) {
+            endStranded("");
+            return;
+        }
+        List<String> shown = sceneLabels;
+        if (phoneReadable() && screen.area != null && !offerOnScreen && !readShowsQuestion && decliningOffer == null
+                && shown != null && !keyboardListed()) {
+            boolean chat = chatInFront(now) || CustomerMessageSender.isChatOrInboxScreen(shown)
+                    || CustomerMessageSender.isChatOverlayOrInbox(shown);
+            if (!chat && !CustomerMessages.isCurrentDashScreen(shown)) {
+                if (DasherScene.showsRoute(shown)) {
+                    endStranded(strandedBacks < 4 ? "left, back to the delivery" : "");
+                    return;
+                }
+            } else if (strandedBacks <= 0) {
+                endStranded("still up after 4 Backs");
+                return;
+            } else {
+                strandedBacks--;
+                performGlobalBackForChat(now);
+            }
+        }
+        scanner.postDelayed(strandedTick, 1_000L);
+    }
+
     /** Ends the wait for a held step, whatever it held. */
     private void endHeld() {
         heldQuietMs = HELD_QUIET_MS;
         heldSend = null;
         heldDirections = null;
         heldAutomatic = false;
-        heldChatBacks = 0;
         heldSince = -1;
         heldReadableSince = -1;
         scanner.removeCallbacks(heldTick);
@@ -6195,15 +6276,8 @@ public final class OfferFilterService extends AccessibilityService {
         List<String> shown = sceneLabels;
         // The chat the app had opened when your touch stopped it (0.7.17; the owner: "it went to the dash chat screen but
         // just sat there"): left again once you leave the phone alone, never with the keyboard up (you may be writing),
-        // so the step is decided again from the delivery screen.
+        // so the step is decided again from the delivery screen. Since 0.7.47 leaveStranded does it.
         if (heldAutomatic && chatInFront(now)) {
-            if (heldChatBacks > 0 && ownChatTapAt >= 0 && dasherFrontAt >= ownChatTapAt && !offerOnScreen
-                    && !readShowsQuestion && decliningOffer == null && screen.area != null && !keyboardListed()) {
-                heldChatBacks--;
-                boolean left = performGlobalBackForChat(now);
-                DiagnosticLog.log(this, "dashflow", "the chat your touch stopped a step in: "
-                        + (left ? "left, back to the delivery" : "Back refused"));
-            }
             scanner.removeCallbacks(heldTick);
             scanner.postDelayed(heldTick, 1_000L);
             return;
@@ -8531,6 +8605,8 @@ public final class OfferFilterService extends AccessibilityService {
         // Your touch stopped the way back or the directions with directions still due (0.6.98): held, as for a
         // screen-off, they open once you leave the phone alone; not when they were up already.
         boolean touchedOff = outcome.startsWith("return_user");
+        if (touchedOff || outcome.startsWith("return_deadline") || outcome.startsWith("return_max_steps")
+                || outcome.startsWith("return_back_unavailable")) strand(session, true, now);
         if (touchedOff && !session.arriving && session.wantsDirections && session.navFirstSeenAt < 0
                 && !((session.nameless || session.dashRound) && session.helloRows > 1 && stackHelloPrompt != null)) {
             holdForTouch(session, true, now);
@@ -8592,6 +8668,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.automatic && !session.arriving && !session.newOrder && reason.startsWith("user")
                 && !session.filledText && (!session.chatReached() || session.openedChatNav)
                 && session.helloRows <= 1) {
+            strand(session, false, now);
             holdForTouch(session, false, now);
             if (heldAutomatic) {
                 scheduleMessageCadence(now);
@@ -9234,11 +9311,13 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // A step held while the screen was off waits for the user to leave the screen alone (0.6.88).
         if (heldWatched && echo == null) heldLastTouchAt = Math.max(heldLastTouchAt, touchAt);
+        if (strandedAt >= 0 && echo == null) strandedTouchAt = Math.max(strandedTouchAt, touchAt);
         if (arrivalTouchedOff && echo == null) arrivalTouchAt = Math.max(arrivalTouchAt, touchAt);
         boolean peeking = peekWatched;
         // Up for Dasher's gear, a decline's wait, a customer message send or a held step alone: nothing of a decline's
         // to judge.
-        if ((gearWatched || declineWaitWatched || messageSendWatched || heldWatched || arrivalTouchedOff) && !peeking
+        if ((gearWatched || declineWaitWatched || messageSendWatched || heldWatched || arrivalTouchedOff
+                || strandedAt >= 0) && !peeking
                 && decliningOffer == null && !autoAcceptWatched && SystemClock.uptimeMillis() >= lateCompletionUntil) {
             return;
         }

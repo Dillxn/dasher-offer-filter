@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.47 (24 December 2026): left sitting in the chat
+
+- `strand` / `leaveStranded` is the one way out of a chat, chat list or Current dash a stopped step left open, before or after Send. Do not add another beside it for a new ending; add the ending to `strand`'s callers.
+- It reads Dasher afresh before each Back, and never presses one on the delivery screen, with the keyboard up, or after your own tap following a sent message.
+
 # 0.7.46 (24 December 2026): the report flood
 
 - Dasher's directions post a notification each second. Log one kind of notification once, never each: `DashTrace` keeps 90 lines, and 0.7.45's notice lines pushed the dash's own steps out.
