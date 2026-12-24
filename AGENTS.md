@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.48 (24 December 2026): "Your Customer" alone
+
+- `session.ownChat`: a chat may be titled "Your Customer" with no name until someone writes in it. It passes only for a single order (`nameDecides`, not stacked), opened by the delivery screen's own control with no other customer named there. Never extend it to a list row, Current dash or two orders. A name that is not the recipient's still refuses.
+
 # 0.7.47 (24 December 2026): left sitting in the chat
 
 - `strand` / `leaveStranded` is the one way out of a chat, chat list or Current dash a stopped step left open, before or after Send. Do not add another beside it for a new ending; add the ending to `strand`'s callers.

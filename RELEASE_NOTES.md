@@ -1,3 +1,12 @@
+## 0.7.48 — A chat that says only "Your Customer"
+
+Version 0.7.48 (code 240) follows the owner's question of 24 December 2026, "did you notice any issues in the last dash?". The second order sent none of its messages by itself.
+
+- Each time the app had opened the chat and waited for the customer's name in its title. The reports show one label there where every chat that passed showed three: most likely Dasher's "Your Customer" with no name under it, in a chat nobody had written in yet. The hello never went, so the chat stayed that way for "I'm here" and "On my way".
+- A single order's chat opened from its own delivery screen may now say "Your Customer" alone, as the hello with no name known already could. The app still waits 1.8 s for a name first, and a chat naming anyone else is still never written in. Two orders, chat lists and Current dash keep the stricter check.
+- A message whose chat cannot be confirmed now gives up after 5 s and leaves the chat, where it sat until a touch.
+- The way out of a leftover screen no longer reports a problem when it was Dasher's directions that came up.
+
 ## 0.7.47 — Never left sitting in the chat
 
 Version 0.7.47 (code 239) answers the owner, 24 December 2026: "it sent message and then just sat at the chat screen".

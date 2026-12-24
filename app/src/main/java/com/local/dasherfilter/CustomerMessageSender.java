@@ -290,6 +290,11 @@ final class CustomerMessageSender {
         boolean threadNamed;
         /** The chat was opened by the screen's one chat control, no name known (0.7.30): it must say "Your Customer". */
         boolean loneTap;
+        /**
+         * A single order's chat, opened by the delivery screen's own chat control with no other customer named there
+         * (0.7.48): Dasher may title it "Your Customer" alone, and it may say so in place of the name.
+         */
+        boolean ownChat;
         boolean dashListNoted;
         /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The

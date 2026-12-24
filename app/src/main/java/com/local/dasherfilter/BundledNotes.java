@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.48 (the owner, 24 December 2026: "did you notice any issues in the last dash?").
+        release("0.7.48", "Messages go into a chat Dasher titles only \"Your Customer\", for a single order opened from "
+                + "its own delivery screen. They waited there for a name that never came.");
         // 0.7.47 (the owner, 24 December 2026: "it sent message and then just sat at the chat screen").
         release("0.7.47", "After a message, the app leaves the chat even if a touch interrupted it on the way back.");
         // 0.7.46 (the owner, 24 December 2026: "how did that dash do?").

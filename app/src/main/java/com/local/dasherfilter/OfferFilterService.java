@@ -6194,7 +6194,7 @@ public final class OfferFilterService extends AccessibilityService {
             boolean chat = chatInFront(now) || CustomerMessageSender.isChatOrInboxScreen(shown)
                     || CustomerMessageSender.isChatOverlayOrInbox(shown);
             if (!chat && !CustomerMessages.isCurrentDashScreen(shown)) {
-                if (DasherScene.showsRoute(shown)) {
+                if (DasherScene.showsRoute(shown) || messageCardHeldForDriving()) {
                     endStranded(strandedBacks < 4 ? "left, back to the delivery" : "");
                     return;
                 }
@@ -6572,6 +6572,7 @@ public final class OfferFilterService extends AccessibilityService {
             session.lastTapIncrementedDepth = false;
             session.lastNavWasBridge = false;
             session.loneTap = false;
+            session.ownChat = false;
             session.chooserTapped = true;
             session.chooserPerson = choice.name;
             // Each customer it lists gets the message, one chat after another, then directions.
@@ -7044,8 +7045,20 @@ public final class OfferFilterService extends AccessibilityService {
             }
             if (name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
         }
-        // Before the store Dasher titles the chat "Customer" (0.7.28): this one's, opened by the one row naming them.
+        // Before the store Dasher titles the chat "Customer" (0.7.28): this one's, opened by the one row naming them. From
+        // 0.7.48 also a single order's, opened from its delivery screen: 24 December 2026, a chat nobody had written in
+        // yet stayed "Your Customer" to the drop-off, and all of an order's messages waited there for the name.
         boolean byRow = false;
+        if (title == null && session.ownChat) {
+            for (CustomerMessageSender.ChatName name : names) {
+                if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
+            }
+            if (title != null && title.top - part.top <= Math.max(1, inputTop - part.top) / 3) {
+                return new ChatTitle(ChatTitle.OK, "says Your Customer, opened from their own delivery screen",
+                        counts + ",own");
+            }
+            title = null;
+        }
         if (title == null && (session.viaDash || session.thanks) && session.threadNamed) {
             for (CustomerMessageSender.ChatName name : names) {
                 if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
@@ -7598,6 +7611,10 @@ public final class OfferFilterService extends AccessibilityService {
                         return;
                     }
                     // Dasher draws "Your Customer" before the name under it: the first message waits a moment for it.
+                    if (title.counts.endsWith(",own") && now - session.titleOkSince < 1_800L) {
+                        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                        return;
+                    }
                     if (session.nameless && session.automatic && session.dashName.isEmpty()
                             && !title.counts.endsWith(",person") && now - session.titleOkSince < 1_800L) {
                         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
@@ -7645,7 +7662,10 @@ public final class OfferFilterService extends AccessibilityService {
                         DiagnosticLog.log(this, "messages", "customer message: waiting for the chat's title ("
                                 + session.titleWaitWhy + ")");
                     }
-                    if (session.viaDash && now - session.lastNavTapAt >= 5_000L) {
+                    // Every message going by itself gives up as soon (0.7.48): one sat 15 s in the chat.
+                    if ((session.viaDash || (session.automatic && session.openedChatNav && !title.counts.isEmpty()
+                            && title.partFound)) && now - session.lastNavTapAt >= 5_000L) {
+                        strand(session, false, now);
                         cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
                         return;
                     }
@@ -7910,6 +7930,10 @@ public final class OfferFilterService extends AccessibilityService {
                     session.openedChatNav = true;
                     session.tapEndedAt = SystemClock.uptimeMillis();
                     session.threadNamed |= threadTap;
+                    session.ownChat = session.nameDecides() && !threadTap && !inChatOverlay && !onCurrentDash
+                            && !messageTracker.isStacked() && DasherScene.showsRoute(scan.text)
+                            && (screenNames.isEmpty() || (screenNames.size() == 1
+                                    && screenNames.contains(session.recipientKey())));
                     session.loneTap = lone != null && directTarget.equals(lone)
                             && !scan.inCustomerRow(directTarget, session.helloRow);
                     session.lastNavWasBridge = threadTap && !inChatOverlay;
