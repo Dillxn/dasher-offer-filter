@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 24 December 2026 · for {app} 0.7.49
+            Beta terms, effective 24 December 2026 · for {app} 0.7.50
 
             ## What {app} is
 
@@ -116,13 +116,15 @@ final class LegalTexts {
             question Dasher then asks to you; if Dasher's pickup screen offers no Arrived at store, the step stops \
             and the directions it left open again, and one more try may follow 90 seconds later (from 0.7.8, up to \
             two more, 20 seconds apart); once Dasher shows you at the store, by its tap or yours, the arrived \
-            message, the one message that names the customer; after you confirm the pickup, "On my way", then \
-            Directions to the customer. The hello goes only within three minutes of the accept, and "On my way" \
-            (from 0.6.97) only within 90 seconds of the pickup while GPS does not place you on the drive. A message \
-            goes only into a chat whose own title names the customer or, from 0.7.48, a single order's chat opened \
-            from its own delivery screen and titled only "Your Customer", and one it cannot send waits on its card \
-            for you. It never acts over Dasher's turn-by-turn directions while you are moving; from 0.7.1, while \
-            your phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix at most 10 \
+            message, the one message that names the customer; from 0.7.50, on a single order, once you have taken \
+            the receipt photo and Dasher then offers Confirm pickup with nothing else asked, a tap on it, once \
+            (every pickup step before it stays yours); after the pickup is confirmed, "On my way", then Directions \
+            to the customer. The hello goes only within three minutes of the accept, and "On my way" (from 0.6.97) \
+            only within 90 seconds of the pickup while GPS does not place you on the drive. A message goes only \
+            into a chat whose own title names the customer or, from 0.7.48, a single order's chat opened from its \
+            own delivery screen and titled only "Your Customer", and one it cannot send waits on its card for you. \
+            It never acts over Dasher's turn-by-turn directions while you are moving; from 0.7.1, while your \
+            phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix at most 10 \
             seconds old) within 75 seconds of the accept or 90 seconds of the pickup, the hello or "On my way" may \
             leave Dasher's directions to send, and then opens them again. From 0.7.1 one arrived message goes per \
             store visit on a single order. From 0.6.96 to 0.7.0 GPS arrival was looser (within 110 metres, accurate \

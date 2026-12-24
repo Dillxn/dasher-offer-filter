@@ -2553,7 +2553,10 @@ public final class OfferFilterService extends AccessibilityService {
                 userChatAt = -1;
                 DiagnosticLog.log(this, "dashflow", "you looked into the chat and wrote nothing: its message still goes");
             }
-            if (cameraWindow(before) && !cameraWindow(dasherFront)) scanner.post(() -> stepTrailFrom(at, true));
+            if (cameraWindow(before) && !cameraWindow(dasherFront)) {
+                scanner.post(() -> stepTrailFrom(at, true));
+                scanner.post(() -> cameraClosed(before));
+            }
             boolean directions = dasherFront.endsWith(DIRECTIONS_ACTIVITY);
             boolean opened = directions && !directionsFront && messageSend == null;
             directionsFront = directions;
@@ -2691,6 +2694,108 @@ public final class OfferFilterService extends AccessibilityService {
         stepTrailLines++;
         DiagnosticLog.log(this, "dashflow", stepTrailWhere() + ", on " + (dasherFront.isEmpty() ? "?" : dasherFront)
                 + ": " + shape);
+    }
+
+    /**
+     * Confirm pickup after the receipt photo ({@link PickupConfirm}), by {@link CustomerMessages.Tracker#legKey}: the leg
+     * whose receipt photo Dasher asked for, whose photo was taken, which offered the button before that (its being
+     * offered then proves nothing of the photo), and which was tapped or given up; since when the button shows.
+     */
+    private String receiptAskedLeg = "";
+    private String receiptTakenLeg = "";
+    private String confirmEarlyLeg = "";
+    private String confirmDoneLeg = "";
+    private long confirmShownAt = -1;
+    private static final long CONFIRM_SETTLE_MS = 700L;
+
+    private boolean atPickupAlone() {
+        return messageTracker.isActive() && !messageTracker.isStacked() && !messageTracker.headingToStore()
+                && !messageTracker.hasLeftPickup() && DashAutomationStore.enabled(this);
+    }
+
+    /** Scanner thread: Dasher's camera closed. */
+    private void cameraClosed(String window) {
+        if (stopped || !atPickupAlone()) return;
+        String leg = messageTracker.legKey();
+        if (window.contains("Receipt") || leg.equals(receiptAskedLeg)) receiptTakenLeg = leg;
+    }
+
+    /** Scanner thread, each read: whether Dasher asked for the receipt's photo, and offered the button before it. */
+    private void notePickupConfirm(List<String> labels) {
+        boolean asks = PickupConfirm.asksReceiptPhoto(labels);
+        boolean offers = PickupConfirm.offers(labels);
+        if ((!asks && !offers) || !atPickupAlone()) return;
+        String leg = messageTracker.legKey();
+        if (asks) receiptAskedLeg = leg;
+        if (offers && !leg.equals(receiptTakenLeg) && !leg.equals(confirmEarlyLeg) && PickupConfirm.screen(labels)
+                && confirmControl() != null) confirmEarlyLeg = leg;
+    }
+
+    /** Dasher's one enabled Confirm pickup, or null: never where its own control is off, or there are two. */
+    private AccessibilityNodeInfo confirmControl() {
+        try {
+            Look look = look();
+            if (look == null || look.split || !look.dasherActive || look.dasherRoot == null) return null;
+            AccessibilityNodeInfo only = null;
+            List<AccessibilityNodeInfo> found = look.dasherRoot.findAccessibilityNodeInfosByText("Confirm pick");
+            if (found == null) return null;
+            for (AccessibilityNodeInfo node : found) {
+                if (node == null || !node.isVisibleToUser() || !(PickupConfirm.isLabel(node.getText())
+                        || PickupConfirm.isLabel(node.getContentDescription()))) continue;
+                AccessibilityNodeInfo control = node;
+                for (int up = 0; up < 4 && control != null && !hasClickAction(control); up++) control = control.getParent();
+                if (control == null || !hasClickAction(control)) continue;
+                if (!node.isEnabled() || !control.isEnabled() || !control.isVisibleToUser()) return null;
+                if (only != null && !only.equals(control)) return null;
+                only = control;
+            }
+            return only;
+        } catch (RuntimeException gone) {
+            return null;
+        }
+    }
+
+    /**
+     * Automate dash steps, with nothing else due: the receipt photo was taken for this order, Dasher then offers Confirm
+     * pickup where it had not, and nothing else is asked. Tapped once.
+     *
+     * @return true when it looks again by itself soon
+     */
+    private boolean confirmPickup(List<String> labels, long now) {
+        String leg = messageTracker.legKey();
+        if (!atPickupAlone() || !leg.equals(receiptTakenLeg) || leg.equals(confirmDoneLeg)
+                || !PickupConfirm.screen(labels)) {
+            confirmShownAt = -1;
+            return false;
+        }
+        if (leg.equals(confirmEarlyLeg)) {
+            confirmDoneLeg = leg;
+            DashSummary.dashStep(this, "confirm pickup: yours, it was offered before the receipt photo", false);
+            return false;
+        }
+        if (confirmShownAt < 0) confirmShownAt = now;
+        AccessibilityNodeInfo control = now - confirmShownAt < CONFIRM_SETTLE_MS ? null : confirmControl();
+        if (control == null) {
+            if (now - confirmShownAt > 8_000L) return false;
+            dashFlowSoon(now);
+            return true;
+        }
+        confirmDoneLeg = leg;
+        confirmShownAt = -1;
+        boolean tapped = false;
+        ownTaps.began(control, now);
+        try {
+            tapped = control.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        } catch (RuntimeException refused) {
+            tapped = false;
+        } finally {
+            ownTaps.ended(SystemClock.uptimeMillis(), tapped);
+        }
+        DiagnosticLog.log(this, "dashflow", "the receipt photo is taken and Dasher offers Confirm pickup: "
+                + (tapped ? "tapped" : "the tap was refused"));
+        DashSummary.dashStep(this, "confirm pickup after the receipt photo: " + (tapped ? "tapped" : "refused"), !tapped);
+        dashFlowSoon(now);
+        return true;
     }
 
     private String stepTrailWhere() {
@@ -4911,6 +5016,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (step == null) {
             nameWaitStage = null;
+            if (confirmPickup(labels, now)) return;
             moveOn(now);
             scheduleDashFlow(now);
             return;
@@ -13268,6 +13374,7 @@ public final class OfferFilterService extends AccessibilityService {
         sceneLabels = scan.text;
         noteNameTrail(scan.text, now);
         noteStepTrail(scan.text, now);
+        notePickupConfirm(scan.text);
         readGear = scan.gear;
         episode.readDuration(SystemClock.uptimeMillis() - currentReadStartedAt);
         noteEndDashRead(scan, now);

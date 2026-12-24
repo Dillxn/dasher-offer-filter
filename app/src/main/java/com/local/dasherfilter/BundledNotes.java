@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.50 (the owner, 24 December 2026: "that tap is not consequential despite its shallow appearance").
+        release("0.7.50", "On a single order, Confirm pickup is tapped for you once Dasher has your receipt photo. "
+                + "Every step before it stays yours.");
         // 0.7.49 (0.7.48's Terms).
         release("0.7.49", "The Terms now say a single order's chat may be titled only \"Your Customer\".");
         // 0.7.48 (the owner, 24 December 2026: "did you notice any issues in the last dash?").

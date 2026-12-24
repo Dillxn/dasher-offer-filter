@@ -1,3 +1,12 @@
+## 0.7.50 — Confirm pickup after the receipt photo
+
+Version 0.7.50 (code 242) answers the owner, 24 December 2026: "if the receipt photo was already accepted then the pickup is confirmed by default, that tap is not consequential despite its shallow appearance".
+
+- With Automate dash steps on, on a single order: once the receipt photo is taken and Dasher then offers Confirm pickup where it had not before, the app taps it, once.
+- Not while anything is still asked: the item checklist's own "Confirm pickup", the photo's page, an upload or an error is left alone. If the button was already offered before the photo, it says nothing of the photo and stays yours. Your own tap in Dasher within 3 seconds still holds it.
+- Starting the pickup, checking items and taking photos stay yours.
+- The Terms and the first-run notice say it, so the notice is shown once more. The pinned words and versions in two kept tests were updated to match.
+
 ## 0.7.49 — The Terms say what 0.7.48 does
 
 Version 0.7.49 (code 241): 0.7.48 let a single order's chat pass with the title "Your Customer" alone, and the Terms still said a title must name the customer. They now say it, so the first-run notice is shown once more. The pinned notice and Terms versions in two kept tests were updated to match. Nothing else changes.

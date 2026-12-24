@@ -145,7 +145,9 @@ final class Consent {
     // The Terms and Privacy say it; the short point on Automate dash steps now says so too.
     // 62 (0.7.49): a single order's chat, opened from its own delivery screen, may be titled only "Your Customer" (the
     // owner, 24 December 2026: "did you notice any issues in the last dash?"). The Terms say it; the short points stay.
-    static final int VERSION = 62;
+    // 63 (0.7.50): Automate dash steps taps Confirm pickup once Dasher has the receipt photo (the owner, 24 December
+    // 2026: "that tap is not consequential despite its shallow appearance"). The Terms and the notice say it.
+    static final int VERSION = 63;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
@@ -171,7 +173,8 @@ final class Consent {
                 + "It may also go Back after a Dasher error, tap Dasher's ⚙ once to bring up a missing offer, briefly "
                 + "turn offer sound down and keep your unlocked screen on during a dash. Auto-accept is off unless you "
                 + "turn it on in Settings. So is Automate dash steps, which sends your customer messages, "
-                + "answers a customer's thank-you and taps Dasher's Directions and Arrived at store by itself. Your touch stops it."},
+                + "answers a customer's thank-you and taps Dasher's Directions, Arrived at store and, "
+                + "after your receipt photo, Confirm pickup. Your touch stops it."},
         {"On by default.", "Autopilot puts pay first. Scores are a percent of your best accept, the best offer "
                 + "you accepted. Its bar moves from " + FilterStore.BAR_MIN + "% to " + FilterStore.BAR_MAX + "% of "
                 + "that, lower for an acceptance-rate goal or after you accept an offer below it. Each offer you accept "

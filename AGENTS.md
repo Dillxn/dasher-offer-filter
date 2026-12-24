@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.50 (24 December 2026): Confirm pickup after the receipt photo
+
+- The owner's rule: a tap is judged by what it does, not by its button's words. "Pickup steps are manual" covers steps with an effect; a button Dasher shows only to move on after it accepted everything is the app's.
+- `PickupConfirm` decides from the screen; `confirmPickup` also needs the photo taken in this leg and the button not offered before it. `isYourStep` still guards every other tap: do not loosen it.
+- "Continue" on the order's screen after Confirm pickup is noted in the reports, not tapped: whether it has an effect is the owner's to say.
+
 # 0.7.49 (24 December 2026): the Terms follow 0.7.48
 
 - Before a release that changes whose chat a message may go into, search TERMS.md and PRIVACY.md for "title". 0.7.48 went out with the Terms saying less than it did.
