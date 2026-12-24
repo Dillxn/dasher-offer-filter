@@ -428,6 +428,7 @@ final class CustomerMessageSender {
         String chatTapKey = "";
         String chatTapControl = "";
         int chatRetaps;
+        boolean chatNotReadyNoted;
         /** The arrival step's notes, each once (0.7.37). */
         boolean arriveElsewhere;
         long arriveBlankSince = -1;

@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.38 (the owner, 23 December 2026: "dash ended, most messages were not sent automatically").
+        release("0.7.38", "The hello waits for Dasher's chat button to be ready, and is tried again if it was not. "
+                + "\"On my way\" is no longer held back because you opened the chat at the store.");
         // 0.7.37 (the owner, 23 December 2026: "missed multiple things. I hit skip on one message because the thing was
         // in the way").
         release("0.7.37", "On two-customer orders, \"I'm here\" and the second customer's \"on my way\" can now go by "

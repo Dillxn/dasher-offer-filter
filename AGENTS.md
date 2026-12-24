@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.38 (23 December 2026): the chat control itself, never the card around it
+
+- `Scan.chatOpenTarget` is the only way to a chat button's tap target. `chatClickTarget` climbs up to 8 parents, so a control not tappable yet gave the order's card.
+- Open: whether the chat control was in fact not ready ("takes no tap yet" lines), or the refused control was another ("a tap not made: the control (...)").
+- Your own chat holds back only a message that was already due when you opened it.
+- What you tap after item verification is also in the "did" lines; the log's own were cut before the report.
+
 # 0.7.37 (23 December 2026): two customers, one store
 
 - A step's deadline is ended by `messageSendTick` before the step's own code sees it, so a log line written only at the deadline never appears. Note what a stuck step sees while it is stuck.

@@ -1,3 +1,11 @@
+## 0.7.38 — The hello and "on my way" that did not go
+
+Version 0.7.38 (code 230) answers the owner, 23 December 2026, after a dash on 0.7.37: "most messages were not sent automatically". Of its three messages only "I'm here" went by itself.
+
+- **The hello** was stopped five times by the app's own rule against tapping Dasher's pickup steps. When Dasher's chat button cannot be tapped yet, the app took the nearest tappable thing around it, which can be the order's card. That is the likely cause, not a proven one: the log did not name the control. The app now taps only the chat button, waits up to 6 s for it, and tries the hello twice more instead of once. The log names the control.
+- **"On my way"** was left to its card because the customer's chat had been opened by hand in the two minutes before, at the store. Only a chat opened once the message was due, or up to 5 s before, now holds it back.
+- **The taps after item verification** had been recorded, but were cut from the report. They are now kept with the decisions as well.
+
 ## 0.7.37 — A two-customer order's missed messages, and a card out of the way
 
 Version 0.7.37 (code 229) answers the owner, 23 December 2026, after a dash on 0.7.36: "missed multiple things. I hit skip on one message because the thing was in the way". The order had two customers and one store.

@@ -2674,6 +2674,8 @@ public final class OfferFilterService extends AccessibilityService {
             if (at > stepTrailUntil || stepTrailLines >= STEP_TRAIL_LINES) return;
             stepTrailLines++;
             DiagnosticLog.log(this, "dashflow", stepTrailWhere() + ": you tapped " + tap);
+            // Also kept with the decisions (0.7.38): the log's own lines were gone before the report was made.
+            DashTrace.outcome(System.currentTimeMillis(), stepTrailWhere() + ": you tapped " + tap);
         });
     }
 
@@ -4682,6 +4684,8 @@ public final class OfferFilterService extends AccessibilityService {
     /** The leg whose hello failed and may go once more, and the one it did. */
     private String helloAgainLeg = "";
     private String helloAgainUsed = "";
+    private int helloAgains;
+    private static final int HELLO_AGAINS_MOST = 2;
 
     /** No step is due: whether the delivery stands still all the same, and what moves it on (0.7.18). */
     private void moveOn(long now) {
@@ -4697,13 +4701,16 @@ public final class OfferFilterService extends AccessibilityService {
         if (delivery == null) return;
         long since = Math.max(stepEndedAt, userTapAt);
         DashDecision.Move move = DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
-                leg.equals(directionsLeg), leg.equals(helloAgainLeg) && !leg.equals(helloAgainUsed), moveTries,
+                leg.equals(directionsLeg), leg.equals(helloAgainLeg)
+                        && (!leg.equals(helloAgainUsed) || helloAgains < HELLO_AGAINS_MOST), moveTries,
                 movedAt < 0 ? -1 : now - movedAt);
         switch (move) {
             case HELLO_AGAIN:
+                helloAgains = leg.equals(helloAgainUsed) ? helloAgains + 1 : 1;
                 helloAgainUsed = leg;
                 DashSummary.dashStep(this, "stall: the hello again", false);
-                DiagnosticLog.log(this, "dashflow", "standing still: the hello is tried once more");
+                DiagnosticLog.log(this, "dashflow", "standing still: the hello is tried again ("
+                        + helloAgains + " of " + HELLO_AGAINS_MOST + ")");
                 messageTracker.unmarkAutoHandled(CustomerMessages.Stage.GREETING);
                 dashFlowSoon(now);
                 return;
@@ -4915,6 +4922,11 @@ public final class OfferFilterService extends AccessibilityService {
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
         long chatAt = userChatAt;
+        // Your chat from before this step was due says nothing of it (0.7.38): a chat opened at the store kept "on my
+        // way" back.
+        DashDecision.Delivery due = messageTracker.lastDelivery();
+        if (chatAt >= 0 && due != null && due.stageAge >= 0
+                && now - chatAt > due.stageAge + DashDecision.CHAT_BEFORE_STEP_MS) chatAt = -1;
         DashDecision.RouteFacts facts = new DashDecision.RouteFacts(chatAt < 0 || now < chatAt ? -1 : now - chatAt,
                 !recipient.isEmpty(), onScreen.isEmpty() ? DashDecision.OnScreen.NONE
                         : onScreen.equalsIgnoreCase(recipient) ? DashDecision.OnScreen.SAME : DashDecision.OnScreen.OTHER,
@@ -6036,6 +6048,8 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Dasher's chat came up 1.3 s after a tap at the slowest reports showed. */
     private static final long CHAT_TAP_UNANSWERED_MS = 1_800L;
+    /** How long a chat control that takes no tap yet is waited for before another way is tried (0.7.38). */
+    private static final long CHAT_READY_WITHIN_MS = 2_500L;
     private static final long CHAT_BOX_LATEST_MS = 8_000L;
 
     private static String controlShape(AccessibilityNodeInfo node) {
@@ -6158,8 +6172,8 @@ public final class OfferFilterService extends AccessibilityService {
             return false;
         }
         if (CustomerMessageSender.isYourStep(target)) {
-            DiagnosticLog.log(this, "dashflow", "a tap not made: the control is one of Dasher's pickup or drop-off "
-                    + "steps, which are yours");
+            DiagnosticLog.log(this, "dashflow", "a tap not made: the control (" + controlShape(target)
+                    + ") is one of Dasher's pickup or drop-off steps, which are yours");
             DashSummary.dashStep(this, "a tap on Dasher's own steps not made", false);
             return false;
         }
@@ -6555,6 +6569,8 @@ public final class OfferFilterService extends AccessibilityService {
             // Over directions the send leaves them first; the pickup screen under them decides.
             if (!pickup || directionsShown(withParts(scan))) return false;
             boolean way = hasChatWay(session, scan);
+            // Its chat control is there and only not ready: that comes first (0.7.38).
+            if (!way && scan.chatNotReady != null && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
             // acknowledgement. it's on the message screen"): the chat's own heading has it.
             if (way) {
@@ -7082,6 +7098,12 @@ public final class OfferFilterService extends AccessibilityService {
             session.lastScrollScreenKey = "";
         }
         if (chatNotOpened(session, scan, look, screenKey, now)) return;
+        if (scan.chatNotReady != null && !session.chatNotReadyNoted) {
+            session.chatNotReadyNoted = true;
+            DiagnosticLog.log(this, "messages", "Dasher's chat control (" + controlShape(scan.chatNotReady)
+                    + ") takes no tap yet; the card around it (" + controlShape(scan.chatNotReadyWithin)
+                    + ") is not tapped for it");
+        }
 
         // Step 3a: Direct visible chat button -> Call-adjacent chat icon -> customer row inside Messages/Contact sheet.
         // Only controls that can reach the recipient: one naming someone else is never tapped, nor an unnamed one on a
@@ -15544,6 +15566,11 @@ public final class OfferFilterService extends AccessibilityService {
         private boolean collectDirections;
         private int chatDisplayHeight;
         private List<AccessibilityNodeInfo> chatClickables;
+        /** How many times a chat control's height its own button may be; anything taller is a card holding it. */
+        private static final int CHAT_WRAPPER_MOST = 4;
+        /** A chat control that takes no tap yet, and the tappable card around it (0.7.38). */
+        private AccessibilityNodeInfo chatNotReady;
+        private AccessibilityNodeInfo chatNotReadyWithin;
         /**
          * Whose chat this is (0.6.85), collected only during a send: every label naming a person, or the recipient by
          * first name alone, with where it is on screen; how many labels only Dasher's delivery, pickup and offer
@@ -16021,7 +16048,7 @@ public final class OfferFilterService extends AccessibilityService {
                     && !person.equals(chatCustomerName.toLowerCase(Locale.US))) {
                 return;
             }
-            AccessibilityNodeInfo target = chatClickTarget(node);
+            AccessibilityNodeInfo target = chatOpenTarget(node);
             if (target == null) return;
             String key = CustomerMessageSender.navKey(node, label);
             addNavCandidate(chatButtons, target, key, rank, person);
@@ -16029,6 +16056,27 @@ public final class OfferFilterService extends AccessibilityService {
                 chatButton = target;
                 chatButtonRank = rank;
             }
+        }
+
+        /**
+         * What to tap for a chat control (0.7.38). One Dasher has drawn but not made tappable yet used to give the
+         * order's card around it, which opens no chat: refused as a pickup step, or a tap that changed nothing. Such a
+         * control is kept as {@link #chatNotReady} instead, and the send waits for it.
+         */
+        private AccessibilityNodeInfo chatOpenTarget(AccessibilityNodeInfo node) {
+            AccessibilityNodeInfo target = chatClickTarget(node);
+            if (target == null || target.equals(node)) return target;
+            Rect own = new Rect();
+            Rect around = new Rect();
+            node.getBoundsInScreen(own);
+            target.getBoundsInScreen(around);
+            boolean card = !own.isEmpty() && around.height() > own.height() * CHAT_WRAPPER_MOST;
+            if (!card && !CustomerMessageSender.isYourStep(target)) return target;
+            if (chatNotReady == null) {
+                chatNotReady = node;
+                chatNotReadyWithin = target;
+            }
+            return null;
         }
 
         private void recordChatBridgeCandidate(AccessibilityNodeInfo node, String label, int priority) {

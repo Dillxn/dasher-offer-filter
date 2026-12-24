@@ -19,6 +19,8 @@ final class DashDecision {
     static final long USER_QUIET_MS = 3_000L;
     /** How long after you opened a customer's chat yourself an automatic message is left to its card. */
     static final long USER_CHAT_MS = 120_000L;
+    /** A chat you opened this long before a step was due may still have been about it. */
+    static final long CHAT_BEFORE_STEP_MS = 5_000L;
 
     /** How long the arrived message waits for a name before its card shows too; it still goes once named (0.7.11). */
     static final long ARRIVED_NAME_CARD_MS = 5_000L;
