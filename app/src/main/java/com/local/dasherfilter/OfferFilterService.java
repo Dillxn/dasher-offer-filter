@@ -4687,6 +4687,50 @@ public final class OfferFilterService extends AccessibilityService {
     private int helloAgains;
     private static final int HELLO_AGAINS_MOST = 2;
 
+    /** The message that failed and is still owed (0.7.41): for which leg, its tries, when, and on which screen. */
+    private CustomerMessages.Stage againStage;
+    private String againLeg = "";
+    private int againTries;
+    private long againAt = -1;
+    private String againScreen = "";
+    private boolean againOnlyChanged;
+
+    private void owed(CustomerMessages.Stage stage, boolean onlyChanged, long now) {
+        String leg = messageTracker.legKey();
+        if (stage != againStage || !leg.equals(againLeg)) againTries = 0;
+        againStage = stage;
+        againLeg = leg;
+        againAt = now;
+        againOnlyChanged = onlyChanged;
+        againScreen = sceneLabels == null ? "" : screenNavSignature(sceneLabels);
+    }
+
+    /** Whether a message still owed is tried again now, or holds the directions back for it. */
+    private boolean tryAgain(DashDecision.Delivery delivery, long now) {
+        if (againStage == null) return false;
+        if (!messageTracker.legKey().equals(againLeg)) {
+            againStage = null;
+            return false;
+        }
+        boolean changed = sceneLabels != null && !screenNavSignature(sceneLabels).equals(againScreen);
+        DashDecision.Again again = DashDecision.again(delivery, againStage, againTries,
+                now - Math.max(againAt, userTapAt), changed, againOnlyChanged);
+        if (again == DashDecision.Again.OVER) {
+            againStage = null;
+            return false;
+        }
+        if (again != DashDecision.Again.NOW) return again == DashDecision.Again.WAIT_HOLDING_DIRECTIONS;
+        againTries++;
+        againAt = now;
+        DashSummary.dashStep(this, "recovery: " + stepWord(againStage) + " again, try " + againTries
+                + (changed ? ", screen changed" : ""), false);
+        DiagnosticLog.log(this, "dashflow", "the " + againStage.name() + " message is still owed: try " + againTries
+                + (changed ? ", on a screen that changed" : ""));
+        messageTracker.unmarkAutoHandled(againStage);
+        dashFlowSoon(now);
+        return true;
+    }
+
     /** No step is due: whether the delivery stands still all the same, and what moves it on (0.7.18). */
     private void moveOn(long now) {
         if (messageSend != null || hasHeld()) return;
@@ -4699,9 +4743,10 @@ public final class OfferFilterService extends AccessibilityService {
         }
         DashDecision.Delivery delivery = messageTracker.lastDelivery();
         if (delivery == null) return;
+        if (tryAgain(delivery, now)) return;
         long since = Math.max(stepEndedAt, userTapAt);
         DashDecision.Move move = DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
-                leg.equals(directionsLeg), leg.equals(helloAgainLeg)
+                leg.equals(directionsLeg), againStage == null && leg.equals(helloAgainLeg)
                         && (!leg.equals(helloAgainUsed) || helloAgains < HELLO_AGAINS_MOST), moveTries,
                 movedAt < 0 ? -1 : now - movedAt);
         switch (move) {
@@ -5001,6 +5046,8 @@ public final class OfferFilterService extends AccessibilityService {
             // Your own chat, no name to check the chat against, or another customer's screen: nothing is sent; the
             // card waits.
             messageTracker.markAutoGaveUp(step.stage);
+            // Another screen may name the customer (0.7.41); your own chat stays yours.
+            if (facts.userChatAge < 0 || facts.userChatAge >= DashDecision.USER_CHAT_MS) owed(step.stage, true, now);
             DiagnosticLog.log(this, "dashflow", "the " + step.stage.name() + " message was not sent by itself ("
                     + route.why + "); its card shows");
             DashSummary.dashStep(this, stepWord(step.stage) + ": card, " + route.why, false);
@@ -5528,6 +5575,10 @@ public final class OfferFilterService extends AccessibilityService {
                 logArrivalSaw(scan);
                 DiagnosticLog.log(this, "dashflow", "the arrival step finds nothing to tap; " + dasherShows(scan, look));
                 DashSummary.dashStep(this, "arrival: nothing to tap found", true);
+            } else if (now - session.arriveBlankSince >= 8_000L) {
+                // Not sat out to its 40 s (0.7.41): it runs again while GPS has you at the store.
+                completeMessageSend("arrive_nothing_to_tap");
+                return;
             }
         } else {
             session.arriveBlankSince = -1;
@@ -8152,6 +8203,17 @@ public final class OfferFilterService extends AccessibilityService {
             // card, and its Send or Skip opens the directions.
             thenDirections = session.wantsDirections && !yours && !session.openedChatNav && session.navDepth == 0
                     && !session.filledText && session.stage != CustomerMessages.Stage.GREETING;
+            // Still owed (0.7.41): also after an offer or your touch came between. Never with its text already in the
+            // box, or a chat that proved to be someone else's after the paste.
+            // Nor a round of hellos past its first customer (that one would hear it twice), nor a chat of your own.
+            if (!session.arriving && !session.filledText && session.helloRow == 0
+                    && !(reason.startsWith("user") && session.chatReached() && !session.openedChatNav)
+                    && (!yours || reason.startsWith("user")
+                    || reason.startsWith("offer") || reason.startsWith("left_dasher"))) {
+                owed(session.stage, reason.startsWith("wrong_chat"), now);
+                if (session.stage == CustomerMessages.Stage.ON_THE_WAY && !reason.startsWith("wrong_chat")
+                        && againTries < DashDecision.AGAIN_BEFORE_DIRECTIONS) thenDirections = false;
+            }
             // A stacked hello that stops: no card could send it to a stack, so its directions open (0.6.95).
             if (session.nameless && session.helloRows > 1) {
                 boolean opens = stackHelloDirections && !yours;

@@ -278,6 +278,46 @@ final class DashDecision {
     /** Between two tries at the same leg, and how many. */
     static final long STALL_AGAIN_MS = 10_000L;
     static final int STALL_TRIES = 3;
+    static final long STUCK_AGAIN_MS = 60_000L;
+
+    // ---- A message that failed is still owed (0.7.41) ----
+
+    /** How long after each failure on an unchanged screen the message is tried again; its length is the most tries. */
+    private static final long[] AGAIN_AFTER_MS = {2_500L, 3_500L, 10_000L, 20_000L, 40_000L, 60_000L};
+    /** On a screen that changed since: soon, but never while it is still settling. */
+    static final long AGAIN_CHANGED_MS = 2_500L;
+    /** The hello and "on my way" are followed by directions, which end their moment: held back for this many tries. */
+    static final int AGAIN_BEFORE_DIRECTIONS = 2;
+
+    enum Again { OVER, WAIT, WAIT_HOLDING_DIRECTIONS, NOW }
+
+    /**
+     * What becomes of a message that failed (the owner: "the auto dash flow should recover robustly"): tried again while
+     * the delivery is where it is true and it is neither sent nor skipped. {@code tries}: so far; {@code age}: since it
+     * failed or your last tap; {@code onlyChanged}: this screen can never send it, another may.
+     */
+    static Again again(Delivery d, CustomerMessages.Stage stage, int tries, long age, boolean changed,
+                       boolean onlyChanged) {
+        if (stage == null || !d.active || !d.automating || d.manual || tries >= AGAIN_AFTER_MS.length) return Again.OVER;
+        boolean here;
+        switch (stage) {
+            case GREETING:
+                here = !d.leftPickup && !d.atStore && !d.gpsAtStore && !d.hello.settled();
+                break;
+            case ARRIVED:
+                here = !d.leftPickup && d.atStore && !d.arrived.settled();
+                break;
+            case ON_THE_WAY:
+                here = d.leftPickup && !d.onTheWay.settled() && !d.onTheWayPassed();
+                break;
+            default:
+                here = false;
+        }
+        if (!here) return Again.OVER;
+        if (changed ? age >= AGAIN_CHANGED_MS : !onlyChanged && age >= AGAIN_AFTER_MS[tries]) return Again.NOW;
+        return stage != CustomerMessages.Stage.ARRIVED && !onlyChanged && tries < AGAIN_BEFORE_DIRECTIONS
+                ? Again.WAIT_HOLDING_DIRECTIONS : Again.WAIT;
+    }
     static final int NEAR_STORE_METERS = 150;
     static final long ARRIVED_BY_GPS_WITHIN_MS = 10 * 60_000L;
 
@@ -317,7 +357,8 @@ final class DashDecision {
                 && d.helloAge <= CustomerMessages.AUTO_STEP_WITHIN_MS) {
             return Move.HELLO_AGAIN;
         }
-        if (tries >= STALL_TRIES) return Move.STUCK;
+        // Told once, then tried again a minute later (0.7.41): never given up for the rest of the drive.
+        if (tries >= STALL_TRIES) return triedAgo >= STUCK_AGAIN_MS ? Move.DIRECTIONS : Move.STUCK;
         return triedAgo >= 0 && triedAgo < STALL_AGAIN_MS ? Move.NONE : Move.DIRECTIONS;
     }
 

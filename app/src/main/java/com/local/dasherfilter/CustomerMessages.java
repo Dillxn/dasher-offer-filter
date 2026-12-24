@@ -84,8 +84,8 @@ final class CustomerMessages {
      * Arrival steps per pickup at most, and the wait after one Dasher did not take before the next may run (0.6.88:
      * 0.6.87 ran one, and one that came early left you without directions for the rest of the drive).
      */
-    static final int MAX_ARRIVAL_ATTEMPTS = 3;
-    static final long ARRIVAL_RETRY_MS = 20_000L;
+    static final int MAX_ARRIVAL_ATTEMPTS = 6;
+    static final long ARRIVAL_RETRY_MS = 12_000L;
     /** After your touch stopped the step, or stopped it again: the phone left alone this long, it goes on (0.7.27). */
     static final long ARRIVAL_TOUCH_RETRY_MS = 2_500L;
     /** How long a live ETA stays fresh before expiring so stale arrival times are never quoted. */
@@ -3017,7 +3017,8 @@ final class CustomerMessages {
 
         /** What went to whom on this delivery, with no name in it, for a restart of the app (0.7.31); "" for none. */
         String save() {
-            return !active ? "" : salt + ";" + pickupLeg + ";" + (!stacked ? 0 : oneStoreForAll() ? 2 : 1) + ";" + model.save(salt);
+            return !active ? "" : salt + ";" + pickupLeg + ";" + (!stacked ? 0 : oneStoreForAll() ? 2 : 1)
+                    + (leftPickup ? "L" : "") + ";" + model.save(salt);
         }
 
         /**
@@ -3035,8 +3036,16 @@ final class CustomerMessages {
                 startNew(uptimeMs);
                 salt = savedSalt;
                 pickupLeg = leg;
-                stacked = "1".equals(parts[2]) || "2".equals(parts[2]);
-                oneStoreOffer = "2".equals(parts[2]);
+                stacked = parts[2].startsWith("1") || parts[2].startsWith("2");
+                oneStoreOffer = parts[2].startsWith("2");
+                // The food was picked up before the restart (0.7.41): an update on the way to a customer started over as
+                // heading to the store, and ran the arrival at the store at the customer's door.
+                if (parts[2].endsWith("L")) {
+                    leftPickup = true;
+                    dropoffNavSeen = true;
+                    detectedStage = Stage.ON_THE_WAY;
+                    stageSinceMs = uptimeMs;
+                }
                 model = back;
                 restored = true;
                 return true;

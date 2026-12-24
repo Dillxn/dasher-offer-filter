@@ -1,3 +1,15 @@
+## 0.7.41 — Failed steps recover
+
+Version 0.7.41 (code 233) answers the owner, 23 December 2026: "the auto dash flow should recover robustly".
+
+- Until now a message had one try, and only the hello a second or third. A message that fails now stays owed while it is still true: tried again after 2.5, 3.5, 10, 20, 40 and 60 s, or 2.5 s after Dasher's screen changes, six times at most. Each try is decided from scratch, by where you are and what was sent.
+- That includes messages cut short by an offer or a touch, and those left to a card because the screen named no one. Skip on the card, or sending by hand, ends it. So does a chat you opened yourself.
+- The hello and "on my way" are tried twice more before directions open.
+- Arrived at store: six tries, 12 s apart (was three, 20 s apart). A try that finds nothing to tap ends after 8 s, not 40 s.
+- Directions that would not open are tried again every minute, after you were told.
+- An update or restart after the pickup no longer starts the delivery over as "heading to the store", which ran the arrival at the store at a customer's door. That the food was picked up is kept with which messages went.
+- A message whose text is already in Dasher's box is not tried again, so nothing can go twice.
+
 ## 0.7.40 — A chat no longer closed as it opens, and logs of what works
 
 Version 0.7.40 (code 232) answers the owner, 23 December 2026: "missed the chat button AGAIN" and "Are we not recording when it works and when it doesn't?".

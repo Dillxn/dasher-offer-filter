@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.41 (the owner, 23 December 2026: "the auto dash flow should recover robustly").
+        release("0.7.41", "A message or step that fails is tried again by itself, up to six times, for as long as it is "
+                + "still true, instead of being left after one try.");
         // 0.7.40 (the owner, 23 December 2026: "missed the chat button AGAIN"; "Are we not recording when it works and
         // when it doesn't?").
         release("0.7.40", "A chat that is still opening is no longer closed, two-customer screens no longer hide the "

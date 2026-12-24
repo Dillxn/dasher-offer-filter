@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.41 (23 December 2026): a failed step is owed, not over
+
+- `DashDecision.again` decides every retry of a message; `owed` records a failure. It only unmarks the stage: `step` and `route` then decide afresh, so a retry can never say something no longer true. Any new way for a message to fail must end in `owed` or say why not.
+- `Tracker.save` keeps that the pickup was left (`L`): never infer it again from the screen after a restart.
+- The hello and "on my way" hold directions back for two tries, since directions end their moment.
+
 # 0.7.40 (23 December 2026): record what works as well as what fails
 
 - Every send leaves a "did sent ..." line and every failed one a "did chat screen, ..." line, both with the screen's controls. Compare the two before proposing a cause; say "not known" until they show it.
