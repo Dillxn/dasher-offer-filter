@@ -58,7 +58,9 @@ final class DashSummary {
     /** At least this long between two summaries of the dash so far after its steps (0.6.96). */
     private static final long PART_EVERY_MS = 10 * 60_000L;
     /** How long after a step its part goes: the step's own log lines after it are kept by then. */
-    private static final long PART_AFTER_MS = 60_000L;
+    private static final long PART_AFTER_MS = 30_000L;
+    /** After a step that went wrong (0.7.40): the owner's next order came before the report of the last. */
+    private static final long PROBLEM_EVERY_MS = 2 * 60_000L;
     /** At least this long between two summaries sent for unread offers (0.6.56). */
     private static final long UNREAD_EVERY_MS = 10 * 60_000L;
     /** How long after an unread offer its summary goes: its log lines after it are kept by then. */
@@ -481,7 +483,7 @@ final class DashSummary {
             // none, and showed nothing of what Dasher did).
             anomaly(model, at, (problem ? "dash step went wrong: " : "dash step: ") + kept, null);
         });
-        partSoon(context);
+        partSoon(context, problem);
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean PART_PENDING =
@@ -493,12 +495,12 @@ final class DashSummary {
      * opt-in on, the dash so far is summarized a minute later, at most every ten minutes; the summary at the dash's
      * end then covers the rest. Any thread; cheap.
      */
-    static void partSoon(Context context) {
+    static void partSoon(Context context, boolean problem) {
         if (context == null || !collecting(context) || !PART_PENDING.compareAndSet(false, true)) return;
         Context app = context.getApplicationContext();
         long epoch = Feedback.automaticEpoch(app);
         long last = Math.max(lastPartSentAt, lastUnreadSentAt);
-        long wait = Math.max(PART_AFTER_MS, PART_EVERY_MS - (System.currentTimeMillis() - last));
+        long wait = Math.max(PART_AFTER_MS, (problem ? PROBLEM_EVERY_MS : PART_EVERY_MS) - (System.currentTimeMillis() - last));
         try {
             LATER.schedule(() -> WORKER.execute(() -> {
                 PART_PENDING.set(false);

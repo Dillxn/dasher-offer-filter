@@ -881,7 +881,19 @@ final class CustomerMessages {
     static boolean isAtStoreScreen(List<String> labels) {
         // The drop-off's photo step says "Verify correct order" as well (0.7.37): never a store.
         if (showsDropOffComplete(labels, false)) return false;
+        if (isPickupList(labels)) return true;
         return showsAny(labels, AT_STORE_LABELS, AT_STORE_PREFIXES) && !stillHeadingToStore(labels);
+    }
+
+    private static final Pattern PICKUP_LIST = Pattern.compile("^you (?:have|'ve got) \\d+ orders to pick up at .*");
+
+    /** Dasher's list of several orders to pick up at the store you are at (0.7.40), shown in place of Arrived at store. */
+    static boolean isPickupList(List<String> labels) {
+        if (labels == null) return false;
+        for (String label : labels) {
+            if (label != null && PICKUP_LIST.matcher(label.trim().toLowerCase(Locale.US)).find()) return true;
+        }
+        return false;
     }
 
     /** Whether Dasher still shows the drive to the store: its directions, or Arrived at store still to tap (0.6.87). */
@@ -3005,7 +3017,7 @@ final class CustomerMessages {
 
         /** What went to whom on this delivery, with no name in it, for a restart of the app (0.7.31); "" for none. */
         String save() {
-            return !active ? "" : salt + ";" + pickupLeg + ";" + (stacked ? 1 : 0) + ";" + model.save(salt);
+            return !active ? "" : salt + ";" + pickupLeg + ";" + (!stacked ? 0 : oneStoreForAll() ? 2 : 1) + ";" + model.save(salt);
         }
 
         /**
@@ -3023,7 +3035,8 @@ final class CustomerMessages {
                 startNew(uptimeMs);
                 salt = savedSalt;
                 pickupLeg = leg;
-                stacked = "1".equals(parts[2]);
+                stacked = "1".equals(parts[2]) || "2".equals(parts[2]);
+                oneStoreOffer = "2".equals(parts[2]);
                 model = back;
                 restored = true;
                 return true;

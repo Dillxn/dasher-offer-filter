@@ -1,3 +1,13 @@
+## 0.7.40 — A chat no longer closed as it opens, and logs of what works
+
+Version 0.7.40 (code 232) answers the owner, 23 December 2026: "missed the chat button AGAIN" and "Are we not recording when it works and when it doesn't?".
+
+- **"On my way"**: the app opened the chat, tapped again while it was loading, took the refused tap for a failure and closed the chat. It now waits while a chat is opening.
+- **"I'm here" on two-customer orders**: any chat button was turned down while the screen listed both customers. It is now used when the recipient is one of them; the chat's title must still name the recipient.
+- Dasher's list "You have 2 orders to pick up at ..." now counts as being at the store (GPS must agree), and the message waits there until an order's own screen shows.
+- **Logs**: a message that is sent now leaves which control opened its chat and the controls of that screen; one that fails leaves the same for every Dasher window. Words are from a fixed list; no name, address or message is kept.
+- A step that goes wrong is reported within about 30 s, at most every 2 minutes (was 10).
+
 ## 0.7.39 — Orders for two customers, and arriving at the customer
 
 Version 0.7.39 (code 231) answers the owner, 23 December 2026, on a dash with 0.7.38: "It just went directly to GPS after accepting an order".

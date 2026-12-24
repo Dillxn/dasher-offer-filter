@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.40 (23 December 2026): record what works as well as what fails
+
+- Every send leaves a "did sent ..." line and every failed one a "did chat screen, ..." line, both with the screen's controls. Compare the two before proposing a cause; say "not known" until they show it.
+- Over 79 reports of 0.7.x: hello 11 sent, 15 failed; "I'm here" 13 and 17; "on my way" 12 and 10; 27 more stopped by a touch (retries counted). Count again after each dash, over all reports.
+- `isPickupList` is Dasher's at-store screen for several orders; it has no Arrived at store and no chat.
+
 # 0.7.39 (23 December 2026): the hello of a two-customer order
 
 - Read every report of a kind of order together, not only the newest: from 0.7.0 to 0.7.38 no hello went by itself on any order of several customers, and each release fixed one dash's symptom.

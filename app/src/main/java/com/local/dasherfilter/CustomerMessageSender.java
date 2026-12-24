@@ -429,6 +429,7 @@ final class CustomerMessageSender {
         String chatTapControl = "";
         int chatRetaps;
         boolean chatNotReadyNoted;
+        String chatTapMap = "";
         /** One store's order for several customers, none named: its lone chat button may open the hello's chat. */
         boolean oneStore;
         /** The customer tapped in the pop-up Dasher's chat button opened, lower case (0.7.39). */

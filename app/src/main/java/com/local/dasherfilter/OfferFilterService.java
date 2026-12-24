@@ -4883,6 +4883,12 @@ public final class OfferFilterService extends AccessibilityService {
         }
         String recipient = step.prompt.recipient;
         List<String> shown = sceneLabels;
+        // The store's list of the orders to pick up has no way into a chat: the message waits for an order's own screen.
+        if (shown != null && CustomerMessages.isPickupList(shown)
+                && step.stage == CustomerMessages.Stage.ARRIVED) {
+            scheduleDashFlow(now);
+            return;
+        }
         boolean routeShown = shown != null && DasherScene.showsRoute(shown)
                 && !CustomerMessageSender.isChatOrInboxScreen(shown);
         if (recipient.isEmpty() && routeShown && !messageTracker.isStacked()) {
@@ -4911,7 +4917,8 @@ public final class OfferFilterService extends AccessibilityService {
                 && messageTracker.oneStoreForAll() && (step.stage == CustomerMessages.Stage.GREETING
                         || step.stage == CustomerMessages.Stage.ARRIVED);
         if (oneStore && !(routeShown && CustomerMessages.isPickupScreen(shown)
-                && CustomerMessages.customerNamesOn(shown).isEmpty())) {
+                && (CustomerMessages.customerNamesOn(shown).isEmpty() || CustomerMessages.customerNamesOn(shown)
+                        .contains(recipient.toLowerCase(java.util.Locale.US))))) {
             if (!routeShown || CustomerMessages.customerNamesOn(shown).isEmpty()) {
                 scheduleDashFlow(now);
                 return;
@@ -6087,6 +6094,51 @@ public final class OfferFilterService extends AccessibilityService {
      * hellos each sat on an unchanged screen to the 18 s deadline): tapped once more, then given up in seconds, with
      * what Dasher showed. True when this read is done.
      */
+    /**
+     * The screen a message failed on, kept with the decisions (0.7.40; the owner: "i thought you said you were logging
+     * properly so you could learn the interface of the app"): every control of each of Dasher's windows, by class, view
+     * id, its words from the fixed list, and whether it takes a tap. No name, address or message is ever in it.
+     */
+    private void noteChatScreen(Scan scan, Look look, String why) {
+        if (!DashSummary.collecting(this)) return;
+        StringBuilder out = new StringBuilder("chat screen, ").append(why).append(": ")
+                .append(dasherFront.isEmpty() ? "?" : dasherFront).append(" [").append(chatControlMap(scan)).append(']');
+        for (Scan other : dasherElsewhere(look)) {
+            out.append(" || window [").append(chatControlMap(other)).append(']');
+        }
+        String text = out.length() > 2_000 ? out.substring(0, 2_000) : out.toString();
+        DashTrace.outcome(System.currentTimeMillis(), text);
+        DiagnosticLog.log(this, "messages", text);
+    }
+
+    private static String chatControlMap(Scan scan) {
+        StringBuilder out = new StringBuilder();
+        int height = 1;
+        java.util.LinkedHashSet<AccessibilityNodeInfo> nodes = new java.util.LinkedHashSet<>();
+        for (Scan.NavCandidate c : scan.chatButtons) nodes.add(c.node);
+        if (scan.chatNotReady != null) nodes.add(scan.chatNotReady);
+        if (scan.chatClickables != null) nodes.addAll(scan.chatClickables);
+        for (AccessibilityNodeInfo node : nodes) {
+            if (out.length() > 1_100) return out + "; …";
+            try {
+                Rect at = new Rect();
+                node.getBoundsInScreen(at);
+                CharSequence words = node.getText() != null ? node.getText() : node.getContentDescription();
+                if (out.length() > 0) out.append("; ");
+                out.append(controlShape(node));
+                if (words != null) out.append(" \"").append(NameTrail.step(words.toString())).append('"');
+                out.append(" y").append(at.top).append(" h").append(at.height());
+                if (!hasClickAction(node)) out.append(" no-tap");
+                if (!node.isEnabled()) out.append(" off");
+                if (!node.isVisibleToUser()) out.append(" hidden");
+                if (CustomerMessageSender.isYourStep(node)) out.append(" yours");
+            } catch (RuntimeException gone) {
+                out.append("; gone");
+            }
+        }
+        return out + "; chat " + scan.chatButtons.size() + ", names " + CustomerMessages.customerNamesOn(scan.text).size();
+    }
+
     private static final long CHOOSER_AFTER_MS = 300L;
 
     /**
@@ -6194,6 +6246,7 @@ public final class OfferFilterService extends AccessibilityService {
         DiagnosticLog.log(this, "messages", (unchanged ? "the tap on Dasher's chat control (" + session.chatTapControl
                 + ") changed nothing in " : "Dasher's chat control opened no message box in ") + since + " ms; "
                 + dasherShows(scan, look));
+        noteChatScreen(scan, look, "the chat did not open");
         // A pop-up beside the unchanged screen is what the tap opened: never tapped again under it.
         boolean popup = unchanged && !dasherElsewhere(look).isEmpty();
         if (unchanged && !popup && session.chatRetaps < 1 && !session.chooserTapped) {
@@ -6512,13 +6565,17 @@ public final class OfferFilterService extends AccessibilityService {
             if (!named.isEmpty()) return named.equals(r) ? 1 : -1;
             // An add-on's greeting (0.6.96): the screen names it beside the others; the chat's title decides.
             if (session.addOn && screenNames.contains(r)) return 0;
-            for (String name : screenNames) if (!name.equals(r)) return -1;
-            if (screenNames.contains(r)) return 1;
+            if (screenNames.contains(r)) {
+                // A two-customer order's screens list both (0.7.40: every chat control there was turned down). The chat's
+                // title still has to name the recipient.
+                return screenNames.size() == 1 ? 1 : 0;
+            }
+            if (!screenNames.isEmpty()) return -1;
             return session.stacked ? 0 : 1;
         }
         // No customer name known: a screen naming more than one customer, or a control naming another than the one
         // the screen names, could reach the wrong person; a stacked delivery could too.
-        if (screenNames.size() > 1) return -1;
+        if (screenNames.size() > 1) return session.oneStore ? 0 : -1;
         if (!named.isEmpty() && !screenNames.isEmpty() && !screenNames.contains(named)) return -1;
         return session.stacked ? 0 : 1;
     }
@@ -7284,7 +7341,11 @@ public final class OfferFilterService extends AccessibilityService {
         // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
         boolean onCurrentDash = CustomerMessages.isCurrentDashScreen(scan.text);
         boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
-        if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled) {
+        // The app's tap is still opening the chat (0.7.40): a second tap then was refused, and the chat that had just
+        // come up was closed again.
+        boolean chatOpening = session.openedChatNav && !inChatOverlay && !session.viaDash
+                && (ChatControlMemory.chatWindow(dasherFront) || screenKey.equals(session.chatTapScreen));
+        if (session.navTaps < CustomerMessageSender.MAX_NAV_TAPS && navSettled && !chatOpening) {
             AccessibilityNodeInfo directTarget = null;
             String directKey = "";
             boolean threadTap = false;
@@ -7349,9 +7410,14 @@ public final class OfferFilterService extends AccessibilityService {
                     session.chatTapScreen = screenKey;
                     session.chatTapKey = screenKey + "|" + directKey;
                     session.chatTapControl = controlShape(directTarget);
+                    session.chatTapMap = chatControlMap(scan);
                     session.resetScreenExploration();
                     scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                } else if (session.openedChatNav && session.automatic) {
+                    // The screen is changing to the chat already: looked at again, not given up.
+                    scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
                 } else {
+                    noteChatScreen(scan, look, "refused " + controlShape(directTarget));
                     cancelMessageSend("chat_open_refused", true);
                 }
                 return;
@@ -7531,6 +7597,7 @@ public final class OfferFilterService extends AccessibilityService {
                 : session.navTaps == 0 && session.totalScrolls == 0;
         if (noChatYet && now - Math.max(session.beganAt, Math.max(session.dashDoneAt, session.lastNavTapAt))
                 >= CustomerMessageSender.NO_CHAT_TIMEOUT_MS) {
+            noteChatScreen(scan, look, "no chat control taken");
             cancelMessageSend("no_chat_button (inNav=" + inAppNav
                     + ",navExit=" + (scan.navExitButton != null)
                     + ",chatBtn=" + (scan.chatButton != null)
@@ -7688,6 +7755,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.nameless && !session.chooserPerson.isEmpty()) session.greeted.add(session.chooserPerson);
         messagePrompt = null;
         scheduleMessageCadence(now);
+        // What worked, to hold a failure against (0.7.40): only "sent" was kept, never by which control or screen.
+        if (DashSummary.collecting(this)) {
+            String worked = "sent " + session.stage.name() + " in " + (now - session.beganAt) / 100 / 10.0 + " s by "
+                    + (session.chatTapControl.isEmpty() ? "a chat already open" : session.chatTapControl) + " on ["
+                    + session.chatTapMap + "]";
+            DashTrace.outcome(System.currentTimeMillis(), worked.length() > 1_400 ? worked.substring(0, 1_400) : worked);
+        }
         DiagnosticLog.log(this, "messages", "customer message sent " + (now - session.beganAt) / 100 / 10.0
                 + " s after it began (chat opened at "
                 + (session.lastNavTapAt < 0 ? "-" : String.valueOf((session.lastNavTapAt - session.beganAt) / 100 / 10.0))
