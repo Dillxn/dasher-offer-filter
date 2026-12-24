@@ -166,7 +166,7 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
         int words = 0;
         for (String[] point : Consent.POINTS) words += (point[0] + " " + point[1]).split("\\s+").length;
         assertTrue(words + " words", words <= 420);
-        assertEquals("60 (0.7.13): a summary also lists the dash steps' decisions as facts to replay", 60,
+        assertEquals("61 (0.7.45): a customer's thank-you is told from Dasher's notification and answered", 61,
                 Consent.VERSION);
         // 0.6.17 (notice 25): what DoorDash's terms say, plainly, and that the app is such a tool.
         String account = point("Your Dasher account.");
@@ -186,8 +186,8 @@ public class ConsentGateTest extends AndroidAdapterTestBase {
                 "Auto-accept is off unless you turn it on in Settings.",
                 // 0.6.84 (notice 55): Automate dash steps, off unless turned on, taps Directions. 0.6.87 (notice 56):
                 // it also sends the default customer messages and taps Arrived at store by itself.
-                "So is Automate dash steps, which sends your customer messages and taps Dasher's Directions and "
-                        + "Arrived at store by itself.",
+                "So is Automate dash steps, which sends your customer messages, answers a customer's thank-you "
+                        + "and taps Dasher's Directions and Arrived at store by itself.",
                 "Your touch stops it."}) {
             assertTrue(fact, does.contains(fact));
         }
