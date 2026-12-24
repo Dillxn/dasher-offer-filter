@@ -143,7 +143,9 @@ final class Consent {
     // 61 (0.7.45): Automate dash steps reads a customer's message from Dasher's notification to tell a thank-you, and
     // answers it once (the owner, 24 December 2026: "can we implement a good "thank you" detector to send replies?").
     // The Terms and Privacy say it; the short point on Automate dash steps now says so too.
-    static final int VERSION = 61;
+    // 62 (0.7.49): a single order's chat, opened from its own delivery screen, may be titled only "Your Customer" (the
+    // owner, 24 December 2026: "did you notice any issues in the last dash?"). The Terms say it; the short points stay.
+    static final int VERSION = 62;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

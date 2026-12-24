@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 24 December 2026 · for {app} 0.7.45
+            Beta terms, effective 24 December 2026 · for {app} 0.7.49
 
             ## What {app} is
 
@@ -87,12 +87,14 @@ final class LegalTexts {
             buttons). From 0.6.85 the app pastes and sends only in a chat whose own title names the customer the \
             message was written for (and their last initial, when the delivery screen shows one), read twice from \
             the chat's own part of the screen, never from the delivery screen behind it, and only in a chat that \
-            names no one else. A chat that names someone else or shows no name, a delivery whose customer name it \
-            cannot read, or a delivery whose customer changed after the prompt was written stops the send with \
-            nothing sent. From 0.6.85 no prompt shows while Dasher shows turn-by-turn navigation; one due meanwhile \
-            waits for the next delivery screen. These checks go by the names Dasher shows and can be wrong, so \
-            check the name on the prompt before you tap Send. Your touch, an incoming offer or leaving Dasher stops \
-            an in-flight send at once.
+            names no one else. From 0.7.48, for a single order whose chat the app opens from its own delivery \
+            screen, with no other customer named there, a title that says only "Your Customer" also passes, because \
+            Dasher may show no name until someone writes. A chat that names someone else, or any other chat that \
+            shows no name, a delivery whose customer name it cannot read, or a delivery whose customer changed \
+            after the prompt was written stops the send with nothing sent. From 0.6.85 no prompt shows while Dasher \
+            shows turn-by-turn navigation; one due meanwhile waits for the next delivery screen. These checks go by \
+            the names Dasher shows and can be wrong, so check the name on the prompt before you tap Send. Your \
+            touch, an incoming offer or leaving Dasher stops an in-flight send at once.
             - Automate dash steps (from 0.6.84) is optional, starts off and asks you to confirm in Settings; until \
             0.6.91 it worked only with Customer delivery messages on, and from 0.6.92 it is its own switch under \
             While dashing, with or without them. From 0.6.87, while it is on, the app sends your default customer \
@@ -117,9 +119,10 @@ final class LegalTexts {
             message, the one message that names the customer; after you confirm the pickup, "On my way", then \
             Directions to the customer. The hello goes only within three minutes of the accept, and "On my way" \
             (from 0.6.97) only within 90 seconds of the pickup while GPS does not place you on the drive. A message \
-            goes only into a chat whose own title names the customer, and one it cannot send waits on its card for \
-            you. It never acts over Dasher's turn-by-turn directions while you are moving; from 0.7.1, while your \
-            phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix at most 10 \
+            goes only into a chat whose own title names the customer or, from 0.7.48, a single order's chat opened \
+            from its own delivery screen and titled only "Your Customer", and one it cannot send waits on its card \
+            for you. It never acts over Dasher's turn-by-turn directions while you are moving; from 0.7.1, while \
+            your phone's GPS shows you parked (under about 2 mph for 4 seconds, 2 from 0.7.8, by a fix at most 10 \
             seconds old) within 75 seconds of the accept or 90 seconds of the pickup, the hello or "On my way" may \
             leave Dasher's directions to send, and then opens them again. From 0.7.1 one arrived message goes per \
             store visit on a single order. From 0.6.96 to 0.7.0 GPS arrival was looser (within 110 metres, accurate \

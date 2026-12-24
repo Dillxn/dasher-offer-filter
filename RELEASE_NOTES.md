@@ -1,3 +1,7 @@
+## 0.7.49 — The Terms say what 0.7.48 does
+
+Version 0.7.49 (code 241): 0.7.48 let a single order's chat pass with the title "Your Customer" alone, and the Terms still said a title must name the customer. They now say it, so the first-run notice is shown once more. The pinned notice and Terms versions in two kept tests were updated to match. Nothing else changes.
+
 ## 0.7.48 — A chat that says only "Your Customer"
 
 Version 0.7.48 (code 240) follows the owner's question of 24 December 2026, "did you notice any issues in the last dash?". The second order sent none of its messages by itself.
