@@ -432,6 +432,11 @@ final class CustomerMessageSender {
         String chatTapMap = "";
         /** Nothing on the delivery screen opened the chat: Current dash is the way, whatever that screen seemed to offer. */
         boolean dashForced;
+        /** An order of several stores, no customer named (0.7.43): by this pickup's own chat button or Current dash. */
+        boolean legChat;
+        /** A round to each customer Current dash lists, and how many its last read listed. */
+        boolean dashRound;
+        int dashListed = -1;
         /** Since when the delivery screen is clear of directions, for that. */
         long dashClearSince = -1;
         /** One store's order for several customers, none named: its lone chat button may open the hello's chat. */

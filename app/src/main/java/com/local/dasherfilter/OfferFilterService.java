@@ -4972,10 +4972,21 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // The hello of such an order while no one is named (0.7.39): by the pickup screen's one chat button, and the
         // chat's title says whose it is.
-        boolean storeHello = stacked && recipient.isEmpty() && onScreen.isEmpty() && rows == 0
+        boolean legChat = stacked && recipient.isEmpty() && onScreen.isEmpty() && rows <= 1
+                && (step.stage == CustomerMessages.Stage.GREETING || step.stage == CustomerMessages.Stage.ARRIVED)
+                && !messageTracker.oneStoreForAll();
+        // Each customer of this delivery had the hello at the accept (0.7.43): the next store's drive needs no other.
+        if (legChat && step.stage == CustomerMessages.Stage.GREETING && helloRoundSeed == messageTracker.deliverySeed()
+                && messageTracker.lastDelivery() != null && messageTracker.lastDelivery().acceptedDuring == 0) {
+            messageTracker.markAutoHandled(step.stage);
+            DashSummary.dashStep(this, "hello: went to every customer already", false);
+            if (step.directions) startDirections(step.stage, now, "the next store, its customer greeted already", false);
+            return;
+        }
+        boolean storeHello = legChat || (stacked && recipient.isEmpty() && onScreen.isEmpty() && rows == 0
                 && (step.stage == CustomerMessages.Stage.GREETING || step.stage == CustomerMessages.Stage.ARRIVED)
                 && messageTracker.oneStoreForAll()
-                && now >= namelessOffUntil;
+                && now >= namelessOffUntil);
         if (storeHello && !(routeShown && CustomerMessages.isPickupScreen(shown))) {
             scheduleDashFlow(now);
             return;
@@ -5027,8 +5038,15 @@ public final class OfferFilterService extends AccessibilityService {
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
             messageSend.nameless = true;
             messageSend.dashName = hiddenAs;
-            messageSend.oneStore = storeHello;
+            // "I'm at" a store is true only for whose order it is: never for each customer a pop-up lists.
+            messageSend.oneStore = storeHello && (!legChat || step.stage == CustomerMessages.Stage.GREETING);
+            messageSend.legChat = legChat;
             messageSend.storePrompt = storeHello ? step.prompt : null;
+            if (legChat && step.stage == CustomerMessages.Stage.GREETING) {
+                if (helloedSeed != messageTracker.deliverySeed()) helloed.clear();
+                helloedSeed = messageTracker.deliverySeed();
+                messageSend.greeted.addAll(helloed);
+            }
             messageSend.earlier = earlierCustomers(now);
             messageSend.helloRows = count;
             if (count > 1) {
@@ -6192,6 +6210,30 @@ public final class OfferFilterService extends AccessibilityService {
 
     private static final long CHOOSER_AFTER_MS = 300L;
     private static final long DASH_FORCED_AFTER_MS = 2_500L;
+    private String legDashNoUse = "";
+
+    /**
+     * Whom a message goes to by Current dash on an order of several customers (0.7.43): the hello, true for each, to one
+     * after another; "I'm at the store" only when it lists one customer, since it does not say whose order is here.
+     */
+    private String nextListed(CustomerMessageSender.Session session, List<String> listed) {
+        if (session.stage != CustomerMessages.Stage.GREETING) return listed.size() == 1 ? listed.get(0) : "";
+        List<String> due = new ArrayList<>();
+        for (String name : listed) {
+            if (!session.greeted.contains(name.toLowerCase(Locale.US))) due.add(name);
+        }
+        if (due.isEmpty()) return "";
+        if (!session.dashRound) {
+            session.dashRound = true;
+            session.helloRows = Math.min(due.size(), MAX_STACK_HELLOS);
+            if (session.helloRows > 1) {
+                stackHelloPrompt = session.storePrompt;
+                stackHelloDirections = session.wantsDirections;
+                session.wantsDirections = false;
+            }
+        }
+        return due.get(0);
+    }
 
     /**
      * On an order of several customers Dasher's chat button opens a pop-up over the delivery screen instead of a chat
@@ -6836,11 +6878,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.automatic && !session.dashForced && !session.viaDash && session.dashLookAt < 0 && session.navTaps == 0
                 && !session.openedChatNav && !session.filledText && scan.chatInput == null
                 && session.dashClearSince >= 0 && now - session.dashClearSince >= DASH_FORCED_AFTER_MS
-                && session.helloRows <= 1 && !session.stacked && !session.newOrder) {
+                && session.helloRows <= 1 && (!session.stacked || session.legChat) && !session.newOrder) {
             session.dashForced = true;
             session.dashLookOver = false;
             noteChatScreen(scan, look, "no control taken in 2.5 s, on to Current dash");
         }
+        if (session.legChat && session.dashLookAt < 0
+                && legDashNoUse.equals(session.stage + messageTracker.legKey())) session.dashLookOver = true;
         if (session.dashLookOver) return false;
         if (session.nameless && session.dashName.isEmpty() && session.helloRows <= 1 && !session.stacked
                 && !dashNameKnown.isEmpty() && dashNameLeg.equals(messageTracker.legKey())) {
@@ -6850,7 +6894,8 @@ public final class OfferFilterService extends AccessibilityService {
         boolean pickup = !tasks && scan.chatInput == null && (CustomerMessages.isPickupScreen(scan.text)
                 || (session.dashForced && scan.dashControl != null));
         if (session.dashLookAt < 0) {
-            if (!session.automatic || session.helloRows > 1 || session.stacked || session.newOrder
+            if (!session.automatic || (session.helloRows > 1 && !session.dashRound)
+                    || (session.stacked && !session.legChat) || session.newOrder
                     || session.openedChatNav || session.filledText || scan.chatInput != null) {
                 session.dashLookOver = true;
                 return false;
@@ -6894,8 +6939,26 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (session.dashBackAt < 0) {
             if (tasks) {
-                session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
-                if (!session.dashName.isEmpty()) {
+                if (session.legChat) {
+                    // Its list is read twice alike before anyone is written to.
+                    List<String> listed = CustomerMessages.currentDashCustomers(scan.text, session.self);
+                    if (listed.isEmpty() || listed.size() != session.dashListed) {
+                        session.dashListed = listed.size();
+                        if (now - session.dashLookAt < DASH_LOOK_MS) {
+                            scheduleMessageSendTick(300L);
+                            return true;
+                        }
+                    }
+                    session.dashName = nextListed(session, listed);
+                    if (session.dashName.isEmpty()) {
+                        // It cannot say whose order this is: back at once, and not looked at again for this step.
+                        legDashNoUse = session.stage + messageTracker.legKey();
+                        session.dashLookAt = Math.min(session.dashLookAt, now - DASH_LOOK_MS);
+                    }
+                } else {
+                    session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
+                }
+                if (!session.dashName.isEmpty() && !session.legChat) {
                     session.dashReadAt = now;
                     dashNameKnown = session.dashName;
                     dashNameLeg = messageTracker.legKey();
@@ -6962,7 +7025,7 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private static AccessibilityNodeInfo loneChatControl(CustomerMessageSender.Session session, Scan scan,
                                                          Set<String> names) {
-        if ((session.helloRows > 1 && !session.oneStore) || (session.stacked && !session.oneStore) || session.newOrder || session.addOn
+        if ((session.helloRows > 1 && !session.oneStore) || (session.stacked && !session.oneStore && !session.legChat) || session.newOrder || session.addOn
                 || !names.isEmpty()
                 || scan.customerRows.size() > 1 || !CustomerMessages.isPickupScreen(scan.text)
                 || CustomerMessages.isCurrentDashScreen(scan.text)) return null;
@@ -7820,6 +7883,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (!session.newOrder) messageTracker.markSent(session.stage, session.text, now);
         if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
         if (session.nameless && !session.chooserPerson.isEmpty()) session.greeted.add(session.chooserPerson);
+        if (session.legChat && !session.recipient.isEmpty()) {
+            session.greeted.add(session.recipient.toLowerCase(Locale.US));
+        }
+        if (session.legChat && session.stage == CustomerMessages.Stage.GREETING) {
+            helloed.addAll(session.greeted);
+            if (session.dashRound && session.helloRow + 1 >= session.helloRows) helloRoundSeed = helloedSeed;
+        }
         messagePrompt = null;
         scheduleMessageCadence(now);
         // What worked, to hold a failure against (0.7.40): only "sent" was kept, never by which control or screen.
@@ -8037,6 +8107,10 @@ public final class OfferFilterService extends AccessibilityService {
     private static final int MAX_STACK_HELLOS = 4;
     /** The stacked hello under way: its prompt and whether its step opens directions after the last row. */
     private CustomerMessages.Prompt stackHelloPrompt;
+    /** Whom this delivery's hello went to (lower case, memory only), and the delivery whose every customer had it. */
+    private final Set<String> helloed = new java.util.HashSet<>();
+    private long helloedSeed = -1;
+    private long helloRoundSeed = -1;
     private boolean stackHelloDirections;
 
     /**
@@ -8074,6 +8148,10 @@ public final class OfferFilterService extends AccessibilityService {
         messageSend.helloRows = done.helloRows;
         messageSend.helloRow = next;
         messageSend.oneStore = done.oneStore;
+        messageSend.legChat = done.legChat;
+        messageSend.dashRound = done.dashRound;
+        messageSend.dashForced = done.dashRound;
+        messageSend.storePrompt = done.storePrompt;
         DiagnosticLog.log(this, "dashflow", "stacked hello: Customer row " + (next + 1) + " of " + done.helloRows);
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
         return true;
@@ -8137,7 +8215,7 @@ public final class OfferFilterService extends AccessibilityService {
         // screen-off, they open once you leave the phone alone; not when they were up already.
         boolean touchedOff = outcome.startsWith("return_user");
         if (touchedOff && !session.arriving && session.wantsDirections && session.navFirstSeenAt < 0
-                && !(session.nameless && session.helloRows > 1 && stackHelloPrompt != null)) {
+                && !((session.nameless || session.dashRound) && session.helloRows > 1 && stackHelloPrompt != null)) {
             holdForTouch(session, true, now);
             scheduleMessageCadence(now);
             dashFlowSoon(now);
@@ -8145,7 +8223,7 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         // A stacked delivery's hello goes on to the next Customer row's chat, then directions after the last (0.6.95).
-        if (session.nameless && session.helloRows > 1 && session.tappedSend
+        if ((session.nameless || session.dashRound) && session.helloRows > 1 && session.tappedSend
                 && nextStackHello(session, outcome, now)) {
             return;
         }
@@ -8231,7 +8309,7 @@ public final class OfferFilterService extends AccessibilityService {
                         && againTries < DashDecision.AGAIN_BEFORE_DIRECTIONS) thenDirections = false;
             }
             // A stacked hello that stops: no card could send it to a stack, so its directions open (0.6.95).
-            if (session.nameless && session.helloRows > 1) {
+            if ((session.nameless || session.dashRound) && session.helloRows > 1) {
                 boolean opens = stackHelloDirections && !yours;
                 stackHelloPrompt = null;
                 if (opens && !session.openedChatNav && session.navDepth == 0 && !session.filledText) {

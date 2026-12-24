@@ -530,6 +530,10 @@ final class CustomerMessages {
      */
     static String soleCustomerFirstName(List<String> labels, String self) {
         String own = firstWordOf(self);
+        if (isDropoffTask(labels)) {
+            String heading = dropoffTaskName(labels);
+            if (!heading.isEmpty() && !heading.equalsIgnoreCase(own)) return heading;
+        }
         String only = "";
         for (String name : customerNames(labels, false)) {
             if (!own.isEmpty() && name.equalsIgnoreCase(own)) continue;
@@ -898,7 +902,62 @@ final class CustomerMessages {
 
     /** Whether Dasher still shows the drive to the store: its directions, or Arrived at store still to tap (0.6.87). */
     static boolean stillHeadingToStore(List<String> labels) {
-        return showsExact(labels, HEADING_TO_STORE_EXACT) || showsAny(labels, null, HEADING_TO_STORE_PREFIXES);
+        return showsExact(labels, HEADING_TO_STORE_EXACT) || showsAny(labels, null, HEADING_TO_STORE_PREFIXES)
+                || isHeadingCard(labels);
+    }
+
+    private static final Set<String> PICKUP_FROM = new HashSet<>(Arrays.asList("pickup from", "pick up from"));
+    private static final Set<String> AT_STORE_BUTTONS = new HashSet<>(Arrays.asList("start pickup", "start pick up",
+            "start pick-up", "start shopping", "verify items", "complete pickup steps"));
+
+    /**
+     * Dasher's card for the drive to a store (0.7.43): "Pickup from", its address and Directions, in all six reports
+     * that showed one. It lists what comes later, "... then confirm pickup" too, which read as being at the store: the
+     * drive there was then "picked up", and that order got no message at all.
+     */
+    private static boolean isHeadingCard(List<String> labels) {
+        return showsExact(labels, PICKUP_FROM) && showsExact(labels, Collections.singleton("directions"))
+                && !showsExact(labels, AT_STORE_BUTTONS);
+    }
+
+    private static final Set<String> CONTINUE_LABEL = Collections.singleton("continue");
+    private static final Set<String> CALL_LABEL = Collections.singleton("call");
+
+    /** Dasher's screen for the drop-off under way, its map with Call, Directions and Continue (0.7.43); no preview. */
+    static boolean isDropoffTask(List<String> labels) {
+        return labels != null && showsExact(labels, CONTINUE_LABEL) && showsExact(labels, CALL_LABEL)
+                && showsExact(labels, Collections.singleton("directions")) && !isPickupScreen(labels);
+    }
+
+    /** Whom that screen is for: its own heading, not a name its instructions mention; "" when it is not plain. */
+    private static String dropoffTaskName(List<String> labels) {
+        String only = "";
+        for (String raw : labels) {
+            String label = cleanLabel(raw);
+            String name = label.toLowerCase(Locale.US).startsWith("deliver to ")
+                    ? cleanFirstName(firstWordOf(label.substring("deliver to ".length()))) : personRowName(label);
+            if (name.isEmpty() || name.equalsIgnoreCase(only)) continue;
+            if (!only.isEmpty()) return "";
+            only = name;
+        }
+        return only;
+    }
+
+    /** The customers Dasher's Current dash lists, in its order (0.7.43); empty on any other screen. */
+    static List<String> currentDashCustomers(List<String> labels, String self) {
+        List<String> tasks = new ArrayList<>();
+        if (isCurrentDashScreen(labels)) {
+            for (String raw : labels) {
+                Matcher task = DASH_TASK.matcher(cleanLabel(raw));
+                if (task.matches() && !cleanLabel(raw).toLowerCase(Locale.US).startsWith("pickup for")) {
+                    tasks.add("Deliver to " + task.group(1));
+                }
+            }
+        }
+        List<String> names = customerNames(tasks, false);
+        String own = firstWordOf(self);
+        names.removeIf(name -> !own.isEmpty() && name.equalsIgnoreCase(own));
+        return names;
     }
 
     /** Dasher's control for arriving at a store, lower case (a pickup still to mark arrived). */
@@ -2099,6 +2158,14 @@ final class CustomerMessages {
                         arrivalMissedAt = -1;
                     }
                 }
+                else if (leftPickup && dropBefore && !pickup) {
+                    // The one dropped off never had a name (0.7.43): their record is not the next customer's.
+                    model = model.followUnnamed(storeName);
+                    nextDrop = true;
+                    dropoffNavSeen = false;
+                    dropReached = false;
+                    detectedStage = null;
+                }
                 customerFirstName = readCustomer;
                 addOnAtStore = false;
                 // Acknowledged as a new order already: their order has the hello started, so none goes on their way
@@ -2751,10 +2818,10 @@ final class CustomerMessages {
         boolean pickupDone(List<String> labels, long uptimeMs) {
             boolean shown = active && arrivedAtStore && !leftPickup && labels != null
                     && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE)
-                    && isDropoffScreenContext(labels) && showsExact(labels, DIRECTIONS_LABEL)
-                    && showsAny(labels, null, DELIVER_TO_PREFIX)
+                    && (isDropoffTask(labels) || isDropoffScreenContext(labels)) && showsExact(labels, DIRECTIONS_LABEL)
+                    && (showsAny(labels, null, DELIVER_TO_PREFIX) || isDropoffTask(labels))
                     && !CustomerMessageSender.isChatOrInboxScreen(labels)
-                    && ((!stacked && model.acceptedDuring == 0) || led().started(Stage.ARRIVED)
+                    && ((!stacked && model.acceptedDuring == 0) || isDropoffTask(labels) || led().started(Stage.ARRIVED)
                             || led().sent(Stage.ARRIVED));
             if (!shown) {
                 pickupDoneSince = -1;

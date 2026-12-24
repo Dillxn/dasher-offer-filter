@@ -464,13 +464,12 @@ final class DashDecision {
     static boolean helloHoldsDirections(Delivery d, boolean sending) {
         if (!d.active || !d.automating || d.manual || d.stage != CustomerMessages.Stage.GREETING) return false;
         if (!d.acknowledge || !d.autoSend || d.leftPickup || d.atStore || d.gpsAtStore || d.sameStoreNext) return false;
-        if (unnamedStack(d) && !d.oneStore && d.helloAge >= STACK_NAMES_WITHIN_MS) return false;
         if (d.hello.settled() || d.arrived.sent || (d.hello.started && !sending)) return false;
         return d.helloAge >= 0 && d.helloAge <= HelloCover.LONGEST_MS;
     }
 
     /** How long an order of several customers is given to show whose it is, before its directions open (0.7.39). */
-    static final long STACK_NAMES_WITHIN_MS = 2_500L;
+    static final long STACK_NAMES_WITHIN_MS = 1_000L;
 
     private static boolean unnamedStack(Delivery d) {
         return d.stacked && !d.named && !d.namesHidden;
@@ -562,11 +561,6 @@ final class DashDecision {
         CustomerMessages.Stage stage = CustomerMessages.Stage.ARRIVED;
         // Whatever the screens said, never "I'm at the store" with GPS far from it (0.7.33).
         if (!d.gpsAtStore && d.metersFromStore > FAR_FROM_STORE_METERS && !d.arrived.started) return Step.NOTHING;
-        // Every customer's order is at this one store (0.7.39): its chat says whose it is.
-        if (d.stacked && !d.named && !d.oneStore && !d.arrived.started) {
-            return Step.skip(StepKind.NONE, stage, "arrived-stacked", "arrived message: not sent, a stacked delivery "
-                    + "naming no one customer");
-        }
         if (d.arrived.started || d.arrived.settled() || !d.greeting || !d.autoSend) return Step.NOTHING;
         // One arrived message a store visit on a single order (0.7.1): a name a later screen seems to show is not a
         // second customer unless Dasher shows a stacked delivery or an order was accepted during this one.
@@ -606,9 +600,9 @@ final class DashDecision {
         // One store's order for several customers (0.7.39): "on my way" is true for each, and its chat says whose it is.
         // Until then the first screen after the accept, naming no one yet, opened directions at once.
         if (message && unnamedStack(d) && !d.oneStore) {
+            // From several stores too (0.7.43; the owner: "it missed every single message, that dash"): by this pickup's
+            // own chat button, or to each customer Current dash lists.
             if (d.helloAge >= 0 && d.helloAge < STACK_NAMES_WITHIN_MS) return Step.NOTHING;
-            return new Step(StepKind.DIRECTIONS, stage, true, "hello-stack-unnamed", "hello: not sent, orders from "
-                    + "more than one store and no customer named");
         }
         return new Step(message ? StepKind.MESSAGE : StepKind.DIRECTIONS, stage, true, "", "");
     }

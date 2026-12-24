@@ -1,3 +1,12 @@
+## 0.7.43 — Orders from two stores get their messages
+
+Version 0.7.43 (code 235) answers the owner, 23 December 2026: "It missed every single message, that dash". That order had two stores and two customers.
+
+- Dasher's card for the drive to a store lists "... then confirm pickup". That read as being at the store, so the drive there became "picked up". The card is now known by "Pickup from" with Directions.
+- With several stores and no customer named, the hello and "I'm here" were never tried. They now go by that pickup's own chat button. Without one, the hello goes to each customer Dasher's Current dash lists, one after another. "I'm here" goes that way only when it lists one customer. Nobody gets the hello twice.
+- "On my way" on such orders waited for an arrived message. Dasher's drop-off screen with Call, Directions and Continue now ends the pickup, and its heading names the customer.
+- The second customer no longer inherits what was done for a first one whose name was never read, which skipped their "on my way".
+
 ## 0.7.42 — No chat button: through Current dash
 
 Version 0.7.42 (code 234) answers the owner, 23 December 2026: "missed the chat button AGAIN".

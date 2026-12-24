@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.43 (23 December 2026): an order from two stores got nothing at all
+
+- `isHeadingCard`: "Pickup from" with Directions is the drive to a store, whatever at-store words it lists. A false arrival there spoils every later step, so check a new at-store word against that card.
+- A stack naming no one is no reason to send nothing. `legChat`: the pickup's own chat button, else Current dash. The hello goes to each customer listed (`dashRound`); "I'm at the store" only where one customer is meant.
+- `isDropoffTask` (Call, Directions, Continue) is the drop-off under way: the pickup is over, and its heading names the customer.
+- Replay a whole dash through `Tracker` before a release; single screens hid all of this.
+
 # 0.7.42 (23 December 2026): Current dash is the way when the delivery screen gives none
 
 - `dashForced`: on one order, 2.5 s without a control taken opens Current dash whatever `hasChatWay` or `isPickupScreen` said. Which of the two kept it shut on the shop order of 24 December 01:59 UTC is not known; the "did chat screen" line now says what the screen held.
