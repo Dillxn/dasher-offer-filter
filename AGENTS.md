@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.45 (24 December 2026): replies to thank-yous
+
+- `ThankYou.isThanks` passes a message only when every word is on its lists. Never widen it with a word that can ask, tell or place something; a missed thank-you costs nothing, a "You're welcome!" to a request does.
+- The words come from Dasher's notification alone, in memory; never log them. Its shape is logged ("a notification, titled ..."), as its format was unknown when this was written.
+- `session.thanks` rides on `newOrder`: nothing of the delivery's stages is marked. The reply never leaves directions.
+
 # 0.7.44 (24 December 2026): two orders for one customer
 
 - Dasher then lists two chats with the same name, both marked Current task: `currentTaskRow` opens the first. Rows with different names or initials are two people, and none is opened.

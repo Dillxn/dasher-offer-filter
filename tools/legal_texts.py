@@ -57,7 +57,23 @@ def block(text):
 constants = []
 for constant, title, file in docs:
     text = (root / file).read_text(encoding="utf-8")
-    constants.append(f"    private static final String {constant}_TEXT = {block(text)};\n")
+    # Java holds no string constant over 65,535 bytes: a longer text is kept in parts, split at its headings.
+    parts = [""]
+    for section in re.split(r"(?m)^(?=## )", text):
+        if parts[-1] and len((parts[-1] + section).encode("utf-8")) > 40_000:
+            parts.append("")
+        parts[-1] += section
+    assert "".join(parts) == text and all(len(p.encode("utf-8")) < 60_000 for p in parts), file + ": split it further"
+    if len(parts) == 1:
+        constants.append(f"    private static final String {constant}_TEXT = {block(text)};\n")
+        continue
+    names = []
+    for number, part in enumerate(parts, 1):
+        names.append(f"{constant}_TEXT_{number}")
+        # A part's blank line before the next heading ends it.
+        constants.append(f"    private static final String {names[-1]} = {block(part)};\n")
+    # Joined as the app runs, so the compiler never makes one constant of them.
+    constants.append(f"    private static final String {constant}_TEXT = String.join(\"\", {', '.join(names)});\n")
 
 java = '''package com.local.dasherfilter;
 

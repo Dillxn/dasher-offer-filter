@@ -1,3 +1,13 @@
+## 0.7.45 — Replies to thank-yous
+
+Version 0.7.45 (code 237) answers the owner, 24 December 2026: "can we implement a good 'thank you' detector to send replies?"
+
+- With Automate dash steps sending messages, a customer's message that is only a thank-you gets one short reply, "You're welcome!", in your chosen tone. After the drop-off it adds a wish for the day, evening or night.
+- Every word must be one people use to say thanks. "Thanks, the gate code is 12" gets no reply: it is yours to read.
+- It goes by the notification's own Reply where Dasher offers one. Otherwise the app opens the chat that notification leads to, checks its title names the customer, sends and goes back. It waits up to 15 minutes for a quiet moment, and never leaves directions.
+- Once per customer. Off switch: Settings, Message style & stages, Reply to thank-yous.
+- The Terms, Privacy and first-run notice say it, so the notice is shown once more. Its two pinned tests were updated to match.
+
 ## 0.7.44 — Two orders for one customer
 
 Version 0.7.44 (code 236) answers the owner, 24 December 2026: "new edge case for you, dash just ended". That offer was two orders for one customer.

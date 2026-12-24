@@ -725,6 +725,7 @@ public final class OfferNotificationService extends NotificationListenerService 
             List<String> labels = labels(notification);
             if (!NotificationOffer.isLikelyOffer(labels)) {
                 invalidatePeekForKey(source.getKey());
+                if (!replay) customerMessage(notification);
                 return;
             }
             boolean foreground = OfferFilterService.isDasherOnScreenNow();
@@ -1595,6 +1596,48 @@ public final class OfferNotificationService extends NotificationListenerService 
             if (OfferControls.isButton(action.title.toString(), "decline")
                     && DASHER_PACKAGE.equals(intent.getCreatorPackage()) && !intent.isActivity()) {
                 return intent;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A notification of Dasher's that is no offer (0.7.45): with replies to thank-yous on, its title and latest message
+     * are looked at, in memory, for a customer's thank-you ({@link ThankYou}). Never kept or logged.
+     */
+    private void customerMessage(Notification notification) {
+        if (!DashAutomationStore.autoSends(this) || !CustomerMessageStore.replyToThanks(this)) return;
+        Bundle extras = notification.extras;
+        if (extras == null) return;
+        String title = words(extras.getCharSequence(Notification.EXTRA_TITLE));
+        String text = words(extras.getCharSequence(Notification.EXTRA_TEXT));
+        boolean chat = Notification.CATEGORY_MESSAGE.equals(notification.category);
+        android.os.Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null && messages.length > 0 && messages[messages.length - 1] instanceof Bundle) {
+            Bundle last = (Bundle) messages[messages.length - 1];
+            CharSequence sender = last.getCharSequence("sender");
+            // Android marks your own message by leaving its sender out.
+            if (sender == null && last.get("sender_person") == null) return;
+            chat = true;
+            text = words(last.getCharSequence("text"));
+            if (sender != null) title = title + " " + sender;
+        }
+        PendingIntent open = DasherOwnIntent.fromDasher(notification.contentIntent) ? notification.contentIntent : null;
+        OfferFilterService.customerMessagePosted(title, text, chat, open, replyAction(notification));
+    }
+
+    private static String words(CharSequence value) {
+        return value == null ? "" : value.toString();
+    }
+
+    /** Dasher's own Reply on the notification, when it has one that takes typed words. */
+    private static Notification.Action replyAction(Notification notification) {
+        if (notification.actions == null) return null;
+        for (Notification.Action action : notification.actions) {
+            if (action == null || action.actionIntent == null || action.getRemoteInputs() == null
+                    || !DASHER_PACKAGE.equals(action.actionIntent.getCreatorPackage())) continue;
+            for (android.app.RemoteInput input : action.getRemoteInputs()) {
+                if (input.getAllowFreeFormInput()) return action;
             }
         }
         return null;

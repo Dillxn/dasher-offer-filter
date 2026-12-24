@@ -434,6 +434,8 @@ final class CustomerMessageSender {
         boolean dashForced;
         /** An order of several stores, no customer named (0.7.43): by this pickup's own chat button or Current dash. */
         boolean legChat;
+        /** The reply to a customer's thank-you (0.7.45): no step of the delivery, so nothing of it is marked. */
+        boolean thanks;
         /** "I'm at the store" from Dasher's list of orders to pick up there: true for these, or for all it is for. */
         java.util.Set<String> hereFor = java.util.Collections.emptySet();
         boolean hereForAll;

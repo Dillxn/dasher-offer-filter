@@ -109,6 +109,11 @@ final class CustomerMessageDialogs {
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
         dropOffToggle.setText(ui.twoLines("Drop-off", "Near the customer's destination, tailored for door vs hand-off"));
 
+        Switch thanksToggle = ui.toggle(body, "Reply to thank-yous", CustomerMessageStore.replyToThanks(activity));
+        thanksToggle.setText(ui.twoLines("Reply to thank-yous", automating
+                ? "\u201cYou're welcome!\u201d once per customer, only when their message is just a thank-you"
+                : "Answers a customer's thank-you (sent by Automate dash steps)"));
+
         Switch emojiToggle = ui.toggle(body, "Food & situation emojis",
                 CustomerMessageStore.includeEmoji(activity));
 
@@ -231,6 +236,7 @@ final class CustomerMessageDialogs {
                             onWayToggle.isChecked());
                     CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.DROP_OFF,
                             dropOffToggle.isChecked());
+                    CustomerMessageStore.setReplyToThanks(activity, thanksToggle.isChecked());
                     CustomerMessageStore.setIncludeEmoji(activity, emojiToggle.isChecked());
                     CustomerMessageStore.setDasherName(activity,
                             signOffInput.getText() == null ? "" : signOffInput.getText().toString());

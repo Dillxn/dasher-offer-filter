@@ -140,7 +140,10 @@ final class Consent {
     // 60 (0.7.13): with Share anonymous diagnostics on, a summary also lists Automate dash steps' latest decisions as
     // yes-or-no facts, ages, a rounded distance from the store and a speed (the owner, 21 December 2026: "yes it sounds
     // like we need to do all the phases"). The Privacy says it; the short points stay unchanged.
-    static final int VERSION = 60;
+    // 61 (0.7.45): Automate dash steps reads a customer's message from Dasher's notification to tell a thank-you, and
+    // answers it once (the owner, 24 December 2026: "can we implement a good "thank you" detector to send replies?").
+    // The Terms and Privacy say it; the short point on Automate dash steps now says so too.
+    static final int VERSION = 61;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
@@ -165,8 +168,8 @@ final class Consent {
                 + "(\"Are you sure you want to decline this offer?\"). Any other question it leaves to you and pauses. "
                 + "It may also go Back after a Dasher error, tap Dasher's ⚙ once to bring up a missing offer, briefly "
                 + "turn offer sound down and keep your unlocked screen on during a dash. Auto-accept is off unless you "
-                + "turn it on in Settings. So is Automate dash steps, which sends your customer messages and taps "
-                + "Dasher's Directions and Arrived at store by itself. Your touch stops it."},
+                + "turn it on in Settings. So is Automate dash steps, which sends your customer messages, "
+                + "answers a customer's thank-you and taps Dasher's Directions and Arrived at store by itself. Your touch stops it."},
         {"On by default.", "Autopilot puts pay first. Scores are a percent of your best accept, the best offer "
                 + "you accepted. Its bar moves from " + FilterStore.BAR_MIN + "% to " + FilterStore.BAR_MAX + "% of "
                 + "that, lower for an acceptance-rate goal or after you accept an offer below it. Each offer you accept "

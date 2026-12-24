@@ -4048,6 +4048,8 @@ public final class OfferFilterService extends AccessibilityService {
             service.cancelMessageSend("cleared", false);
             service.endHeld();
             service.earlierCustomers.clear();
+            service.thanked.clear();
+            service.dropThanks("");
             MessageLedgerStore.clear(service);
             service.namelessOffUntil = -1;
             service.scanner.removeCallbacks(service.messageCadenceTick);
@@ -4490,7 +4492,8 @@ public final class OfferFilterService extends AccessibilityService {
         // Said at once (0.7.17; the owner: "it hesitated to do its steps so I forgot and tried to hit directions out of
         // habit"): the seconds before Dasher's chat comes up look like nothing is happening.
         if (automatic) {
-            String doing = "Sending " + (prompt.stage == CustomerMessages.Stage.GREETING ? "hello"
+            String doing = "Sending " + (prompt.stage == CustomerMessages.Stage.DROP_OFF ? "\u201cyou're welcome\u201d"
+                    : prompt.stage == CustomerMessages.Stage.GREETING ? "hello"
                     : prompt.stage == CustomerMessages.Stage.ARRIVED ? "\u201cI'm here\u201d" : "pickup message")
                     + (directions ? ", then directions" : "") + "\u2026";
             onMain(() -> Toast.makeText(this, doing, Toast.LENGTH_LONG).show());
@@ -5160,6 +5163,216 @@ public final class OfferFilterService extends AccessibilityService {
         DiagnosticLog.log(this, "dashflow", "an order accepted during this delivery: its acknowledgement goes to the "
                 + "customer Dasher newly names, by a chat titled with that name");
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
+    // ---- The reply to a customer's thank-you (0.7.45) ----
+
+    /** How long a thank-you waits for a moment to answer it, and how long one customer gets no second reply. */
+    private static final long THANKS_WITHIN_MS = 15 * 60_000L;
+    private static final long THANKED_FOR_MS = 3 * 3_600_000L;
+    private static final long THANKS_LOOK_MS = 1_500L;
+    private static final int THANKS_TRIES = 2;
+
+    /** A customer said thanks and no reply went yet: their first name as Dasher writes it ("" hidden), and the way in. */
+    private static final class Thanks {
+        final String name;
+        final PendingIntent open;
+        /** The notification itself named them: the chat it opens is theirs, though titled "Customer" before the store. */
+        final boolean named;
+        final long at;
+        int tries;
+        String waits = "";
+
+        Thanks(String name, PendingIntent open, boolean named, long at) {
+            this.named = named;
+            this.name = name;
+            this.open = open;
+            this.at = at;
+        }
+    }
+
+    private Thanks thanksDue;
+    /** Whom a reply went to (lower case, in memory only), and when. */
+    private final java.util.Map<String, Long> thanked = new java.util.HashMap<>();
+    private final Runnable thanksTick = this::replyToThanks;
+
+    /** From the notification service: one of Dasher's notifications that is no offer. Its words stay in memory. */
+    static void customerMessagePosted(String title, String text, boolean chat, PendingIntent open,
+                                      android.app.Notification.Action reply) {
+        OfferFilterService service = active;
+        if (service == null) return;
+        service.scanner.post(() -> {
+            if (!service.stopped) service.customerMessage(title, text, chat, open, reply);
+        });
+    }
+
+    private boolean thanksOn() {
+        return dashFlowReady() && DashAutomationStore.autoSends(this) && CustomerMessageStore.replyToThanks(this);
+    }
+
+    private void customerMessage(String title, String text, boolean chat, PendingIntent open,
+                                 android.app.Notification.Action reply) {
+        long now = SystemClock.uptimeMillis();
+        Set<String> customers = earlierCustomers(now);
+        String current = messageTracker.isActive() ? messageTracker.customerFirstName() : "";
+        if (!current.isEmpty()) customers.add(current.toLowerCase(Locale.US));
+        if (!thanksOn() || (customers.isEmpty() && !messageTracker.isActive())) return;
+        String named = ThankYou.nameIn(title, customers);
+        if (named.isEmpty()) named = ThankYou.nameIn(text.substring(0, Math.max(0, text.indexOf(':'))), customers);
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        boolean customer = chat || !named.isEmpty() || ThankYou.saysMessage(title);
+        boolean thanks = ThankYou.isThanks(ThankYou.said(text, customers), config.dasherName);
+        // What Dasher's chat notification is like, for the next report: never the customer's words.
+        String kind = "a notification, titled \"" + NameTrail.shape(title) + "\", "
+                + (chat ? "a message" : customer ? "about a customer" : "not a customer's") + ", customer "
+                + (named.isEmpty() ? "not named" : "named") + ", " + (thanks ? "a thank-you" : "no thank-you")
+                + ", reply action " + (reply != null) + ", opens a screen " + (open != null);
+        DiagnosticLog.log(this, "messages", kind);
+        if (DashSummary.collecting(this)) DashTrace.outcome(System.currentTimeMillis(), kind);
+        if (!customer || !thanks) {
+            // They wrote again, something to read: no "you're welcome" under it.
+            if (customer && thanksDue != null && (named.isEmpty() || thanksDue.name.isEmpty()
+                    || named.equalsIgnoreCase(thanksDue.name))) dropThanks("they wrote again");
+            return;
+        }
+        // Not named by the notification: the delivery's customer, or the last one. The chat's own title decides.
+        String name = named;
+        if (name.isEmpty() && messageTracker.isActive()) {
+            if (messageTracker.isStacked() && open == null && reply == null) return;
+            name = current;
+        } else if (name.isEmpty()) {
+            for (String last : earlierCustomers.keySet()) name = last;
+        }
+        String key = name.toLowerCase(Locale.US);
+        Long before = thanked.get(key);
+        if (before != null && now - before < (key.isEmpty() ? 20 * 60_000L : THANKED_FOR_MS)) return;
+        if (reply != null && sendThanksReply(reply, ThankYou.reply(config, !messageTracker.isActive(),
+                CustomerMessages.currentLocalHour()))) {
+            thanked.put(key, now);
+            dropThanks("");
+            DashSummary.dashStep(this, "reply to a thank-you: sent by the notification's Reply", false);
+            say("Replied to their thank-you.");
+            return;
+        }
+        thanksDue = new Thanks(name, open, !named.isEmpty(), now);
+        scanner.removeCallbacks(thanksTick);
+        scanner.postDelayed(thanksTick, THANKS_LOOK_MS);
+    }
+
+    /** Dasher's own Reply on its notification: that customer's chat, with nothing opened. */
+    private boolean sendThanksReply(android.app.Notification.Action action, String words) {
+        try {
+            android.app.RemoteInput[] inputs = action.getRemoteInputs();
+            android.os.Bundle typed = new android.os.Bundle();
+            for (android.app.RemoteInput input : inputs) {
+                if (input.getAllowFreeFormInput()) typed.putCharSequence(input.getResultKey(), words);
+            }
+            android.content.Intent fill = new android.content.Intent();
+            android.app.RemoteInput.addResultsToIntent(inputs, fill, typed);
+            action.actionIntent.send(this, 0, fill);
+            return true;
+        } catch (PendingIntent.CanceledException | RuntimeException refused) {
+            DiagnosticLog.log(this, "messages", "the notification's Reply was refused ("
+                    + refused.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    private void dropThanks(String why) {
+        if (thanksDue == null) return;
+        thanksDue = null;
+        scanner.removeCallbacks(thanksTick);
+        if (!why.isEmpty()) DashSummary.dashStep(this, "reply to a thank-you: not sent, " + why, false);
+    }
+
+    /** Looks each {@link #THANKS_LOOK_MS} for a moment to answer: never over directions, an offer, a step or your use. */
+    private void replyToThanks() {
+        scanner.removeCallbacks(thanksTick);
+        Thanks due = thanksDue;
+        if (stopped || due == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (!thanksOn()) {
+            dropThanks("");
+            return;
+        }
+        if (now - due.at > THANKS_WITHIN_MS) {
+            dropThanks("no quiet moment in 15 minutes (" + due.waits + ")");
+            return;
+        }
+        // You are in the chat yourself: their thanks is yours to answer.
+        if (messageSend == null && chatInFront(now) && userTapAt > due.at) {
+            dropThanks("you opened a chat yourself");
+            return;
+        }
+        scanner.postDelayed(thanksTick, THANKS_LOOK_MS);
+        if (messageSend != null) return;
+        List<String> shown = sceneLabels;
+        boolean idle = shown != null && OfferEvidence.isIdle(shown);
+        DashDecision.Gate gate = DashDecision.thanksGate(dashSituation(shown, now), idle);
+        DasherPlace place = gate.goes() ? placeNow() : null;
+        boolean route = shown != null && DasherScene.showsRoute(shown);
+        String waits = !gate.goes() ? gate.why : place == null || !place.dasherActive ? "Dasher is not in front"
+                : stepEndedAt >= 0 && now - stepEndedAt < THANKS_LOOK_MS ? "a step just ended"
+                : !idle && DashDecision.helloHoldsDirections(messageTracker.delivery(now, CustomerMessageStore.load(this)),
+                        false) ? "the hello goes first"
+                : due.open == null && !(route && !due.name.isEmpty() && CustomerMessages.customerNamesOn(shown)
+                        .contains(due.name.toLowerCase(Locale.US))) ? "no way into their chat here" : "";
+        due.waits = waits;
+        if (!waits.isEmpty()) return;
+        startThanksReply(due, shown, idle, now);
+    }
+
+    /** The reply, by the chat its notification opens (else the delivery screen's own): its title must name them. */
+    private void startThanksReply(Thanks due, List<String> shown, boolean idle, long now) {
+        due.tries++;
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        String text = ThankYou.reply(config, idle, CustomerMessages.currentLocalHour());
+        CustomerMessages.Prompt prompt = new CustomerMessages.Prompt(CustomerMessages.Stage.DROP_OFF, "", "", text, 0, 1,
+                false, due.name);
+        startSend(prompt, due.name, idle || due.name.isEmpty() ? "" : CustomerMessages.initialFor(shown, due.name), config,
+                now, true, false);
+        CustomerMessageSender.Session session = messageSend;
+        if (session == null) return;
+        session.thanks = true;
+        session.newOrder = true;
+        session.nameless = due.name.isEmpty();
+        if (session.nameless) session.earlier = earlierCustomers(now);
+        if (due.open != null) {
+            try {
+                ownChatTapAt = now;
+                ownTapSender.send(due.open, DasherOwnIntent.options(false));
+                session.openedChatNav = true;
+                session.threadNamed = due.named;
+                session.navDepth = 1;
+                session.navTaps = 1;
+                session.lastNavTapAt = now;
+                session.tapEndedAt = SystemClock.uptimeMillis();
+                session.chatTapScreen = screenNavSignature(shown);
+                session.chatTapControl = "its notification";
+                // From the wait for offers there is no other way in.
+                if (idle) session.chatRetaps = 1;
+            } catch (PendingIntent.CanceledException | RuntimeException refused) {
+                DiagnosticLog.log(this, "messages", "Dasher's message notification did not open ("
+                        + refused.getClass().getSimpleName() + ")");
+                if (idle || session.nameless) {
+                    cancelMessageSend("no_chat_button (its notification was refused)", false);
+                    return;
+                }
+            }
+        }
+        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
+    /** The reply went, or stopped before Send: once more at most, never after its words were in a box. */
+    private void thanksEnded(CustomerMessageSender.Session session, boolean sent, String reason) {
+        Thanks due = thanksDue;
+        if (sent) {
+            thanked.put(session.recipientKey(), SystemClock.uptimeMillis());
+            if (!session.chatPerson.isEmpty()) thanked.put(session.chatPerson, SystemClock.uptimeMillis());
+            dropThanks("");
+        } else if (due != null && (due.tries >= THANKS_TRIES || session.filledText || reason.startsWith("wrong_chat"))) {
+            dropThanks("");
+        }
     }
 
     /** Since when GPS has shown the phone not moving (0.7.1), or -1. */
@@ -6754,7 +6967,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Before the store Dasher titles the chat "Customer" (0.7.28): this one's, opened by the one row naming them.
         boolean byRow = false;
-        if (title == null && session.viaDash && session.threadNamed) {
+        if (title == null && (session.viaDash || session.thanks) && session.threadNamed) {
             for (CustomerMessageSender.ChatName name : names) {
                 if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
             }
@@ -7320,7 +7533,8 @@ public final class OfferFilterService extends AccessibilityService {
                     // The first message greets by name (0.7.26, the owner: "we can use name in first message if
                     // necessary, to combine greeting with name"): the one this chat's checked title shows, so it is
                     // the person's own whatever Dasher's delivery screen hid. Never one read elsewhere in the chat.
-                    if (session.stage == CustomerMessages.Stage.GREETING || (session.automatic && session.nameless)) {
+                    if (!session.thanks && (session.stage == CustomerMessages.Stage.GREETING
+                            || (session.automatic && session.nameless))) {
                         session.text = CustomerMessages.greetByName(session.written, !session.nameless
                                 ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person
                                         : session.chooserPerson);
@@ -7968,6 +8182,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void onMessageSentTapped(CustomerMessageSender.Session session, long now) {
         clearTransientClipboard(session);
         if (!session.newOrder) messageTracker.markSent(session.stage, session.text, now);
+        if (session.thanks) thanksEnded(session, true, "");
         if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
         if (session.nameless && !session.chooserPerson.isEmpty()) session.greeted.add(session.chooserPerson);
         if (session.legChat && !session.recipient.isEmpty()) {
@@ -7986,7 +8201,7 @@ public final class OfferFilterService extends AccessibilityService {
         scheduleMessageCadence(now);
         // What worked, to hold a failure against (0.7.40): only "sent" was kept, never by which control or screen.
         if (DashSummary.collecting(this)) {
-            String worked = "sent " + session.stage.name() + " in " + (now - session.beganAt) / 100 / 10.0 + " s by "
+            String worked = "sent " + (session.thanks ? "REPLY" : session.stage.name()) + " in " + (now - session.beganAt) / 100 / 10.0 + " s by "
                     + (session.chatTapControl.isEmpty() ? "a chat already open" : session.chatTapControl) + " on ["
                     + session.chatTapMap + "]";
             DashTrace.outcome(System.currentTimeMillis(), worked.length() > 1_400 ? worked.substring(0, 1_400) : worked);
@@ -8351,6 +8566,7 @@ public final class OfferFilterService extends AccessibilityService {
         messageSendTickScheduled = false;
         scanner.removeCallbacks(messageSendTick);
         main.post(syncWatch);
+        if (session.thanks) thanksEnded(session, false, reason);
         DiagnosticLog.log(this, "messages", "customer message stopped: " + reason
                 + " (navTaps=" + session.navTaps + ",navDepth=" + session.navDepth
                 + ",scrolls=" + session.totalScrolls + ",filled=" + session.filledText
@@ -8480,6 +8696,7 @@ public final class OfferFilterService extends AccessibilityService {
     private static String dashStepName(CustomerMessageSender.Session session) {
         if (session.arriving) return "arrival";
         if (session.text.isEmpty()) return "directions";
+        if (session.thanks) return "reply to a thank-you";
         if (session.newOrder) return "new order's hello";
         String automatic = session.automatic ? "" : " (by hand)";
         switch (session.stage) {

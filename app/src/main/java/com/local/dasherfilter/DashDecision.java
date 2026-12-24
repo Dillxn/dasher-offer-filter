@@ -140,6 +140,19 @@ final class DashDecision {
      * or a decline; the phone not readable; a chat, an offer or a confirmation in front; your own use of Dasher; the
      * delivery screen not in front; Dasher's directions up (unless parked right after the accept or the pickup).
      */
+    /**
+     * Whether the reply to a thank-you may open the customer's chat (0.7.45): as any step from the delivery screen, or
+     * from Dasher's wait for offers after the drop-off. It never leaves directions, parked or not: it can wait.
+     */
+    static Gate thanksGate(Situation s, boolean waitingForOffers) {
+        Gate gate = gate(s);
+        if (gate.verdict == Verdict.GO_OVER_DIRECTIONS) return Gate.of(Verdict.WAIT, "Dasher's directions are up");
+        boolean onlyNoRoute = gate.verdict == Verdict.WAIT && !s.busy && !s.otherActivity && !s.held && !s.offerOnScreen
+                && !s.question && !s.declining && s.phoneReadable && !s.chatOrOfferShown && !s.userActive()
+                && !s.onDirections && !s.onRoute;
+        return onlyNoRoute && waitingForOffers ? Gate.of(Verdict.GO, "") : gate;
+    }
+
     static Gate gate(Situation s) {
         if (!s.ready) return Gate.of(Verdict.OFF, "");
         if (!s.busy && s.otherActivity) {

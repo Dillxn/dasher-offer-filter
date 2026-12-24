@@ -101,6 +101,8 @@ final class CustomerMessageStore {
         }
     }
 
+    private static final String REPLY_THANKS = "reply_thanks";
+
     private CustomerMessageStore() {}
 
     private static SharedPreferences prefs(Context context) {
@@ -158,6 +160,15 @@ final class CustomerMessageStore {
 
     static void setAcknowledge(Context context, boolean on) {
         prefs(context).edit().putBoolean(ACKNOWLEDGE, on).apply();
+    }
+
+    /** Whether a customer's thank-you is answered by itself (0.7.45), with Automate dash steps' messages on. */
+    static boolean replyToThanks(Context context) {
+        return prefs(context).getBoolean(REPLY_THANKS, true);
+    }
+
+    static void setReplyToThanks(Context context, boolean on) {
+        prefs(context).edit().putBoolean(REPLY_THANKS, on).apply();
     }
 
     static void setStageEnabled(Context context, CustomerMessages.Stage stage, boolean on) {

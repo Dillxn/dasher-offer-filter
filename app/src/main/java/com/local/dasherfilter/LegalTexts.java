@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 22 December 2026 · for {app} 0.7.32
+            Beta terms, effective 24 December 2026 · for {app} 0.7.45
 
             ## What {app} is
 
@@ -155,25 +155,29 @@ final class LegalTexts {
             step of its own (directions to each store, and its arrival; nothing opens for the same store's next \
             order), and the arrived message and "On my way" go by themselves to the customer Dasher's screen names \
             alone at that stop; no hello goes on a stacked delivery, and a card that could not be sent is not \
-            shown. The store-wait and drop-off messages stay cards for you to send. From 0.6.88, if the screen goes \
-            off or the phone locks during a step, nothing is read or tapped until you unlock it (the app never \
-            wakes or unlocks your phone); once it is unlocked and you have not touched it for 2 seconds, with \
-            Dasher's delivery screen in front, the step goes on: a message you approved is sent as approved if its \
-            stage is still current (within 10 minutes), an automatic step is decided again from what Dasher shows, \
-            and directions it was about to open open (within 3 minutes). Directions open as from 0.6.84: if Dasher \
-            drops back to the delivery screen, it taps Directions again, three taps at most within 45 seconds, and \
-            once they are open it never presses Back. Your touch, an incoming offer or another app in front stops a \
-            step (from 0.7.32, while the hello after an accept is being sent, for at most 15 seconds, a labeled \
-            cover stands over Dasher's Directions button alone: one tap there is held and directions open after the \
-            hello, and a second tap skips the hello and opens them); one your touch stopped goes on once you have \
-            left the phone alone for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). \
-            From 0.7.20, the arrival step also starts, the phone not moving for 3 seconds, when Dasher's own \
-            directions say you have arrived or show no distance over about 260 feet, and the store's address is \
-            looked up again while you drive if it was not found. It taps on Dasher's screen and messages customers \
-            for you, and it can misread a screen or a GPS fix: a message or an Arrived at store tap you did not \
-            want is possible. Turn it off in Settings to send every message yourself. From 0.6.88, while Dasher's \
-            own turn-by-turn directions head to a pickup, the floating tab shows that store's name beside it, as \
-            Dasher names it.
+            shown. The store-wait and drop-off messages stay cards for you to send. From 0.7.45, under its own \
+            "Reply to thank-yous" switch (on unless you turn it off), a customer's message that is only a thank-you \
+            gets one short fixed reply, such as "You're welcome!", once per customer: by the reply on Dasher's \
+            notification where it has one, else in the chat that notification opens, at Dasher's delivery screen or \
+            its wait for offers, never over directions; a message with anything else in it is left to you, and the \
+            app can still misjudge one. From 0.6.88, if the screen goes off or the phone locks during a step, \
+            nothing is read or tapped until you unlock it (the app never wakes or unlocks your phone); once it is \
+            unlocked and you have not touched it for 2 seconds, with Dasher's delivery screen in front, the step \
+            goes on: a message you approved is sent as approved if its stage is still current (within 10 minutes), \
+            an automatic step is decided again from what Dasher shows, and directions it was about to open open \
+            (within 3 minutes). Directions open as from 0.6.84: if Dasher drops back to the delivery screen, it \
+            taps Directions again, three taps at most within 45 seconds, and once they are open it never presses \
+            Back. Your touch, an incoming offer or another app in front stops a step (from 0.7.32, while the hello \
+            after an accept is being sent, for at most 15 seconds, a labeled cover stands over Dasher's Directions \
+            button alone: one tap there is held and directions open after the hello, and a second tap skips the \
+            hello and opens them); one your touch stopped goes on once you have left the phone alone for a few \
+            seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the arrival step \
+            also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have arrived or \
+            show no distance over about 260 feet, and the store's address is looked up again while you drive if it \
+            was not found. It taps on Dasher's screen and messages customers for you, and it can misread a screen \
+            or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
+            Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
+            to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -394,10 +398,10 @@ final class LegalTexts {
             app's screen reading and notification access in Android's settings, or uninstall it.
             """;
 
-    private static final String PRIVACY_TEXT = """
+    private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 22 December 2026 · for {app} 0.7.33
+            Beta privacy policy, effective 24 December 2026 · for {app} 0.7.45
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -490,6 +494,14 @@ final class LegalTexts {
             Autopilot's Reach Platinum goal; your other rating factors (completion, on-time, quality, customer \
             rating and orders) are read on the screen like any other text but not kept. See Autopilot and your \
             acceptance rate below.
+            - A customer's message, when Dasher's own notification shows it (from 0.7.45): only while Automate dash \
+            steps sends messages by itself and "Reply to thank-yous" is on (on unless you turn it off, in Message \
+            style & stages), and only during a delivery or up to 8 hours after one of the dash. Fixed word lists on \
+            this phone (no AI or language model) check whether the message is only a thank-you; if it is, one fixed \
+            reply goes to that customer, by the notification's own Reply or by opening the chat it leads to and \
+            checking its title. The message's words stay in memory for that check and are never saved, logged or \
+            sent. Diagnostics may say that such a notification came, its title in fixed words with names masked, \
+            and whether it was a thank-you.
             - Dasher's notifications, through Android's notification access. Android shows the app every \
             notification; it ignores every app but Dasher. To decide whether a card of its own is needed, it also \
             checks how Android ranks Dasher's offer notification: whether it can pop up or sound, whether it \
@@ -823,6 +835,9 @@ final class LegalTexts {
 
             Android backup is turned off for this app, so none of this goes into your phone's cloud backup.
 
+            """;
+
+    private static final String PRIVACY_TEXT_2 = """
             ## Autopilot and your acceptance rate
 
             Autopilot is on by default (from 0.6.2, and turned on once then for earlier installs) until you turn it \
@@ -1141,6 +1156,8 @@ final class LegalTexts {
             When this text changes in substance, the app shows its notice again before it reads anything more or \
             sends feedback or its daily count.
             """;
+
+    private static final String PRIVACY_TEXT = String.join("", PRIVACY_TEXT_1, PRIVACY_TEXT_2);
 
     private static final String LICENSE_TEXT = """
             MIT License
