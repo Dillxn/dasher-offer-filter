@@ -44,6 +44,7 @@ final class DeliveryLocation {
     static final float ARRIVAL_SPEED_MPS = 1.2f;
     static final float ARRIVAL_ACCURACY_METERS = 50f;
     static final double ARRIVAL_RADIUS_METERS = 110.0;
+    static final double DROP_OFF_RADIUS_METERS = 80.0;
     /** How far past the store's pin "On my way" may still go (0.6.97). */
     static final double ON_THE_WAY_MAX_METERS = 400.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
@@ -197,6 +198,13 @@ final class DeliveryLocation {
         boolean isNearDestination() {
             return hasFix && destinationKnown && Double.isFinite(metersToDestination)
                     && metersToDestination <= Math.max(180.0, fixAccuracyMeters + 100.0);
+        }
+
+        /** Parked at the customer's address by a fresh precise fix (0.7.39), as {@link #arrivedAtPickup} is for the store. */
+        boolean parkedAtDestination() {
+            if (!hasFix || !destinationKnown || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
+            if (!(metersToDestination <= DROP_OFF_RADIUS_METERS) || fixAccuracyMeters > ARRIVAL_ACCURACY_METERS) return false;
+            return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
         }
 
         /** True when GPS positively confirms the driver is still far from the customer's drop-off destination. */

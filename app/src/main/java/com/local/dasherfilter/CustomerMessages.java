@@ -1299,13 +1299,16 @@ final class CustomerMessages {
 
         String salutation = greetingOpener(tone, part, openerEmoji, name, variant);
         if (c.stacked) return salutation + " " + severalOrdersHello(tone, variant);
-        String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
-        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
 
         // At the store only by Dasher's screen or a precise fix (0.6.87: a coarse fix spans a mile and a half).
         boolean atStoreNow = c.arrivedAtStore
                 || (c.proximity != null && c.proximity.isAtPickup() && c.proximity.preciseFix);
+        // On the way there the first message has the customer's name and the one at the store has the store's (0.7.39,
+        // the owner: "let's use customer name in first message and store name in arrived at store message").
+        if (!atStoreNow && !c.activelyShopping) store = "";
+        String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
+        String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String action;
         if (c.shopping) {
             if (c.activelyShopping) {
@@ -1343,10 +1346,10 @@ final class CustomerMessages {
         } else if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
             action = variant == 0
                     ? "Heading to pick up " + orderPhrase + emojiTail + "."
-                    : "On my way to " + atPlace + " for your order" + emojiTail + ".";
+                    : "On my way to pick up your order" + emojiTail + ".";
         } else if (tone == CustomerMessageStore.Tone.CASUAL) {
             action = variant == 0
-                    ? "Heading to " + atPlace + " for your order" + emojiTail + "!"
+                    ? "Heading over for your order" + emojiTail + "!"
                     : variant == 1
                     ? "On my way to pick up " + orderPhrase + emojiTail + "!"
                     : "Going to grab " + orderPhrase + emojiTail + "!";
@@ -1354,7 +1357,7 @@ final class CustomerMessages {
             action = variant == 0
                     ? "Heading to pick up " + orderPhrase + emojiTail + "!"
                     : variant == 1
-                    ? "On my way to " + atPlace + " for your order" + emojiTail + "!"
+                    ? "On my way to pick up your order" + emojiTail + "!"
                     : "Heading over for " + orderPhrase + emojiTail + "!";
         }
 
@@ -2535,6 +2538,7 @@ final class CustomerMessages {
             d.screenAtDropoff = lastScreenAtDropoff;
             d.driveSeen = dropoffNavSeen;
             d.nextDrop = nextDrop;
+            d.oneStore = oneStoreForAll();
             d.hello = ledgerOf(Stage.GREETING);
             d.arrived = ledgerOf(Stage.ARRIVED);
             d.onTheWay = ledgerOf(Stage.ON_THE_WAY);

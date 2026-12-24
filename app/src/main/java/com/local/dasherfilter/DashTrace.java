@@ -141,7 +141,7 @@ final class DashTrace {
                 + flags(d.named, d.namesHidden, d.arrivedThisVisit, d.sameStoreNext, d.screenAtStore,
                         d.screenAtDropoff, d.driveSeen, d.nextDrop) + "_"
                 + flags(d.acknowledge, d.greeting, d.onTheWayOn, d.autoSend, d.gpsAtStore, d.gpsNearCustomer,
-                        d.gpsDriven) + "_"
+                        d.gpsDriven, d.oneStore) + "_"
                 + sent(d.hello) + "_" + sent(d.arrived) + "_" + sent(d.onTheWay) + "_n" + d.acceptedDuring + "_"
                 + (d.stage == null ? "-" : d.stage.name().replace('_', '-')) + "_u" + capped(d.stageAge) + "_v"
                 + capped(d.atStoreAge) + "_w" + capped(d.helloAge) + "_x" + capped(d.onTheWayAge) + "_m"
@@ -231,6 +231,7 @@ final class DashTrace {
         d.gpsAtStore = on(p[2], 4);
         d.gpsNearCustomer = on(p[2], 5);
         d.gpsDriven = on(p[2], 6);
+        d.oneStore = on(p[2], 7);
         d.hello = readSent(p[3]);
         d.arrived = readSent(p[4]);
         d.onTheWay = readSent(p[5]);

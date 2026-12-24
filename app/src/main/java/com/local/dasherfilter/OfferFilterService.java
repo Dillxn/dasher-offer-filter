@@ -4918,6 +4918,16 @@ public final class OfferFilterService extends AccessibilityService {
             }
             oneStore = false;
         }
+        // The hello of such an order while no one is named (0.7.39): by the pickup screen's one chat button, and the
+        // chat's title says whose it is.
+        boolean storeHello = stacked && recipient.isEmpty() && onScreen.isEmpty() && rows == 0
+                && (step.stage == CustomerMessages.Stage.GREETING || step.stage == CustomerMessages.Stage.ARRIVED)
+                && messageTracker.oneStoreForAll()
+                && now >= namelessOffUntil;
+        if (storeHello && !(routeShown && CustomerMessages.isPickupScreen(shown))) {
+            scheduleDashFlow(now);
+            return;
+        }
         boolean stackHello = stacked && rows >= 2 && step.stage == CustomerMessages.Stage.GREETING
                 && messageTracker.namesHidden() && now >= namelessOffUntil;
         // How the message goes, or why its card shows instead (0.7.5: one decision, with your own chat use first).
@@ -4930,7 +4940,8 @@ public final class OfferFilterService extends AccessibilityService {
         DashDecision.RouteFacts facts = new DashDecision.RouteFacts(chatAt < 0 || now < chatAt ? -1 : now - chatAt,
                 !recipient.isEmpty(), onScreen.isEmpty() ? DashDecision.OnScreen.NONE
                         : onScreen.equalsIgnoreCase(recipient) ? DashDecision.OnScreen.SAME : DashDecision.OnScreen.OTHER,
-                stacked, addOn, rows, namelessHelloAllowed(step.stage, now) || !hiddenAs.isEmpty(), stackHello, MAX_STACK_HELLOS,
+                stacked, addOn, rows, namelessHelloAllowed(step.stage, now) || !hiddenAs.isEmpty()
+                        || storeHello, stackHello, MAX_STACK_HELLOS,
                 DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
         facts.oneStore = oneStore;
         DashDecision.Route route = DashDecision.route(facts);
@@ -4964,6 +4975,8 @@ public final class OfferFilterService extends AccessibilityService {
             startSend(step.prompt, "", "", config, now, true, step.directions && count <= 1);
             messageSend.nameless = true;
             messageSend.dashName = hiddenAs;
+            messageSend.oneStore = storeHello;
+            messageSend.storePrompt = storeHello ? step.prompt : null;
             messageSend.earlier = earlierCustomers(now);
             messageSend.helloRows = count;
             if (count > 1) {
@@ -5186,6 +5199,55 @@ public final class OfferFilterService extends AccessibilityService {
         DiagnosticLog.log(this, "dashflow", "arrival watch: " + why);
     }
 
+    private String customerExitLeg = "";
+    private long customerHereSince = -1;
+    private double customerHereMeters = Double.NaN;
+    private static final long CUSTOMER_DWELL_MS = 4_000L;
+
+    /**
+     * Parked at the customer's (0.7.39; the owner: "it didn't arrive automatically on the last one, at customer
+     * house"): Dasher's directions are left, once a customer, so its drop-off screen is what shows. By GPS at the
+     * address, or by the directions being at their end with the phone standing still. Nothing on the drop-off screen is
+     * tapped: its steps are the owner's.
+     */
+    private boolean leaveAtCustomer(long now) {
+        List<String> shown = screen.area != null ? sceneLabels : null;
+        String leg = messageTracker.legKey();
+        if (!messageTracker.hasLeftPickup() || leg.equals(customerExitLeg) || shown == null || !directionsShown(shown)) {
+            customerHereSince = -1;
+            return false;
+        }
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        Double miles = CustomerMessages.extractRemainingMiles(shown);
+        boolean still = here != null && here.hasFix && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS
+                && !Float.isNaN(here.speedMps) && here.speedMps <= DeliveryLocation.ARRIVAL_SPEED_MPS;
+        boolean ended = still && !here.isFarFromDestination()
+                && (CustomerMessages.navSaysArrived(shown, ARRIVAL_NAV_HERE_MILES)
+                        || CustomerMessages.navAtEnd(shown, ARRIVAL_NAV_HERE_MILES));
+        boolean there = here != null && here.parkedAtDestination() && (miles == null || miles < ARRIVAL_NAV_MILES);
+        if (!there && !ended) {
+            customerHereSince = -1;
+            return false;
+        }
+        boolean moved = Double.isFinite(customerHereMeters) && Double.isFinite(here.metersToDestination)
+                && Math.abs(here.metersToDestination - customerHereMeters) > ARRIVAL_DRIFT_METERS;
+        if (customerHereSince < 0 || moved) {
+            customerHereSince = now;
+            customerHereMeters = here.metersToDestination;
+            return false;
+        }
+        if (now - customerHereSince < CUSTOMER_DWELL_MS || !arrivalMayStart(now)) return false;
+        customerHereSince = -1;
+        customerExitLeg = leg;
+        boolean left = performGlobalBackForChat(now);
+        if (left) directionsFront = false;
+        DiagnosticLog.log(this, "dashflow", "parked at the customer's (" + (there ? "GPS" : "the directions' end")
+                + "): leaving directions, " + (left ? "Back" : "refused"));
+        DashSummary.dashStep(this, "at the customer: " + (left ? "directions left" : "directions could not be left"),
+                !left);
+        return true;
+    }
+
     /** Whether the drive to the store is watched by GPS for the arrival step. */
     private boolean arrivalWatchWanted(long now) {
         return dashFlowReady() && messageTracker.isActive() && messageTracker.headingToStore()
@@ -5232,6 +5294,10 @@ public final class OfferFilterService extends AccessibilityService {
             DiagnosticLog.log(this, "dashflow", "the same store's next order asks for Arrived at store again: "
                     + "tapping it now");
             startArrival(deliveryLocation.current(this), now);
+            return;
+        }
+        if (messageSend == null && leaveAtCustomer(now)) {
+            scheduleDashFlow(now);
             return;
         }
         if (messageSend == null && arrivalWatchWanted(now)) {
@@ -6021,6 +6087,102 @@ public final class OfferFilterService extends AccessibilityService {
      * hellos each sat on an unchanged screen to the 18 s deadline): tapped once more, then given up in seconds, with
      * what Dasher showed. True when this read is done.
      */
+    private static final long CHOOSER_AFTER_MS = 300L;
+
+    /**
+     * On an order of several customers Dasher's chat button opens a pop-up over the delivery screen instead of a chat
+     * (0.7.39: two more windows right after the tap in the owner's report of 23 December 2026; the send went on reading
+     * the screen under it until its deadline). The customer the message is for is tapped there, or, with no one named,
+     * the first who is none of this dash's earlier ones. Only in a pop-up about messaging; the chat's title is still
+     * checked before anything is written.
+     */
+    private boolean customerChosen(CustomerMessageSender.Session session, Scan scan, Look look, String screenKey,
+                                   long now) {
+        if (!session.openedChatNav || session.chooserTapped || session.filledText || session.viaDash
+                || scan.chatInput != null || session.lastNavTapAt < 0
+                || now - session.lastNavTapAt < CHOOSER_AFTER_MS) return false;
+        List<Scan> popups = new ArrayList<>();
+        if (screenKey.equals(session.chatTapScreen)) popups.addAll(dasherElsewhere(look));
+        else if (POPUP_WINDOW.matcher(dasherFront).find()) popups.add(scan);
+        for (Scan popup : popups) {
+            Scan.NameNode choice = customerChoice(session, popup);
+            if (choice == null || !tapChatControl(choice.node, now)) continue;
+            ownChatTapAt = now;
+            session.forgetChatTitle();
+            session.navTaps++;
+            session.navDepth++;
+            session.lastNavTapAt = now;
+            session.tapEndedAt = SystemClock.uptimeMillis();
+            session.lastTapScreenKey = "";
+            session.lastTapIncrementedDepth = false;
+            session.lastNavWasBridge = false;
+            session.loneTap = false;
+            session.chooserTapped = true;
+            session.chooserPerson = choice.name;
+            // Each customer it lists gets the message, one chat after another, then directions.
+            int customers = customersIn(session, popup);
+            if (session.oneStore && session.helloRows <= 1 && session.storePrompt != null && customers > 1) {
+                session.helloRows = Math.min(customers, MAX_STACK_HELLOS);
+                stackHelloPrompt = session.storePrompt;
+                stackHelloDirections = session.wantsDirections;
+                session.wantsDirections = false;
+            }
+            DiagnosticLog.log(this, "messages", "Dasher's chat button asked which customer: "
+                    + (choice.name.isEmpty() ? "its only customer" : session.recipient.isEmpty() ? "the first named"
+                            : "the one named") + " tapped; it showed " + NameTrail.steps(popup.text));
+            scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+            return true;
+        }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern POPUP_WINDOW =
+            java.util.regex.Pattern.compile("(?i)modal|dialog|sheet|popup");
+    private static final java.util.regex.Pattern MESSAGING_WORDS =
+            java.util.regex.Pattern.compile("(?i)\\b(?:message|chat|text|contact)\\b");
+
+    private static int customersIn(CustomerMessageSender.Session session, Scan popup) {
+        Set<String> names = new java.util.HashSet<>();
+        for (Scan.NavCandidate c : popup.chatButtons) names.add(c.person);
+        for (Scan.NameNode one : popup.nameNodes) names.add(one.name);
+        names.remove("");
+        names.remove(session.self);
+        names.removeAll(session.earlier);
+        names.removeAll(session.greeted);
+        return names.size();
+    }
+
+    /** Whom to tap in such a pop-up; null when it is about something else, or does not say. */
+    private static Scan.NameNode customerChoice(CustomerMessageSender.Session session, Scan popup) {
+        if (popup.chatInput != null) return null;
+        boolean messaging = false;
+        for (String label : popup.text) messaging |= MESSAGING_WORDS.matcher(label).find();
+        if (!messaging) return null;
+        List<Scan.NameNode> choices = new ArrayList<>();
+        for (Scan.NavCandidate c : popup.chatButtons) {
+            if (!c.person.isEmpty()) choices.add(new Scan.NameNode(c.node, c.person));
+        }
+        for (Scan.NameNode one : popup.nameNodes) {
+            AccessibilityNodeInfo target = popup.chatClickTarget(one.node);
+            if (target != null) choices.add(new Scan.NameNode(target, one.name));
+        }
+        String want = (session.recipient.isEmpty() ? session.dashName : session.recipient).toLowerCase(Locale.US);
+        Scan.NameNode unnamed = null;
+        int unnamedCount = 0;
+        for (Scan.NameNode one : choices) {
+            if (CustomerMessageSender.isYourStep(one.node) || CustomerMessageSender.isCustomerCallAnchorNode(one.node)
+                    || (popup.callAnchor != null && popup.callAnchor.equals(one.node))) continue;
+            if (one.name.isEmpty()) {
+                if (unnamed == null || !unnamed.node.equals(one.node)) unnamedCount++;
+                unnamed = one;
+            } else if (want.isEmpty() ? !one.name.equals(session.self) && !session.earlier.contains(one.name)
+                    && !session.greeted.contains(one.name) : one.name.equals(want)) {
+                return one;
+            }
+        }
+        return want.isEmpty() && unnamedCount == 1 ? unnamed : null;
+    }
+
     private boolean chatNotOpened(CustomerMessageSender.Session session, Scan scan, Look look, String screenKey,
                                   long now) {
         if (!session.openedChatNav || session.filledText || session.titleVerified || session.lastNavTapAt < 0
@@ -6034,7 +6196,7 @@ public final class OfferFilterService extends AccessibilityService {
                 + dasherShows(scan, look));
         // A pop-up beside the unchanged screen is what the tap opened: never tapped again under it.
         boolean popup = unchanged && !dasherElsewhere(look).isEmpty();
-        if (unchanged && !popup && session.chatRetaps < 1) {
+        if (unchanged && !popup && session.chatRetaps < 1 && !session.chooserTapped) {
             session.chatRetaps++;
             session.openedChatNav = false;
             session.tappedScreenNavKeys.remove(session.chatTapKey);
@@ -6042,6 +6204,8 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Nothing of Dasher's was opened, so nothing is left to step back out of.
         if (unchanged && !popup) session.openedChatNav = false;
+        // The app's own tap opened that pop-up, and nothing in it is the customer's: closed again (0.7.39).
+        if (popup && session.automatic && performGlobalBackForChat(now)) session.openedChatNav = false;
         cancelMessageSend(unchanged && !popup ? "chat_did_not_open" : "no_message_box", true);
         return true;
     }
@@ -6464,7 +6628,8 @@ public final class OfferFilterService extends AccessibilityService {
         for (CustomerMessageSender.ChatName name : names) {
             if (!name.placeholder) {
                 if (!session.self.isEmpty() && name.name.equals(session.self)) continue;
-                String known = session.dashName.toLowerCase(Locale.US);
+                String known = (session.dashName.isEmpty() ? session.chooserPerson : session.dashName)
+                        .toLowerCase(Locale.US);
                 if (!known.isEmpty() && !known.equals(name.name)) {
                     return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else than Current dash does", counts);
                 }
@@ -6673,7 +6838,8 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private static AccessibilityNodeInfo loneChatControl(CustomerMessageSender.Session session, Scan scan,
                                                          Set<String> names) {
-        if (session.helloRows > 1 || session.stacked || session.newOrder || session.addOn || !names.isEmpty()
+        if ((session.helloRows > 1 && !session.oneStore) || (session.stacked && !session.oneStore) || session.newOrder || session.addOn
+                || !names.isEmpty()
                 || scan.customerRows.size() > 1 || !CustomerMessages.isPickupScreen(scan.text)
                 || CustomerMessages.isCurrentDashScreen(scan.text)) return null;
         AccessibilityNodeInfo only = null;
@@ -6881,14 +7047,16 @@ public final class OfferFilterService extends AccessibilityService {
                     session.titleVerified = true;
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
-                    if (session.nameless && session.helloRows <= 1) messageTracker.noteNamelessChat(title.person);
+                    // One of several customers (0.7.39): Dasher naming the other first is no mistaken chat.
+                    if (session.nameless && session.helloRows <= 1 && !session.oneStore) messageTracker.noteNamelessChat(title.person);
                     session.chatPerson = session.nameless ? title.person : "";
                     // The first message greets by name (0.7.26, the owner: "we can use name in first message if
                     // necessary, to combine greeting with name"): the one this chat's checked title shows, so it is
                     // the person's own whatever Dasher's delivery screen hid. Never one read elsewhere in the chat.
-                    if (session.automatic && (session.nameless || session.stage == CustomerMessages.Stage.GREETING)) {
+                    if (session.stage == CustomerMessages.Stage.GREETING || (session.automatic && session.nameless)) {
                         session.text = CustomerMessages.greetByName(session.written, !session.nameless
-                                ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person : "");
+                                ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person
+                                        : session.chooserPerson);
                     }
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
@@ -7097,6 +7265,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             session.lastScrollScreenKey = "";
         }
+        if (customerChosen(session, scan, look, screenKey, now)) return;
         if (chatNotOpened(session, scan, look, screenKey, now)) return;
         if (scan.chatNotReady != null && !session.chatNotReadyNoted) {
             session.chatNotReadyNoted = true;
@@ -7516,6 +7685,7 @@ public final class OfferFilterService extends AccessibilityService {
         clearTransientClipboard(session);
         if (!session.newOrder) messageTracker.markSent(session.stage, session.text, now);
         if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
+        if (session.nameless && !session.chooserPerson.isEmpty()) session.greeted.add(session.chooserPerson);
         messagePrompt = null;
         scheduleMessageCadence(now);
         DiagnosticLog.log(this, "messages", "customer message sent " + (now - session.beganAt) / 100 / 10.0
@@ -7762,6 +7932,7 @@ public final class OfferFilterService extends AccessibilityService {
         messageSend.greeted = done.greeted;
         messageSend.helloRows = done.helloRows;
         messageSend.helloRow = next;
+        messageSend.oneStore = done.oneStore;
         DiagnosticLog.log(this, "dashflow", "stacked hello: Customer row " + (next + 1) + " of " + done.helloRows);
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
         return true;
@@ -15483,6 +15654,19 @@ public final class OfferFilterService extends AccessibilityService {
         /** The node labelled {@link CustomerMessages#CURRENT_DASH}: the delivery screen's cog (0.7.27), else null. */
         AccessibilityNodeInfo dashControl;
         /** Prioritized clickable candidate for screen-scoped chat navigation. */
+        /** A label naming a person, or Dasher's word "Customer" (then ""), and its node (0.7.39). */
+        static final class NameNode {
+            final AccessibilityNodeInfo node;
+            final String name;
+
+            NameNode(AccessibilityNodeInfo node, String name) {
+                this.node = node;
+                this.name = name;
+            }
+        }
+
+        private final List<NameNode> nameNodes = new ArrayList<>();
+
         static final class NavCandidate {
             final AccessibilityNodeInfo node;
             final String key;
@@ -16019,6 +16203,7 @@ public final class OfferFilterService extends AccessibilityService {
         private void noteChatName(AccessibilityNodeInfo node, String label) {
             if (CustomerMessageSender.isNonChatContextLabel(label)) nonChatLabels++;
             if (CustomerMessageSender.isCustomerPlaceholderLabel(label)) {
+                if (nameNodes.size() < 12) nameNodes.add(new NameNode(node, ""));
                 if (chatNames.size() >= CustomerMessageSender.MAX_CHAT_NAMES) {
                     chatNamesOverflow = true;
                     return;
@@ -16030,6 +16215,7 @@ public final class OfferFilterService extends AccessibilityService {
             List<CustomerMessageSender.ChatName> found = CustomerMessageSender.namesInLabel(label, chatCustomerName,
                     node.isClickable() || hasClickAction(node));
             if (found.isEmpty()) return;
+            if (found.size() == 1 && nameNodes.size() < 12) nameNodes.add(new NameNode(node, found.get(0).name));
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
             for (CustomerMessageSender.ChatName name : found) {

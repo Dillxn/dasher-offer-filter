@@ -1,3 +1,16 @@
+## 0.7.39 — Orders for two customers, and arriving at the customer
+
+Version 0.7.39 (code 231) answers the owner, 23 December 2026, on a dash with 0.7.38: "It just went directly to GPS after accepting an order".
+
+- The order had two customers and one store. The first screen after the accept named neither, and an old rule opened directions at once in that case, with no hello and nothing in the log to say so. Reports since 0.7.0 show no hello ever going by itself on an order of several customers.
+- When all of an accepted offer comes from one store, the hello now goes first, by the pickup screen's one chat button. The chat must still say it is a customer's, and one from earlier in the dash is refused.
+- In the report of 23 December two more Dasher windows came up right after that button was tapped, while the app went on reading the screen under them. That is most likely a pop-up asking which customer. The app now looks there and taps the customer; if it finds none, it closes the pop-up and logs what it showed. The pop-up's wording has not been seen yet.
+- "I'm here" at that store goes the same way (the owner, on the same order: "it did not send either pickup a message either"). When the pop-up lists both customers, each gets the message in turn; otherwise only the one whose chat opens.
+- Dasher naming the other customer first no longer counts as a hello sent to a stranger, which turned such hellos off for the rest of the dash.
+- **Wording** (the owner: "let's use customer name in first message and store name in arrived at store message"): the first message greets by the customer's name and no longer names the store; the one at the store does.
+- **At the customer's** (the owner: "it didn't arrive automatically on the last one, at customer house"): directions are now left once the phone has stood still 4 s within 80 m of the address, or at the directions' end. Nothing on the drop-off screen is tapped.
+- Orders from two stores get 2.5 s for a name to show; without one, directions open as before, and the log says why.
+
 ## 0.7.38 — The hello and "on my way" that did not go
 
 Version 0.7.38 (code 230) answers the owner, 23 December 2026, after a dash on 0.7.37: "most messages were not sent automatically". Of its three messages only "I'm here" went by itself.

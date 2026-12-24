@@ -429,6 +429,12 @@ final class CustomerMessageSender {
         String chatTapControl = "";
         int chatRetaps;
         boolean chatNotReadyNoted;
+        /** One store's order for several customers, none named: its lone chat button may open the hello's chat. */
+        boolean oneStore;
+        /** The customer tapped in the pop-up Dasher's chat button opened, lower case (0.7.39). */
+        boolean chooserTapped;
+        CustomerMessages.Prompt storePrompt;
+        String chooserPerson = "";
         /** The arrival step's notes, each once (0.7.37). */
         boolean arriveElsewhere;
         long arriveBlankSince = -1;

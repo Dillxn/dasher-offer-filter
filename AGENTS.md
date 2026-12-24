@@ -20,6 +20,14 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.39 (23 December 2026): the hello of a two-customer order
+
+- Read every report of a kind of order together, not only the newest: from 0.7.0 to 0.7.38 no hello went by itself on any order of several customers, and each release fixed one dash's symptom.
+- Dasher's pickup screen names no customer of a stack. `Delivery.oneStore` lets the hello go by the lone chat button; two stores still open directions after `STACK_NAMES_WITHIN_MS`.
+- `customerChosen` answers the pop-up. Its words have not been seen: check "asked which customer" and "opened no message box in" / "changed nothing in ... another window:" lines. Each customer it lists gets the message (`nextStackHello`); with no pop-up only the chat's one customer does.
+- The owner: "let's use customer name in first message and store name in arrived at store message". The hello on the way names no store; `greetByName` puts the customer in.
+- `leaveAtCustomer` only leaves directions. Nothing on the drop-off screen is tapped.
+
 # 0.7.38 (23 December 2026): the chat control itself, never the card around it
 
 - `Scan.chatOpenTarget` is the only way to a chat button's tap target. `chatClickTarget` climbs up to 8 parents, so a control not tappable yet gave the order's card.
