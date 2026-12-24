@@ -4928,9 +4928,22 @@ public final class OfferFilterService extends AccessibilityService {
         }
         String recipient = step.prompt.recipient;
         List<String> shown = sceneLabels;
-        // The store's list of the orders to pick up has no way into a chat: the message waits for an order's own screen.
-        if (shown != null && CustomerMessages.isPickupList(shown)
-                && step.stage == CustomerMessages.Stage.ARRIVED) {
+        String hereLeg = messageTracker.legKey();
+        if (step.stage == CustomerMessages.Stage.ARRIVED && !recipient.isEmpty() && hereLeg.equals(hereToldLeg)
+                && hereTold.contains(recipient.toLowerCase(Locale.US))) {
+            messageTracker.markAutoHandled(step.stage);
+            scheduleDashFlow(now);
+            return;
+        }
+        // The store's list of the orders to pick up (0.7.44): each is here, so "I'm at the store" goes to each customer it
+        // names, by Current dash. It waited for an order's own screen, which came 11 minutes later.
+        boolean pickupList = shown != null && CustomerMessages.isPickupList(shown)
+                && step.stage == CustomerMessages.Stage.ARRIVED;
+        Set<String> listNames = pickupList ? CustomerMessages.customerNamesOn(shown) : java.util.Collections.emptySet();
+        boolean listed = pickupList && !recipient.isEmpty() && (listNames.isEmpty()
+                || listNames.contains(recipient.toLowerCase(Locale.US)));
+        boolean listRound = pickupList && recipient.isEmpty() && (!listNames.isEmpty() || messageTracker.oneStoreForAll());
+        if (pickupList && !listed && !listRound) {
             scheduleDashFlow(now);
             return;
         }
@@ -4972,9 +4985,9 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // The hello of such an order while no one is named (0.7.39): by the pickup screen's one chat button, and the
         // chat's title says whose it is.
-        boolean legChat = stacked && recipient.isEmpty() && onScreen.isEmpty() && rows <= 1
+        boolean legChat = listRound || (stacked && recipient.isEmpty() && onScreen.isEmpty() && rows <= 1
                 && (step.stage == CustomerMessages.Stage.GREETING || step.stage == CustomerMessages.Stage.ARRIVED)
-                && !messageTracker.oneStoreForAll();
+                && !messageTracker.oneStoreForAll());
         // Each customer of this delivery had the hello at the accept (0.7.43): the next store's drive needs no other.
         if (legChat && step.stage == CustomerMessages.Stage.GREETING && helloRoundSeed == messageTracker.deliverySeed()
                 && messageTracker.lastDelivery() != null && messageTracker.lastDelivery().acceptedDuring == 0) {
@@ -5006,7 +5019,7 @@ public final class OfferFilterService extends AccessibilityService {
                 stacked, addOn, rows, namelessHelloAllowed(step.stage, now) || !hiddenAs.isEmpty()
                         || storeHello, stackHello, MAX_STACK_HELLOS,
                 DashDecision.awaitsName(step.stage, step.stage == nameWaitStage ? now - nameWaitSince : 0));
-        facts.oneStore = oneStore;
+        facts.oneStore = oneStore || listed;
         DashDecision.Route route = DashDecision.route(facts);
         traceFlow(labels, situation, messageTracker.lastDelivery(), facts);
         if (route.kind == DashDecision.RouteKind.WAIT_NAME && step.stage == CustomerMessages.Stage.ARRIVED
@@ -5041,6 +5054,8 @@ public final class OfferFilterService extends AccessibilityService {
             // "I'm at" a store is true only for whose order it is: never for each customer a pop-up lists.
             messageSend.oneStore = storeHello && (!legChat || step.stage == CustomerMessages.Stage.GREETING);
             messageSend.legChat = legChat;
+            messageSend.hereFor = listNames;
+            messageSend.hereForAll = listRound && listNames.isEmpty();
             messageSend.storePrompt = storeHello ? step.prompt : null;
             if (legChat && step.stage == CustomerMessages.Stage.GREETING) {
                 if (helloedSeed != messageTracker.deliverySeed()) helloed.clear();
@@ -6217,9 +6232,11 @@ public final class OfferFilterService extends AccessibilityService {
      * after another; "I'm at the store" only when it lists one customer, since it does not say whose order is here.
      */
     private String nextListed(CustomerMessageSender.Session session, List<String> listed) {
-        if (session.stage != CustomerMessages.Stage.GREETING) return listed.size() == 1 ? listed.get(0) : "";
+        boolean here = session.stage == CustomerMessages.Stage.ARRIVED && (session.hereForAll || !session.hereFor.isEmpty());
+        if (!here && session.stage != CustomerMessages.Stage.GREETING) return listed.size() == 1 ? listed.get(0) : "";
         List<String> due = new ArrayList<>();
         for (String name : listed) {
+            if (here && !session.hereForAll && !session.hereFor.contains(name.toLowerCase(Locale.US))) continue;
             if (!session.greeted.contains(name.toLowerCase(Locale.US))) due.add(name);
         }
         if (due.isEmpty()) return "";
@@ -6878,7 +6895,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.automatic && !session.dashForced && !session.viaDash && session.dashLookAt < 0 && session.navTaps == 0
                 && !session.openedChatNav && !session.filledText && scan.chatInput == null
                 && session.dashClearSince >= 0 && now - session.dashClearSince >= DASH_FORCED_AFTER_MS
-                && session.helloRows <= 1 && (!session.stacked || session.legChat) && !session.newOrder) {
+                && session.helloRows <= 1 && (!session.stacked || session.legChat || !session.recipient.isEmpty()) && !session.newOrder) {
             session.dashForced = true;
             session.dashLookOver = false;
             noteChatScreen(scan, look, "no control taken in 2.5 s, on to Current dash");
@@ -6895,7 +6912,7 @@ public final class OfferFilterService extends AccessibilityService {
                 || (session.dashForced && scan.dashControl != null));
         if (session.dashLookAt < 0) {
             if (!session.automatic || (session.helloRows > 1 && !session.dashRound)
-                    || (session.stacked && !session.legChat) || session.newOrder
+                    || (session.stacked && !session.legChat && session.recipient.isEmpty()) || session.newOrder
                     || session.openedChatNav || session.filledText || scan.chatInput != null) {
                 session.dashLookOver = true;
                 return false;
@@ -6954,6 +6971,12 @@ public final class OfferFilterService extends AccessibilityService {
                         // It cannot say whose order this is: back at once, and not looked at again for this step.
                         legDashNoUse = session.stage + messageTracker.legKey();
                         session.dashLookAt = Math.min(session.dashLookAt, now - DASH_LOOK_MS);
+                    }
+                } else if (session.stacked) {
+                    // Known by name already: only that they are on its list.
+                    session.dashName = "";
+                    for (String name : CustomerMessages.currentDashCustomers(scan.text, session.self)) {
+                        if (name.equalsIgnoreCase(session.recipient)) session.dashName = session.recipient;
                     }
                 } else {
                     session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
@@ -7052,6 +7075,62 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /**
+     * Of several rows with the recipient's name in Dasher's chat list, the one to open (0.7.44): two orders for one
+     * customer are two chats, both marked Current task, and either is theirs. An earlier customer of the same name has
+     * no such mark; without any mark, the one chat not begun yet. Null when they may be two people.
+     */
+    private static AccessibilityNodeInfo currentTaskRow(CustomerMessageSender.Session session, Scan scan) {
+        List<AccessibilityNodeInfo> current = new ArrayList<>();
+        List<AccessibilityNodeInfo> unbegun = new ArrayList<>();
+        Set<String> people = new java.util.HashSet<>();
+        for (AccessibilityNodeInfo row : scan.chatThreadRows) {
+            List<String> words = new ArrayList<>();
+            rowWords(row, 0, words);
+            boolean marked = false;
+            boolean start = false;
+            String person = "";
+            for (String word : words) {
+                String lower = word.trim().toLowerCase(Locale.US);
+                marked |= lower.equals("current task");
+                start |= lower.startsWith("start ");
+                if (person.isEmpty() && CustomerMessageSender.isCustomerThreadLabel(word, session.recipient)) person = lower;
+            }
+            if (marked) {
+                current.add(row);
+                people.add(person);
+            }
+            if (start) unbegun.add(row);
+        }
+        if (!current.isEmpty()) return people.size() == 1 ? current.get(0) : null;
+        return unbegun.size() == 1 ? unbegun.get(0) : null;
+    }
+
+    /** What each such row says, in the log's fixed words, for the report: never a name. */
+    private void noteChatRows(Scan scan, String what) {
+        if (!DashSummary.collecting(this)) return;
+        StringBuilder out = new StringBuilder("chat rows with that name, ").append(what).append(':');
+        for (AccessibilityNodeInfo row : scan.chatThreadRows) {
+            List<String> words = new ArrayList<>();
+            rowWords(row, 0, words);
+            String shape = NameTrail.steps(words);
+            out.append(" [").append(shape.length() > 200 ? shape.substring(0, 200) : shape).append(']');
+            if (out.length() > 900) break;
+        }
+        DashTrace.outcome(System.currentTimeMillis(), out.toString());
+    }
+
+    private static void rowWords(AccessibilityNodeInfo node, int depth, List<String> out) {
+        if (node == null || depth > 6 || out.size() > 24) return;
+        try {
+            if (node.getText() != null) out.add(node.getText().toString());
+            if (node.getContentDescription() != null) out.add(node.getContentDescription().toString());
+            for (int i = 0; i < node.getChildCount(); i++) rowWords(node.getChild(i), depth + 1, out);
+        } catch (RuntimeException gone) {
+            // The list changed under the read: it is read again.
+        }
+    }
+
+    /**
      * A send on its way by Current dash (0.7.28), no message box up yet: what its chat button opened is noted once, by
      * its shape, and a screen that leads no further is given up in seconds, not at the deadline.
      */
@@ -7066,11 +7145,12 @@ public final class OfferFilterService extends AccessibilityService {
         }
         List<AccessibilityNodeInfo> rows = scan.chatThreadRows;
         // Two rows with that first name: which is this delivery's is not known.
-        boolean two = !tasks && !session.threadNamed && rows.size() > 1;
+        boolean two = !tasks && !session.threadNamed && rows.size() > 1 && currentTaskRow(session, scan) == null;
         if (since < (two ? 1_000L : 5_000L)) return false;
         DiagnosticLog.log(this, "dashflow", "by Current dash, stuck on " + (tasks ? "its own screen" : dasherFront)
                 + ", rows naming the customer " + rows.size() + ": " + NameTrail.shape(scan.text) + "; controls "
                 + chatControlShapes(scan));
+        noteChatRows(scan, two ? "none chosen" : "stuck");
         cancelMessageSend("no_chat_button (by Current dash)", true);
         return true;
     }
@@ -7470,6 +7550,8 @@ public final class OfferFilterService extends AccessibilityService {
         boolean nameless = session.nameless && session.recipient.isEmpty();
         // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
         boolean onCurrentDash = CustomerMessages.isCurrentDashScreen(scan.text);
+        AccessibilityNodeInfo taskRow = nameless || onCurrentDash || scan.chatInput != null
+                || scan.chatThreadRows.size() < 2 ? null : currentTaskRow(session, scan);
         boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
         // The app's tap is still opening the chat (0.7.40): a second tap then was refused, and the chat that had just
         // come up was closed again.
@@ -7488,7 +7570,12 @@ public final class OfferFilterService extends AccessibilityService {
                                     && (rowScan.inCustomerRow(c.node, session.helloRow) || c.node.equals(lone)
                                             || (session.helloRows <= 1
                                                     && c.priority == Scan.LEARNED_CHAT_RANK)))));
-            if (bestDirect != null) {
+            if (taskRow != null && !session.tappedScreenNavKeys.contains(screenKey + "|task-row")) {
+                directTarget = taskRow;
+                directKey = "task-row";
+                noteChatRows(scan, "one opened");
+                threadTap = true;
+            } else if (bestDirect != null) {
                 directTarget = bestDirect.node;
                 directKey = bestDirect.key;
             } else if (scan.chatAdjacentToCall != null
@@ -7886,6 +7973,11 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.legChat && !session.recipient.isEmpty()) {
             session.greeted.add(session.recipient.toLowerCase(Locale.US));
         }
+        if (session.legChat && session.stage == CustomerMessages.Stage.ARRIVED) {
+            if (!messageTracker.legKey().equals(hereToldLeg)) hereTold.clear();
+            hereToldLeg = messageTracker.legKey();
+            hereTold.addAll(session.greeted);
+        }
         if (session.legChat && session.stage == CustomerMessages.Stage.GREETING) {
             helloed.addAll(session.greeted);
             if (session.dashRound && session.helloRow + 1 >= session.helloRows) helloRoundSeed = helloedSeed;
@@ -8111,6 +8203,9 @@ public final class OfferFilterService extends AccessibilityService {
     private final Set<String> helloed = new java.util.HashSet<>();
     private long helloedSeed = -1;
     private long helloRoundSeed = -1;
+    /** Whom "I'm at the store" went to from the store's list, and at which pickup. */
+    private final Set<String> hereTold = new java.util.HashSet<>();
+    private String hereToldLeg = "";
     private boolean stackHelloDirections;
 
     /**
@@ -8149,6 +8244,8 @@ public final class OfferFilterService extends AccessibilityService {
         messageSend.helloRow = next;
         messageSend.oneStore = done.oneStore;
         messageSend.legChat = done.legChat;
+        messageSend.hereFor = done.hereFor;
+        messageSend.hereForAll = done.hereForAll;
         messageSend.dashRound = done.dashRound;
         messageSend.dashForced = done.dashRound;
         messageSend.storePrompt = done.storePrompt;
@@ -15491,7 +15588,7 @@ public final class OfferFilterService extends AccessibilityService {
             // An offer gone as an accepted one goes, during a delivery (0.6.98): its customer, once Dasher names them,
             // gets the order acknowledgement.
             if (note.accepted != null || note.kind == DecisionLog.StepKind.NOT_LEARNED) {
-                messageTracker.noteOrderAccepted(SystemClock.uptimeMillis());
+                messageTracker.noteOrderAccepted(SystemClock.uptimeMillis(), freshOfferAt);
             }
             if (note.accepted != null) {
                 recordAcceptance(note.accepted, note.detail);
@@ -16464,6 +16561,9 @@ public final class OfferFilterService extends AccessibilityService {
                     && !person.equals(chatCustomerName.toLowerCase(Locale.US))) {
                 return;
             }
+            // The store's own contact card (0.7.44; "mx" is Dasher's word for the merchant): never the customer's chat.
+            CharSequence id = node.getViewIdResourceName();
+            if (id != null && id.toString().contains("/mx_")) return;
             AccessibilityNodeInfo target = chatOpenTarget(node);
             if (target == null) return;
             String key = CustomerMessageSender.navKey(node, label);

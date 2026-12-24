@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.44 (24 December 2026): two orders for one customer
+
+- Dasher then lists two chats with the same name, both marked Current task: `currentTaskRow` opens the first. Rows with different names or initials are two people, and none is opened.
+- `isPickupList` names the orders that are here, so the arrived message goes from it by Current dash. Never make a step wait for a screen without a limit, and never return before `traceFlow` without a log line: this wait left no trace.
+- An accept is confirmed up to 30 s after its delivery began: `noteOrderAccepted` compares it with the start.
+- View ids with `mx_` are the merchant's.
+
 # 0.7.43 (23 December 2026): an order from two stores got nothing at all
 
 - `isHeadingCard`: "Pickup from" with Directions is the drive to a store, whatever at-store words it lists. A false arrival there spoils every later step, so check a new at-store word against that card.

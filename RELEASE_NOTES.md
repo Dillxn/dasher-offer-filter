@@ -1,3 +1,12 @@
+## 0.7.44 — Two orders for one customer
+
+Version 0.7.44 (code 236) answers the owner, 24 December 2026: "new edge case for you, dash just ended". That offer was two orders for one customer.
+
+- Dasher lists two chats with that customer's name. The hello took them for two people and backed out, three times. When both are marked Current task under the same name, the first is opened. The chat's title must still name the customer.
+- "I'm here" waited on Dasher's list "You have 2 orders to pick up at ..." for an order's own screen, and was too late 11 minutes later. It now goes from the list, through Current dash, to each customer named there.
+- The same accept no longer counts as a second order when Dasher confirms it late.
+- The store's own contact button is no longer waited on as if it were the customer's chat, which cost 2.5 seconds.
+
 ## 0.7.43 — Orders from two stores get their messages
 
 Version 0.7.43 (code 235) answers the owner, 23 December 2026: "It missed every single message, that dash". That order had two stores and two customers.

@@ -434,6 +434,9 @@ final class CustomerMessageSender {
         boolean dashForced;
         /** An order of several stores, no customer named (0.7.43): by this pickup's own chat button or Current dash. */
         boolean legChat;
+        /** "I'm at the store" from Dasher's list of orders to pick up there: true for these, or for all it is for. */
+        java.util.Set<String> hereFor = java.util.Collections.emptySet();
+        boolean hereForAll;
         /** A round to each customer Current dash lists, and how many its last read listed. */
         boolean dashRound;
         int dashListed = -1;

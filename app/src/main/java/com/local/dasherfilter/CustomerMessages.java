@@ -497,6 +497,8 @@ final class CustomerMessages {
     private static List<String> customerNames(List<String> labels, boolean firstOnly) {
         List<String> out = new ArrayList<>();
         if (labels == null || labels.isEmpty()) return out;
+        // Its rows are a customer, then the store: under a hidden "Customer" the store's name is no person's.
+        boolean pickupList = isPickupList(labels);
         for (int i = 0; i < labels.size(); i++) {
             String raw = cleanLabel(labels.get(i));
             if (raw.isEmpty()) continue;
@@ -504,7 +506,7 @@ final class CustomerMessages {
             while (inline.find()) {
                 if (addName(out, inline.group(1)) && firstOnly) return out;
             }
-            if (CUSTOMER_HEADING_ONLY.matcher(raw).matches() && i + 1 < labels.size()) {
+            if (!pickupList && CUSTOMER_HEADING_ONLY.matcher(raw).matches() && i + 1 < labels.size()) {
                 String next = cleanLabel(labels.get(i + 1));
                 Matcher first = FIRST_NAME_ONLY.matcher(next);
                 if (first.matches() && addName(out, first.group(1)) && firstOnly) return out;
@@ -2864,6 +2866,18 @@ final class CustomerMessages {
         }
 
         /** An offer left Dasher's screen as an accepted one leaves it (0.6.98): its customer may be named next. */
+        /**
+         * As {@link #noteOrderAccepted(long)}, the offer last on screen at {@code offerSeenAt} (0.7.44): one gone before
+         * this delivery began is this delivery's own. Dasher confirmed it 30 s later, the customer's name known by
+         * then, and it counted as a second order.
+         */
+        void noteOrderAccepted(long uptimeMs, long offerSeenAt) {
+            if (active && offerSeenAt >= 0 && startedAt >= offerSeenAt) return;
+            noteOrderAccepted(uptimeMs);
+        }
+
+        private long startedAt = -1;
+
         void noteOrderAccepted(long uptimeMs) {
             boolean addOn = addOnShownAt >= 0 && uptimeMs - addOnShownAt <= NEW_ORDER_WINDOW_MS;
             addOnShownAt = -1;
@@ -3079,6 +3093,7 @@ final class CustomerMessages {
             clear();
             active = true;
             seed = Math.abs(uptimeMs / 1_000L);
+            startedAt = uptimeMs;
             salt = new java.security.SecureRandom().nextLong();
         }
 
