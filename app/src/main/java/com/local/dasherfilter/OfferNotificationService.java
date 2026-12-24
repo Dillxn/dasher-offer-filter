@@ -1608,7 +1608,8 @@ public final class OfferNotificationService extends NotificationListenerService 
     private void customerMessage(Notification notification) {
         if (!DashAutomationStore.autoSends(this) || !CustomerMessageStore.replyToThanks(this)) return;
         Bundle extras = notification.extras;
-        if (extras == null) return;
+        // Dasher's running notices (its directions' next turn, the dash itself) are no customer's.
+        if (extras == null || (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
         String title = words(extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = words(extras.getCharSequence(Notification.EXTRA_TEXT));
         boolean chat = Notification.CATEGORY_MESSAGE.equals(notification.category);

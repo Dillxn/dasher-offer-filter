@@ -1,3 +1,7 @@
+## 0.7.46 — Reports without the noise
+
+Version 0.7.46 (code 238) follows the owner's question of 24 December 2026, "how did that dash do?". 0.7.45 logged every one of Dasher's notifications that is no offer. Its directions post one each second, and those lines crowded the dash's steps out of the reports. Each kind is now logged once, running notices are skipped, and a customer's message is always noted, never with its words.
+
 ## 0.7.45 — Replies to thank-yous
 
 Version 0.7.45 (code 237) answers the owner, 24 December 2026: "can we implement a good 'thank you' detector to send replies?"

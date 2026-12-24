@@ -5192,6 +5192,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private Thanks thanksDue;
+    private final Set<String> noticeKinds = new java.util.HashSet<>();
     /** Whom a reply went to (lower case, in memory only), and when. */
     private final java.util.Map<String, Long> thanked = new java.util.HashMap<>();
     private final Runnable thanksTick = this::replyToThanks;
@@ -5227,8 +5228,12 @@ public final class OfferFilterService extends AccessibilityService {
                 + (chat ? "a message" : customer ? "about a customer" : "not a customer's") + ", customer "
                 + (named.isEmpty() ? "not named" : "named") + ", " + (thanks ? "a thank-you" : "no thank-you")
                 + ", reply action " + (reply != null) + ", opens a screen " + (open != null);
-        DiagnosticLog.log(this, "messages", kind);
-        if (DashSummary.collecting(this)) DashTrace.outcome(System.currentTimeMillis(), kind);
+        // A customer's each time; any other kind once (0.7.46): Dasher's directions post one each second, and those
+        // lines pushed the dash's own steps out of its reports.
+        if (customer || (noticeKinds.size() < 12 && noticeKinds.add(kind))) {
+            DiagnosticLog.log(this, "messages", kind);
+            if (DashSummary.collecting(this)) DashTrace.outcome(System.currentTimeMillis(), kind);
+        }
         if (!customer || !thanks) {
             // They wrote again, something to read: no "you're welcome" under it.
             if (customer && thanksDue != null && (named.isEmpty() || thanksDue.name.isEmpty()
