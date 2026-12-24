@@ -147,7 +147,9 @@ final class Consent {
     // owner, 24 December 2026: "did you notice any issues in the last dash?"). The Terms say it; the short points stay.
     // 63 (0.7.50): Automate dash steps taps Confirm pickup once Dasher has the receipt photo (the owner, 24 December
     // 2026: "that tap is not consequential despite its shallow appearance"). The Terms and the notice say it.
-    static final int VERSION = 63;
+    // 64 (0.7.51): and the Continue Dasher shows right after it (the owner, 24 December 2026: "use your best judgment. my
+    // fast guess is yes"). The Terms say it; the short points stay.
+    static final int VERSION = 64;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";

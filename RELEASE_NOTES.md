@@ -1,3 +1,11 @@
+## 0.7.51 — And the Continue after it
+
+Version 0.7.51 (code 243) follows the owner's answer of 24 December 2026 on the Continue Dasher shows after Confirm pickup: "use your best judgment. my fast guess is yes".
+
+- Within 15 seconds after the app's own Confirm pickup, on the same single order, it taps the order screen's main button once if it says Continue and nothing else is asked. One report shows that button leading straight to the delivery screen.
+- A Continue anywhere else, or after a Confirm pickup you tapped yourself, stays yours.
+- The Terms say it, so the first-run notice is shown once more. The pinned versions in two kept tests were updated to match.
+
 ## 0.7.50 — Confirm pickup after the receipt photo
 
 Version 0.7.50 (code 242) answers the owner, 24 December 2026: "if the receipt photo was already accepted then the pickup is confirmed by default, that tap is not consequential despite its shallow appearance".

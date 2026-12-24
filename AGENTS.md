@@ -24,7 +24,7 @@
 
 - The owner's rule: a tap is judged by what it does, not by its button's words. "Pickup steps are manual" covers steps with an effect; a button Dasher shows only to move on after it accepted everything is the app's.
 - `PickupConfirm` decides from the screen; `confirmPickup` also needs the photo taken in this leg and the button not offered before it. `isYourStep` still guards every other tap: do not loosen it.
-- "Continue" on the order's screen after Confirm pickup is noted in the reports, not tapped: whether it has an effect is the owner's to say.
+- "Continue" on the order's screen is tapped only behind the app's own Confirm pickup (0.7.51, `PickupConfirm.movesOn`; the owner: "my fast guess is yes", so a guess until a report shows it). If a report shows it had an effect, take it out.
 
 # 0.7.49 (24 December 2026): the Terms follow 0.7.48
 

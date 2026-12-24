@@ -24,6 +24,31 @@ final class PickupConfirm {
         return plain.equals(LABEL) || plain.equals("confirm pick up") || plain.equals("confirm pick-up");
     }
 
+    static boolean isContinue(CharSequence label) {
+        return label != null && plain(label.toString()).equals("continue");
+    }
+
+    /**
+     * The order's own screen as Dasher leaves it after Confirm pickup (0.7.51): its Continue, and no step still asked.
+     * Never a drop-off's screen (Directions), nor a page that confirms, submits or cancels anything.
+     */
+    static boolean movesOn(List<String> labels) {
+        if (labels == null || offers(labels)) return false;
+        boolean own = false;
+        boolean next = false;
+        for (String label : labels) {
+            String plain = plain(label);
+            if (plain.equals("current dash")) own = true;
+            if (isContinue(label)) next = true;
+            if (plain.equals("directions") || plain.equals("pickup steps") || plain.equals("submit")
+                    || plain.equals("retake") || plain.equals("cancel") || plain.equals("confirm") || plain.equals("done")
+                    || plain.equals("retry") || plain.contains("try again") || plain.contains("verify")
+                    || plain.contains("photo") || plain.contains("failed") || plain.contains("uploading")
+                    || plain.contains("couldn't") || plain.contains("couldn\u2019t") || plain.endsWith("?")) return false;
+        }
+        return own && next;
+    }
+
     /** Dasher asks for the receipt's photo on this screen, or shows the one taken. */
     static boolean asksReceiptPhoto(List<String> labels) {
         if (labels == null) return false;

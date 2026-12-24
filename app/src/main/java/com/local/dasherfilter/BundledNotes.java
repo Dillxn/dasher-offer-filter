@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.51 (the owner, 24 December 2026: "use your best judgment. my fast guess is yes").
+        release("0.7.51", "The Continue that Dasher shows right after the app's Confirm pickup is tapped for you too.");
         // 0.7.50 (the owner, 24 December 2026: "that tap is not consequential despite its shallow appearance").
         release("0.7.50", "On a single order, Confirm pickup is tapped for you once Dasher has your receipt photo. "
                 + "Every step before it stays yours.");

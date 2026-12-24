@@ -155,7 +155,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
             + "• GPS shows you at the store: it leaves the directions (Dasher's own, or brings Dasher back over Maps "
             + "or Waze) and taps Dasher's Arrived at store (then the arrived message, the one with the customer's "
             + "first name, when messages are on).\n"
-            + "• Dasher takes your receipt photo and offers Confirm pickup: it taps that, on a single order. Every step "
+            + "• Dasher takes your receipt photo and offers Confirm pickup: it taps that and the Continue after it, on a single order. Every step "
             + "before it is yours.\n"
             + "• The pickup is confirmed: directions to the customer open (after \"On my way\", when messages are "
             + "on).\n\n"
