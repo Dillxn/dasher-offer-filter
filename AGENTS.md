@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.42 (23 December 2026): Current dash is the way when the delivery screen gives none
+
+- `dashForced`: on one order, 2.5 s without a control taken opens Current dash whatever `hasChatWay` or `isPickupScreen` said. Which of the two kept it shut on the shop order of 24 December 01:59 UTC is not known; the "did chat screen" line now says what the screen held.
+
 # 0.7.41 (23 December 2026): a failed step is owed, not over
 
 - `DashDecision.again` decides every retry of a message; `owed` records a failure. It only unmarks the stage: `step` and `route` then decide afresh, so a retry can never say something no longer true. Any new way for a message to fail must end in `owed` or say why not.

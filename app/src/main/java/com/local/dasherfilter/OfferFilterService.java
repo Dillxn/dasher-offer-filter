@@ -6191,6 +6191,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private static final long CHOOSER_AFTER_MS = 300L;
+    private static final long DASH_FORCED_AFTER_MS = 2_500L;
 
     /**
      * On an order of several customers Dasher's chat button opens a pop-up over the delivery screen instead of a chat
@@ -6826,13 +6827,28 @@ public final class OfferFilterService extends AccessibilityService {
      * {@link #DASH_LOOK_MS} the hello goes as before. Whether this read was the look's.
      */
     private boolean lookUpDashName(CustomerMessageSender.Session session, Scan scan, Look look, long now) {
+        // The delivery screen seemed to offer a way, or was not known for a pickup, and 2.5 s later no control was taken
+        // (0.7.42; a shop order's hello ran out twice, 6 s each, with Current dash never opened).
+        if (!session.dashForced) {
+            if (scan.dashControl == null || directionsShown(withParts(scan))) session.dashClearSince = -1;
+            else if (session.dashClearSince < 0) session.dashClearSince = now;
+        }
+        if (session.automatic && !session.dashForced && !session.viaDash && session.dashLookAt < 0 && session.navTaps == 0
+                && !session.openedChatNav && !session.filledText && scan.chatInput == null
+                && session.dashClearSince >= 0 && now - session.dashClearSince >= DASH_FORCED_AFTER_MS
+                && session.helloRows <= 1 && !session.stacked && !session.newOrder) {
+            session.dashForced = true;
+            session.dashLookOver = false;
+            noteChatScreen(scan, look, "no control taken in 2.5 s, on to Current dash");
+        }
         if (session.dashLookOver) return false;
         if (session.nameless && session.dashName.isEmpty() && session.helloRows <= 1 && !session.stacked
                 && !dashNameKnown.isEmpty() && dashNameLeg.equals(messageTracker.legKey())) {
             session.dashName = dashNameKnown;
         }
         boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
-        boolean pickup = !tasks && scan.chatInput == null && CustomerMessages.isPickupScreen(scan.text);
+        boolean pickup = !tasks && scan.chatInput == null && (CustomerMessages.isPickupScreen(scan.text)
+                || (session.dashForced && scan.dashControl != null));
         if (session.dashLookAt < 0) {
             if (!session.automatic || session.helloRows > 1 || session.stacked || session.newOrder
                     || session.openedChatNav || session.filledText || scan.chatInput != null) {
@@ -6841,9 +6857,9 @@ public final class OfferFilterService extends AccessibilityService {
             }
             // Over directions the send leaves them first; the pickup screen under them decides.
             if (!pickup || directionsShown(withParts(scan))) return false;
-            boolean way = hasChatWay(session, scan);
+            boolean way = !session.dashForced && hasChatWay(session, scan);
             // Its chat control is there and only not ready: that comes first (0.7.38).
-            if (!way && scan.chatNotReady != null && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
+            if (!way && !session.dashForced && scan.chatNotReady != null && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
             // acknowledgement. it's on the message screen"): the chat's own heading has it.
             if (way) {
@@ -6853,7 +6869,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (!way) {
                 // A screen still drawing may show its Customer row in a moment.
                 if (session.noWaySince < 0) session.noWaySince = now;
-                if (now - session.noWaySince < 700L) {
+                if (!session.dashForced && now - session.noWaySince < 700L) {
                     scheduleMessageSendTick(300L);
                     return true;
                 }

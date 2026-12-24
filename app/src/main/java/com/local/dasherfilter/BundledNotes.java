@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.42 (the owner, 23 December 2026: "missed the chat button AGAIN").
+        release("0.7.42", "When a delivery screen has no chat button that works, the message goes through Dasher's "
+                + "Current dash instead of giving up.");
         // 0.7.41 (the owner, 23 December 2026: "the auto dash flow should recover robustly").
         release("0.7.41", "A message or step that fails is tried again by itself, up to six times, for as long as it is "
                 + "still true, instead of being left after one try.");

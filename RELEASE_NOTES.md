@@ -1,3 +1,10 @@
+## 0.7.42 — No chat button: through Current dash
+
+Version 0.7.42 (code 234) answers the owner, 23 December 2026: "missed the chat button AGAIN".
+
+- On a shop order the hello ran out twice, 6 seconds each, and Dasher's Current dash (the cog), whose own chat button is the way in there, was never opened. After 2.5 seconds with no chat control taken, it is now opened on any single order. The chat's title still has to name the customer.
+- What the delivery screen held at that moment is kept in the log, in fixed words.
+
 ## 0.7.41 — Failed steps recover
 
 Version 0.7.41 (code 233) answers the owner, 23 December 2026: "the auto dash flow should recover robustly".

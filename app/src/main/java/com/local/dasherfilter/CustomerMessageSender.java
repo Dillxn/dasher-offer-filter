@@ -430,6 +430,10 @@ final class CustomerMessageSender {
         int chatRetaps;
         boolean chatNotReadyNoted;
         String chatTapMap = "";
+        /** Nothing on the delivery screen opened the chat: Current dash is the way, whatever that screen seemed to offer. */
+        boolean dashForced;
+        /** Since when the delivery screen is clear of directions, for that. */
+        long dashClearSince = -1;
         /** One store's order for several customers, none named: its lone chat button may open the hello's chat. */
         boolean oneStore;
         /** The customer tapped in the pop-up Dasher's chat button opened, lower case (0.7.39). */
