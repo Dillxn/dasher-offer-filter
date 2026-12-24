@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.52 (24 December 2026): Dasher's badges are no store
+
+- `CustomerMessages.orderBadge` matches a whole label. Add a new badge there, not at a caller; every store read passes `plausibleStore`.
+
 # 0.7.50 (24 December 2026): Confirm pickup after the receipt photo
 
 - The owner's rule: a tap is judged by what it does, not by its button's words. "Pickup steps are manual" covers steps with an effect; a button Dasher shows only to move on after it accepted everything is the app's.

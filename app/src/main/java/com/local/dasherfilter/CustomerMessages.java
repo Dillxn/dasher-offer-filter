@@ -640,9 +640,23 @@ final class CustomerMessages {
             + "directions|navigation|navigate|earnings|my account|my profile|dasher|doordash|order details|"
             + "delivery details|your location|current location|go back|messages)\\b");
 
-    /** Whether {@code name} may be a store's name: not an app's own words. */
+    /**
+     * Dasher's badges on an order, in a label of their own above the store (0.7.52; the owner: "just saw red card as store
+     * name"): a Walgreens order reads "Shop & deliver", "Red Card", "Walgreens". The whole label only: a store may have
+     * such a word in its name.
+     */
+    private static final Pattern ORDER_BADGE = Pattern.compile("(?i)\\s*(?:(?:pay with |use )?(?:your )?red ?card"
+            + "(?: (?:required|order|payment))?|shop (?:&|and) (?:deliver|pay)|shopping order|high pay(?: for .*)?|"
+            + "high[- ]paying(?: offer| order)?|priority(?: access)?|large order|catering(?: order)?|certified alcohol|"
+            + "alcohol(?: order)?)[\\s.!]*");
+
+    static boolean orderBadge(String label) {
+        return label != null && ORDER_BADGE.matcher(label).matches();
+    }
+
+    /** Whether {@code name} may be a store's name: not an app's own words, nor a badge on the order. */
     static boolean plausibleStore(String name) {
-        return name != null && !name.trim().isEmpty() && !NOT_A_STORE.matcher(name).find();
+        return name != null && !name.trim().isEmpty() && !NOT_A_STORE.matcher(name).find() && !orderBadge(name);
     }
 
     static String extractStoreName(List<String> labels, String fallbackStore, String customerFirstName) {
@@ -671,6 +685,8 @@ final class CustomerMessages {
                             && !PersonalText.mask(candidate).contains(PersonalText.NAME)) {
                         return candidate;
                     }
+                    // A badge between the heading and the store: the store is the label after it.
+                    if (orderBadge(candidate)) continue;
                 }
                 before = lower;
             }
@@ -691,7 +707,8 @@ final class CustomerMessages {
                 }
             }
         }
-        return fallbackStore == null ? "" : fallbackStore.trim();
+        // Never one kept from before 0.7.52 that is a badge.
+        return fallbackStore == null || orderBadge(fallbackStore) ? "" : fallbackStore.trim();
     }
 
     private static boolean looksLikeCustomer(String candidate, String customerFirstName) {
@@ -1085,7 +1102,7 @@ final class CustomerMessages {
                 if (lower.startsWith("heading to ")) break;
             }
         }
-        String store = known == null ? "" : known.trim();
+        String store = known == null || orderBadge(known) ? "" : known.trim();
         if (!store.isEmpty() && (fromNav.isEmpty() || sameStore(store, fromNav))) return store;
         return fromNav;
     }

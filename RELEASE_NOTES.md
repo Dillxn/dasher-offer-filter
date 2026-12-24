@@ -1,3 +1,7 @@
+## 0.7.52 — Red Card is not a store
+
+Version 0.7.52 (code 244) answers the owner, 24 December 2026: "just saw red card as store name". Dasher puts its badges ("Shop & deliver", "Red Card") in labels of their own above the store. The offer's reader knew that; the pickup screen's and the directions' did not. One check now covers all of them: a badge is skipped and the store under it is read, and a badge kept as an order's store from before is dropped. Only a label that is nothing but a badge counts, so a store with such a word in its name still reads.
+
 ## 0.7.51 — And the Continue after it
 
 Version 0.7.51 (code 243) follows the owner's answer of 24 December 2026 on the Continue Dasher shows after Confirm pickup: "use your best judgment. my fast guess is yes".
