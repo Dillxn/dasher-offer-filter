@@ -676,6 +676,35 @@ final class Updater {
                 null);
     }
 
+    /**
+     * The dash ended, or Dasher shows its home before one (0.7.57): the update is asked for a moment later. Until then only
+     * Android's own jobs did, as late as it liked: the owner's phone was still on 0.7.54 over an hour after a dash's end.
+     */
+    static void dashOver(Context context) {
+        Context app = context.getApplicationContext();
+        MAIN.postDelayed(() -> {
+            if (!Dashing.awaitingEnd(app) || Dashing.homeShown()) betweenOrders(app);
+        }, 5_000);
+    }
+
+    /** Where updates stand, for a report: this app's own words, versions and whole minutes only (0.7.57). */
+    static String reportLine(Context context) {
+        SharedPreferences prefs = prefs(context);
+        long now = System.currentTimeMillis();
+        String words = status(context);
+        String held = heldVersion(context);
+        return (words.length() > 110 ? words.substring(0, 110) : words)
+                + " \u00b7 newest seen " + prefs.getString(ADVERTISED, "none")
+                + " \u00b7 held " + (held == null ? "none" : held)
+                + " \u00b7 last answer " + ago(prefs.getLong(CHECKED_AT, 0), now)
+                + " \u00b7 last try " + ago(prefs.getLong(ATTEMPT_AT, 0), now)
+                + (prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) ? " \u00b7 waits for your tap" : "");
+    }
+
+    private static String ago(long at, long now) {
+        return at <= 0 || at > now ? "never" : (now - at) / 60_000L + " min ago";
+    }
+
     /** What an automatic install says while an offer or delivery is up and no dash is open. */
     static final String AFTER_OFFER = "Update ready: installs after this offer or delivery";
     /** What a verified update says while updates from this app are not allowed; a tap on Updates opens the switch. */

@@ -418,7 +418,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 24 December 2026 · for {app} 0.7.53
+            Beta privacy policy, effective 24 December 2026 · for {app} 0.7.57
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -977,33 +977,34 @@ final class LegalTexts {
             nothing of the dash was seen for 30 minutes), it sends one masked summary of at most 30,000 characters: \
             the app and Android version and phone maker; how long the dash lasted (to the nearest 5 minutes) and \
             how it ended; your switches and which rules are set, and whether screen reading, background offers and \
-            alerts were ready; Autopilot's bar and why it changed (never your acceptance rate); from 0.6.68, your \
-            best accept's share of your minimums, a percent; counts of offers by result, action and outcome; \
-            unreadable offers; declines still showing, by stage; decline-error recoveries; automatic accepts not \
-            sent, and why; the types of screen-read and notification errors with the place in the app's code where \
-            they happened; how Dasher's window was laid out; what Peek did, by fixed category; from 0.6.88, what \
-            Automate dash steps and customer messages did, in fixed words (a step sent, not sent and why, held \
-            while the screen was off, a stacked delivery's next pickup), never a name, a message or a place; that \
-            dash's decisions, with times counted from the dash's start; masked log lines only around those problems \
-            (from 0.6.88, also around a dash step that went wrong; from 0.6.98, around every dash step) (from \
-            0.6.48 copied, on the phone, with that dash's counts once each problem's moment has passed, so they are \
-            not lost as the log rotates; they go when the summary is sent or discarded, or you clear history); any \
-            recent stop summary; and the offer timing study's rows for that dash. Never coordinates, place names, \
-            or an install or device identifier. From 0.6.56 it also sends one about a minute and a half after an \
-            offer whose pay was not read (on Dasher's screen, or seen only in Dasher's notification), and from \
-            0.6.63 after an offer you accepted that did not set your minimums when it should have, covering the \
-            dash so far with the masked log lines around such offers, at most one every ten minutes; the summary at \
-            the dash's end then covers the rest. From 0.6.96 it also sends one about a minute after Automate dash \
-            steps or a customer message step acts (sent, not sent, an arrival), covering the dash so far in the \
-            same form, at most one every ten minutes, while the dash goes on; its log lines include, in fixed words \
-            and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a place). \
-            From 0.7.13 each summary also lists up to 90 of Automate dash steps' latest decisions, so they can be \
-            run again to find a mistake: when (from the dash's start), the kind of screen Dasher showed, yes-or-no \
-            facts (such as at the store, stacked, a customer's name shown or not, a message sent, GPS shows you \
-            parked), how long ago each happened, your distance from the store to the nearest 10 meters, your speed \
-            in whole meters per second, and what was chosen; never a name, a store, a message, screen text or a \
-            coordinate. At most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off discards \
-            summaries not yet sent and the timing study's data.
+            alerts were ready; from 0.7.57, where the app's updates stand: its status line, the newest version seen \
+            and how many minutes ago it checked; Autopilot's bar and why it changed (never your acceptance rate); \
+            from 0.6.68, your best accept's share of your minimums, a percent; counts of offers by result, action \
+            and outcome; unreadable offers; declines still showing, by stage; decline-error recoveries; automatic \
+            accepts not sent, and why; the types of screen-read and notification errors with the place in the app's \
+            code where they happened; how Dasher's window was laid out; what Peek did, by fixed category; from \
+            0.6.88, what Automate dash steps and customer messages did, in fixed words (a step sent, not sent and \
+            why, held while the screen was off, a stacked delivery's next pickup), never a name, a message or a \
+            place; that dash's decisions, with times counted from the dash's start; masked log lines only around \
+            those problems (from 0.6.88, also around a dash step that went wrong; from 0.6.98, around every dash \
+            step) (from 0.6.48 copied, on the phone, with that dash's counts once each problem's moment has passed, \
+            so they are not lost as the log rotates; they go when the summary is sent or discarded, or you clear \
+            history); any recent stop summary; and the offer timing study's rows for that dash. Never coordinates, \
+            place names, or an install or device identifier. From 0.6.56 it also sends one about a minute and a \
+            half after an offer whose pay was not read (on Dasher's screen, or seen only in Dasher's notification), \
+            and from 0.6.63 after an offer you accepted that did not set your minimums when it should have, \
+            covering the dash so far with the masked log lines around such offers, at most one every ten minutes; \
+            the summary at the dash's end then covers the rest. From 0.6.96 it also sends one about a minute after \
+            Automate dash steps or a customer message step acts (sent, not sent, an arrival), covering the dash so \
+            far in the same form, at most one every ten minutes, while the dash goes on; its log lines include, in \
+            fixed words and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a \
+            place). From 0.7.13 each summary also lists up to 90 of Automate dash steps' latest decisions, so they \
+            can be run again to find a mistake: when (from the dash's start), the kind of screen Dasher showed, \
+            yes-or-no facts (such as at the store, stacked, a customer's name shown or not, a message sent, GPS \
+            shows you parked), how long ago each happened, your distance from the store to the nearest 10 meters, \
+            your speed in whole meters per second, and what was chosen; never a name, a store, a message, screen \
+            text or a coordinate. At most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off \
+            discards summaries not yet sent and the timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

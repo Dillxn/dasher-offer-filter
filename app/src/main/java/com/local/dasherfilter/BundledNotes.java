@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.57: the owner's phone was over an hour behind after a dash.
+        release("0.7.57", "Updates are asked for as soon as a dash ends, and reports say where updates stand.");
         // 0.7.56 (the owner, 24 December 2026, asked about the second Confirm pickup: "probably").
         release("0.7.56", "After you finish Dasher's item check, Automate dash steps taps the Confirm pickup behind it.");
         // 0.7.55 (the owner, 24 December 2026: "it just sent merry Christmas twice to a customer").

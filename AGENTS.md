@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.57 (24 December 2026): updates at a dash's end
+
+- `Updater.dashOver` asks at once; every report has an `Updates:` line. Read it before guessing why a phone is on an old version.
+
 # 0.7.56 (24 December 2026): Confirm pickup after the item check
 
 - `confirmItems` is keyed by the owner's own tap (`itemCheckAt`), not by the leg: one store may have an item check per order. It may act inside the wait after a tap, because that tap is its trigger; any later tap of the owner's ends it.

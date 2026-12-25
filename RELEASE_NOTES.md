@@ -1,3 +1,7 @@
+## 0.7.57 — Updates ask as soon as a dash ends
+
+Version 0.7.57 (code 249): the owner's phone was still on 0.7.54 at 02:37 UTC on 25 December 2026, with 0.7.55 out since 01:10 and a dash's end at 01:25. After a dash only Android's background jobs asked for an update, as late as Android liked; that this is what held it is likely, not shown, since reports said nothing of updates. Now the app asks 5 seconds after a dash ends and when Dasher shows its home before one, and each report says where updates stand (the Privacy text says so). The notice stays 66.
+
 ## 0.7.56 — Confirm pickup after your item check
 
 Version 0.7.56 (code 248): on three pickups of 24 December 2026 the owner finished Dasher's item check and then had to tap Confirm pickup once more, 2 to 5 seconds later. Asked whether the app should do that tap, on orders with more than one customer too: "probably". It now does, once, only when their own tap ended the item check (its Submit or Confirm pickup), the list of pickup steps had no Confirm pickup before it and has it now, no photo is on that list, and they have tapped nothing since. The item check itself, photos and Start pickup stay the owner's. Notice 66; the Terms say it.

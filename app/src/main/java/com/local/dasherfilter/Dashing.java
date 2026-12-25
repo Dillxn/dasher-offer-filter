@@ -111,7 +111,10 @@ final class Dashing {
         long now = System.currentTimeMillis();
         prefs.edit().putLong(ENDED_AT, now).putBoolean(OPEN, false).remove(PAUSED).apply();
         // Once per dash (its end screen is read many times): the opt-in summary after each dash (cheap when off).
-        if (wasOpen) DashSummary.dashEnded(context, started, now);
+        if (wasOpen) {
+            DashSummary.dashEnded(context, started, now);
+            Updater.dashOver(context);
+        }
     }
 
     /** A pause keeps the shift open but must release the screen-on lease. */

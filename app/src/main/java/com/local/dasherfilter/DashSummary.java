@@ -779,6 +779,7 @@ final class DashSummary {
                 .append("Readiness: screen reading ").append(OfferFilterService.isConnected() ? "connected" : "not connected")
                 .append(" · background offers ").append(OfferNotificationService.isConnected() ? "connected" : "not connected")
                 .append(" · alerts ").append(OfferAlerts.canNotify(app) ? "permitted" : "blocked").append('\n')
+                .append("Updates: ").append(Updater.reportLine(app)).append('\n')
                 .append(DiagnosticLog.MASKED_NOTE).append(" Times are from the dash's start.\n\n")
                 .append("== Counts\n").append(counts(decisions, model)).append('\n');
         String stops = StopReports.section(app).trim();

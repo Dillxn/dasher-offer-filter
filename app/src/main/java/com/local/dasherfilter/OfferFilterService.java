@@ -14239,6 +14239,7 @@ public final class OfferFilterService extends AccessibilityService {
         } else if (noRoute && OfferEvidence.isPreDashHome(scan.text)) {
             // Dasher's home before a dash (its "Dash" button): the screen is not held for a dash until one is seen
             // again. Whether a dash is on is left to the screens that say so.
+            if (!Dashing.homeShown()) Updater.dashOver(this);
             Dashing.homeSeen();
         }
         if (noRoute && OfferEvidence.isIdle(scan.text)) {
