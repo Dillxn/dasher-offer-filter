@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.65 (25 December 2026): shop orders
+
+- `DeliveryContext.shopLate` drops "I'll text if anything's out": `shopUnderWay` on Dasher's screen, or `SHOP_FRESH_MS` at the store. `waitOn` is off while `shopping`.
+
 # 0.7.64 (25 December 2026): leaving directions at the customer's
 
 - `leaveAtCustomer` uses `directionsExit` first. Back out of Dasher's directions may bring up "Are you sure you want to leave this page?"; the app never answers it.

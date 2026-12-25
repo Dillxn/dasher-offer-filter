@@ -166,6 +166,8 @@ final class CustomerMessages {
         final boolean nextStop;
         /** An earlier message in this chat already named the store (0.7.31): this one does not again. */
         final boolean storeNamed;
+        /** The shop is under way or done (0.7.65): too late for "I'll text if anything's out". */
+        final boolean shopLate;
 
         DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
                         DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
@@ -214,6 +216,19 @@ final class CustomerMessages {
                         boolean storeSaysBusy, int waitMinutes, long seed,
                         boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
                         DeliveryLocation.Proximity proximity, boolean nextStop, boolean storeNamed) {
+            this(customerFirstName, storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
+                    arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop, storeNamed, false);
+        }
+
+        DeliveryContext(String customerFirstName, String storeName, List<String> foodItems,
+                        DropoffStyle dropoffStyle, String etaText, boolean stacked, boolean shopping,
+                        boolean arrivedAtStore, boolean activelyShopping, boolean storeSaysNotReady,
+                        boolean storeSaysBusy, int waitMinutes, long seed,
+                        boolean hasPriorMessage, boolean sentWaitUpdate, Set<String> usedEmojis,
+                        DeliveryLocation.Proximity proximity, boolean nextStop, boolean storeNamed,
+                        boolean shopLate) {
+            this.shopLate = shopLate;
             this.storeNamed = storeNamed;
             this.nextStop = nextStop;
             this.customerFirstName = customerFirstName == null ? "" : customerFirstName;
@@ -247,7 +262,7 @@ final class CustomerMessages {
         DeliveryContext withoutName() {
             return new DeliveryContext("", storeName, foodItems, dropoffStyle, etaText, stacked, shopping,
                     arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy, waitMinutes, seed,
-                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop, storeNamed);
+                    hasPriorMessage, sentWaitUpdate, usedEmojis, proximity, nextStop, storeNamed, shopLate);
         }
 
         /** As after an earlier message, which named the store unless the trip has several orders (the previews). */
@@ -255,7 +270,7 @@ final class CustomerMessages {
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, etaText,
                     stacked, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
                     waitMinutes, seed, priorMessage, waitUpdate, used, proximity, nextStop,
-                    priorMessage && !stacked && !storeName.isEmpty());
+                    priorMessage && !stacked && !storeName.isEmpty(), shopLate);
         }
 
         static DeliveryContext sample() {
@@ -472,6 +487,24 @@ final class CustomerMessages {
     private static final List<String> SHOPPING_MARKERS = Arrays.asList(
             "shop & deliver", "shop and deliver", "start shopping", "red card",
             "proceed to checkout", "items to shop", "scanning barcode");
+
+    /** How long after getting to the store a message may still speak of the shop as ahead of you (0.7.65). */
+    static final long SHOP_FRESH_MS = 60_000L;
+    private static final java.util.regex.Pattern DONE_ITEMS =
+            java.util.regex.Pattern.compile("done[\\s(,:]*[1-9]\\d*\\)?(?: items?)?");
+    private static final List<String> SHOP_DONE_LABELS = Arrays.asList(
+            "proceed to checkout", "pay with red card", "take photo of receipt", "take a photo of the receipt",
+            "take photo of the receipt", "take receipt photo", "photo of receipt", "receipt photo",
+            "confirm pickup", "confirm pick up", "complete pickup");
+
+    /** Whether Dasher shows a shop with items already picked, or at its checkout or receipt. */
+    static boolean shopUnderWay(List<String> labels) {
+        if (labels == null) return false;
+        for (String label : labels) {
+            if (label != null && DONE_ITEMS.matcher(label.trim().toLowerCase(Locale.US)).matches()) return true;
+        }
+        return showsAny(labels, SHOP_DONE_LABELS, null);
+    }
 
     private CustomerMessages() {}
 
@@ -1404,7 +1437,10 @@ final class CustomerMessages {
         String orderPhrase = store.isEmpty() ? "your order" : "your " + store + " order";
         String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String action;
-        if (c.shopping) {
+        if (c.shopping && c.shopLate && (c.activelyShopping || atStoreNow)) {
+            action = "At " + atPlace + " for your order" + emojiTail
+                    + (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "." : "!");
+        } else if (c.shopping) {
             if (c.activelyShopping) {
                 action = tone == CustomerMessageStore.Tone.PROFESSIONAL
                         ? "Shopping " + orderPhrase + " now" + emojiTail + "; I'll message if anything needs a sub."
@@ -1487,7 +1523,10 @@ final class CustomerMessages {
         String atPlace = store.isEmpty() || !plausibleStore(store) ? "the store" : store;
         String emojiTail = foodEmoji.isEmpty() ? "" : " " + foodEmoji;
         String action;
-        if (c.shopping) {
+        if (c.shopping && c.shopLate) {
+            action = "I'm at " + atPlace + " for your order" + emojiTail
+                    + (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "." : "!");
+        } else if (c.shopping) {
             action = tone == CustomerMessageStore.Tone.PROFESSIONAL
                     ? "I'm at " + atPlace + " to shop your order" + emojiTail + "; I'll message if anything needs a sub."
                     : "I'm at " + atPlace + " to shop your order" + emojiTail + " — I'll text if anything's out!";
@@ -1529,7 +1568,7 @@ final class CustomerMessages {
         String pin = takeStageEmoji(emojiOn, used, "📍");
         String end = (formal ? "." : "!") + (pin.isEmpty() ? "" : " " + pin);
         if (c.shopping) {
-            return "At " + atPlace + " now" + end + (formal ? " I'll message if anything needs a sub."
+            return "At " + atPlace + " now" + end + (c.shopLate ? "" : formal ? " I'll message if anything needs a sub."
                     : " I'll text if anything's out.");
         }
         // With several orders the hello named no store, so this says it is theirs.
@@ -1889,6 +1928,8 @@ final class CustomerMessages {
         private long atStoreSinceMs = -1;
         private boolean arrivedAtStore;
         private boolean activelyShopping;
+        /** Dasher showed this shop under way at this store: an item under Done, the checkout, the receipt (0.7.65). */
+        private boolean shopMoved;
         private boolean leftPickup;
         private String customerFirstName = "";
         private String storeName = "";
@@ -2182,6 +2223,7 @@ final class CustomerMessages {
                         dropoffNavSeen = false;
                         arrivedAtStore = false;
                         activelyShopping = false;
+                        shopMoved = false;
                         atStoreSinceMs = -1;
                     }
                     // The one before was dropped off, and Dasher moves on to this one (0.7.37): the drive that was
@@ -2252,6 +2294,8 @@ final class CustomerMessages {
                 if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
             }
 
+            if (!stillHeadingToStore(labels) && shopUnderWay(labels)) shopMoved = true;
+
             // Self-heal accidental premature leftPickup/DROP_OFF if we return to a pickup screen while still at store.
             if (pickup && !led().sent(Stage.ON_THE_WAY) && !led().sent(Stage.DROP_OFF)
                     && (proximity == null || !proximity.hasLeftPickup())) {
@@ -2299,7 +2343,9 @@ final class CustomerMessages {
             if (showsAny(labels, STORE_NOT_READY_MARKERS, null)) storeSaysNotReady = true;
             if (showsAny(labels, STORE_BUSY_MARKERS, null)) storeSaysBusy = true;
 
-            long atStoreWaitMs = atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs ? uptimeMs - atStoreSinceMs : 0;
+            // Time in the aisles is no wait (0.7.65).
+            long atStoreWaitMs = !shopping && atStoreSinceMs >= 0 && uptimeMs >= atStoreSinceMs
+                    ? uptimeMs - atStoreSinceMs : 0;
             boolean storeDelayCue = storeSaysNotReady || storeSaysBusy;
             Double remainingMiles = extractRemainingMiles(labels);
 
@@ -2362,6 +2408,7 @@ final class CustomerMessages {
             arrivedAtStore = false;
             atStoreSinceMs = -1;
             activelyShopping = false;
+            shopMoved = false;
             leftPickup = false;
             dropoffNavSeen = false;
             dropReached = false;
@@ -2434,7 +2481,7 @@ final class CustomerMessages {
             boolean ackCard = false;
             if (manualStage == null) {
                 // Promote pickup -> WAITING_UPDATE once actual post-arrival store wait time reaches 5 min.
-                if (!leftPickup && target == Stage.GREETING && atStoreSinceMs >= 0
+                if (!leftPickup && !shopping && target == Stage.GREETING && atStoreSinceMs >= 0
                         && uptimeMs >= atStoreSinceMs && uptimeMs - atStoreSinceMs >= WAIT_PROMPT_MS
                         && (led().sent(Stage.GREETING) || led().dismissed(Stage.GREETING)
                                 || led().sent(Stage.ARRIVED) || led().dismissed(Stage.ARRIVED))) {
@@ -2677,7 +2724,7 @@ final class CustomerMessages {
                 d.acknowledge = config.acknowledge;
                 d.greeting = config.greeting;
                 d.onTheWayOn = config.onTheWay;
-                d.waitOn = config.waitingUpdate;
+                d.waitOn = config.waitingUpdate && !shopping;
                 d.autoSend = config.autoSend;
             }
             if (lastProximity != null) {
@@ -3112,6 +3159,7 @@ final class CustomerMessages {
             dropoffNavSeen = false;
             arrivedAtStore = false;
             activelyShopping = false;
+            shopMoved = false;
             atStoreSinceMs = -1;
             arrivalAttempts = 0;
             arrivalMissedAt = -1;
@@ -3142,6 +3190,7 @@ final class CustomerMessages {
             atStoreSinceMs = -1;
             arrivedAtStore = false;
             activelyShopping = false;
+            shopMoved = false;
             leftPickup = false;
             dropoffNavSeen = false;
             customerFirstName = "";
@@ -3237,7 +3286,8 @@ final class CustomerMessages {
                     stacked || model.acceptedDuring > 0, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
                     waitMins, seed, led().sentAny()
                             || helloedNames.contains(customerFirstName.toLowerCase(Locale.US)), led().sent(Stage.WAITING_UPDATE), led().emojis(),
-                    lastProximity, nextStop, led().namedStore());
+                    lastProximity, nextStop, led().namedStore(), shopMoved
+                            || (atStoreSinceMs >= 0 && uptimeMs - atStoreSinceMs >= SHOP_FRESH_MS));
         }
     }
 }

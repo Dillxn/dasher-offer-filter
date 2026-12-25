@@ -1,3 +1,7 @@
+## 0.7.65 — No "I'll text if anything's out" once you are shopping
+
+Version 0.7.65 (code 257). The owner, 25 December 2026: "it texted I'll message if anything out after id already picked up everything". Dasher's shopping screens often have no chat button, so the arrived message on a shop order fails there and goes later, still worded for the start of the shop. The promise is now made only within a minute of getting to the store and only while Dasher shows nothing picked: not with an item under Done, at the checkout, or at the receipt. Later the message only says you are at the store. Found beside it: five minutes into a shop, "still waiting at the store" would have gone by itself; time spent shopping no longer counts as waiting. Not yet seen on a phone.
+
 ## 0.7.64 — Directions left by their own exit at the customer's
 
 Version 0.7.64 (code 256), found by the hourly watch in the report of 25 December 2026, 21:30 UTC (0.7.62): parked at the customer's, the app left Dasher's directions with Back, Dasher asked "Are you sure you want to leave this page?", and it stood there for 10 seconds until the owner answered. The same happened on 24 December (0.7.42). At the store the app leaves by the directions' own exit control, and no report shows that question after it. It now does the same at the customer's; Back is only for directions with no exit control. Nothing new is tapped on the drop-off. The Terms, which had left out that directions are left at the customer's, now say it. Not yet seen on a phone.
