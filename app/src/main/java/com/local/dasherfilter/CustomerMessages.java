@@ -2011,6 +2011,8 @@ final class CustomerMessages {
          * the same store's next order (you are there already: nothing to open).
          */
         private String legStore = "";
+        /** The next pickup's store, looked at before this one was done (0.7.59); "" for none. */
+        private String storeToCome = "";
         private int pickupLeg;
         private boolean legSameStore;
         /** The followed customer's ledger. */
@@ -2025,9 +2027,18 @@ final class CustomerMessages {
          * store of their own takes the pickup's.
          */
         private void follow(String name, boolean pickup) {
+            boolean returns = pickup && model.returnsTo(name);
             model = model.details(storeName, foodItems, dropoffStyle).follow(name);
             loadDetails();
-            if (pickup && storeName.isEmpty()) storeName = legStore;
+            if (returns && !legStore.isEmpty() && (storeName.isEmpty() || !sameStore(storeName, legStore))) {
+                // Back at this customer's store after a look at the next pickup (0.7.59; the owner's dash of 24 December
+                // 2026: Arrived at store was tapped at the second as "the same store's"): that store is still to come.
+                storeToCome = legStore;
+                legStore = storeName;
+                legSameStore = false;
+            } else if (pickup && storeName.isEmpty()) {
+                storeName = legStore;
+            }
         }
 
         private void loadDetails() {
@@ -2138,7 +2149,11 @@ final class CustomerMessages {
             // tracked afresh: its directions, its arrival and its wait. Its customer, once named, is their own.
             if (pickup && !atStore && arrivedAtStore) {
                 String screenStore = extractStoreName(labels, "", customerFirstName);
-                boolean otherStore = !screenStore.isEmpty() && !legStore.isEmpty() && !sameStore(screenStore, legStore);
+                boolean otherStore = !screenStore.isEmpty() && (legStore.isEmpty()
+                        ? !storeToCome.isEmpty() && sameStore(screenStore, storeToCome)
+                                // Unknown after a restart: another store until shown otherwise, its arrival by GPS.
+                                || restored && led().sent(Stage.ARRIVED) && showsArriveControl(labels)
+                        : !sameStore(screenStore, legStore));
                 boolean sameStoreNext = !otherStore && stacked && showsArriveControl(labels);
                 if (otherStore || sameStoreNext) {
                     startPickupLeg(otherStore ? screenStore : legStore, sameStoreNext);
@@ -2341,6 +2356,7 @@ final class CustomerMessages {
             pickupLeg++;
             legSameStore = sameStore;
             legStore = store == null ? "" : store;
+            storeToCome = "";
             stacked = true;
             nextStop = false;
             arrivedAtStore = false;
@@ -3116,6 +3132,7 @@ final class CustomerMessages {
             namesHidden = false;
             namelessChatName = "";
             legStore = "";
+            storeToCome = "";
             pickupLeg = 0;
             legSameStore = false;
             lastScreenAtStore = false;

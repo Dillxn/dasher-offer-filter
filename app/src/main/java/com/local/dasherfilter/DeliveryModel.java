@@ -388,12 +388,24 @@ final class DeliveryModel {
         Order next;
         if (current.key.isEmpty()) {
             nextKept = put(kept, null, key);
-            next = current.renamed(key).join(theirs);
+            // A customer who has their arrived message, or whose store is known, keeps their own store (0.7.59): the
+            // unnamed pickup looked at in between was another order's.
+            next = (elsewhere(theirs) ? current.withDetails(theirs.store, theirs.items, theirs.style) : current)
+                    .renamed(key).join(theirs);
         } else {
             nextKept = put(kept, current, key);
             next = theirs != null ? theirs : Order.of(key);
         }
         return with(nextKept, next, acceptedDuring, arrivedLeg);
+    }
+
+    private static boolean elsewhere(Order theirs) {
+        return theirs != null && (!theirs.store.isEmpty() || theirs.ledger.sent(CustomerMessages.Stage.ARRIVED));
+    }
+
+    /** Whether {@code name}'s order is kept from a pickup of its own, as an unnamed one is followed now (0.7.59). */
+    boolean returnsTo(String name) {
+        return current.key.isEmpty() && elsewhere(kept.get(keyOf(name)));
     }
 
     /**

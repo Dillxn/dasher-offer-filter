@@ -2757,8 +2757,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
         boolean ends = PickupConfirm.endsItemCheck(id, words);
         scanner.post(() -> {
-            itemCheckAt = ends && !stopped && messageTracker.isActive() && DashAutomationStore.enabled(this)
-                    && stepsSeenAt >= 0 && !stepsOffered && at - stepsSeenAt < 15 * 60_000L ? at : -1;
+            itemCheckAt = -1;
+            if (!ends || stopped || !messageTracker.isActive() || !DashAutomationStore.enabled(this)) return;
+            boolean listed = stepsSeenAt >= 0 && at - stepsSeenAt < 15 * 60_000L;
+            if (listed && !stepsOffered) itemCheckAt = at;
+            // Why it is or is not looked for (0.7.59), for the next report.
+            DashSummary.dashStep(this, "your item check ended: " + (!listed ? "Dasher's list of steps was not read before"
+                    : stepsOffered ? "Confirm pickup stood there already" : "Confirm pickup looked for"), false);
         });
     }
 
@@ -2770,10 +2775,15 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private boolean confirmItems(List<String> labels, long now) {
         if (itemCheckAt < 0) return false;
+        long confirmFrom = itemCheckAt;
         boolean onward = false;
         if (labels != null) for (String label : labels) if (label != null && label.trim().equalsIgnoreCase("Directions")) onward = true;
         if (onward || now - itemCheckAt > CONFIRM_NEXT_MS || userTapAt > itemCheckAt + 100L) {
             itemCheckAt = -1;
+            DashSummary.dashStep(this, "confirm pickup after your item check: not tapped, " + (onward
+                    ? "Dasher was on to the customer" : userTapAt > now - CONFIRM_NEXT_MS && now - confirmFrom <= CONFIRM_NEXT_MS
+                    ? "you tapped first" : "not offered in time; on " + (dasherFront.isEmpty() ? "?" : dasherFront) + ": "
+                    + NameTrail.steps(labels == null ? new ArrayList<>() : labels)), false);
             return false;
         }
         AccessibilityNodeInfo control = null;
