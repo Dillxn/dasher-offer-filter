@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.60 (25 December 2026): other customers' names in a chat title
+
+- `Session.others` holds the delivery's and the dash's other customers (memory only, never logged). `CustomerMessageSender.otherCustomerIn` finds one in a chat title however it is written; `chatTitle` refuses it in the top third only, so a message starting with such a word ("Will do") lower down is not a title.
+
 # 0.7.59 (24 December 2026): each order keeps its store
 
 - The Dasher can look at the next pickup before the present one is done. An unnamed pickup that turns out to be a known customer's again (`DeliveryModel.returnsTo`) never gives them its store. Store names are not saved across a restart: unknown means unnamed in a message, never a guess.

@@ -2804,6 +2804,11 @@ final class CustomerMessages {
             return customerFirstName;
         }
 
+        /** Every customer of this delivery (0.7.60), lower case; in memory only. */
+        java.util.Set<String> customers() {
+            return model.customers();
+        }
+
         /** The leg under way (0.7.18): which delivery, which pickup, or whose drop-off. In memory only. */
         String legKey() {
             return seed + ":" + pickupLeg + (leftPickup ? ":" + customerFirstName.toLowerCase(Locale.US) : "");

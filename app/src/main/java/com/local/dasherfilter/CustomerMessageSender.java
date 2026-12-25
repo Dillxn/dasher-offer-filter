@@ -7,6 +7,7 @@ import android.graphics.Rect;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -305,6 +306,8 @@ final class CustomerMessageSender {
         String recipient;
         /** The Dasher's own sign-off first name, lower case ("" if not set): never a chat partner or a customer. */
         final String self;
+        /** The delivery's and the dash's other customers (0.7.60), lower case: a chat naming one is not this one's. */
+        java.util.Set<String> others = Collections.emptySet();
         final long beganAt;
         long deadlineAt;
         /**
@@ -838,6 +841,28 @@ final class CustomerMessageSender {
             }
         }
         return out;
+    }
+
+    /**
+     * Another customer the app knows of ({@code others}, lower case) whom a short label starts by naming, however the
+     * rest is written ("Ann", "Ann Peters", "Ann & Bob P", "Chat with Ann"), else "" (0.7.60; the owner, of a message to
+     * the customer just delivered to: "the name was visible, app could have checked before sending"). {@link
+     * #namesInLabel} takes such a label for no one's name. In memory only.
+     */
+    static String otherCustomerIn(String raw, String recipient, Collection<String> others) {
+        if (raw == null || others == null || others.isEmpty()) return "";
+        String label = raw.trim();
+        if (label.isEmpty() || label.length() > 40) return "";
+        String words = label.toLowerCase(Locale.US).replaceFirst("^(?:chat with|message|deliver to)\\s+", "");
+        String r = recipient == null ? "" : recipient.trim().toLowerCase(Locale.US);
+        for (String other : others) {
+            if (other == null || other.length() < 2 || other.equals(r) || !words.startsWith(other)) continue;
+            if (words.length() > other.length() && (Character.isLetter(words.charAt(other.length()))
+                    || "'\u2019-".indexOf(words.charAt(other.length())) >= 0
+                            && !words.startsWith("s ", other.length() + 1))) continue;
+            if (writtenCapitalized(label, other)) return other;
+        }
+        return "";
     }
 
     /** Whether {@code word} (lower case) is written in {@code label} as a whole word starting with a capital. */

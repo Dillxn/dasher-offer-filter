@@ -4713,6 +4713,13 @@ public final class OfferFilterService extends AccessibilityService {
                 prompt.stage, prompt.message, recipient, config.dasherName, now);
         messageSend.recipientInitial = initial;
         messageSend.stacked = messageTracker.isStacked();
+        if (!messageSend.recipient.isEmpty()) {
+            Set<String> others = earlierCustomers(now);
+            others.addAll(messageTracker.customers());
+            others.remove(messageSend.recipientKey());
+            if (!messageSend.self.isEmpty()) others.remove(messageSend.self);
+            messageSend.others = others;
+        }
         messageSend.automatic = automatic;
         messageSend.wantsDirections = directions;
         messageSendBeganAt = now;
@@ -7295,6 +7302,11 @@ public final class OfferFilterService extends AccessibilityService {
         for (CustomerMessageSender.ChatName name : names) {
             if (name.placeholder) continue;
             if (!self.isEmpty() && name.name.equals(self)) continue;
+            if (name.bare && !name.name.equals(r)) {
+                // Another customer's name, loosely written (0.7.60): it heads the chat, or is a word in a message.
+                if (name.top - part.top > Math.max(1, inputTop - part.top) / 3) continue;
+                return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names another customer of yours", counts);
+            }
             if (!name.name.equals(r)) return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else", counts);
             if (!name.initial.isEmpty() && !initial.isEmpty() && !name.initial.equals(initial)) {
                 return new ChatTitle(ChatTitle.SOMEONE_ELSE, "names someone else with the same first name", counts);
@@ -8070,6 +8082,9 @@ public final class OfferFilterService extends AccessibilityService {
                             ? "not the chat checked before the paste" : title.why) + ")", true);
                     return;
                 }
+                // What the title said as Send was tapped (0.7.60), in fixed words.
+                DashSummary.dashStep(this, "at Send the chat " + title.why + (session.others.isEmpty() ? ""
+                        : "; other customers known " + session.others.size()), false);
                 session.sentOnDeliveryScreen = DasherScene.showsRoute(scan.text)
                         && !CustomerMessageSender.isChatOrInboxScreen(scan.text);
                 if (tapChatControl(sendTarget, now)) {
@@ -15589,6 +15604,7 @@ public final class OfferFilterService extends AccessibilityService {
         int displayHeight = send == null ? 0 : display().height();
         Scan scan = Scan.of(root, maxNodes, stop, pruneMaps(), send != null,
                 send == null ? "" : send.recipient,
+                send == null ? Collections.emptySet() : send.others,
                 send == null ? "" : send.text,
                 collectBack,
                 collectDirections,
@@ -16691,6 +16707,7 @@ public final class OfferFilterService extends AccessibilityService {
         private boolean collectChatControls;
         private String chatCustomerName = "";
         private String chatExpectedText = "";
+        private Set<String> chatOthers = Collections.emptySet();
         private boolean collectChatBack;
         private boolean collectDirections;
         private int chatDisplayHeight;
@@ -16738,14 +16755,16 @@ public final class OfferFilterService extends AccessibilityService {
          * @param chatDisplayHeight screen height in pixels for top-bar Back bounds filtering
          */
         static Scan of(AccessibilityNodeInfo root, int maxNodes, BooleanSupplier stop, boolean pruneMaps,
-                       boolean collectChatControls, String chatCustomerName, String chatExpectedText,
-                       boolean collectChatBack, boolean collectDirections, int chatDisplayHeight) {
+                       boolean collectChatControls, String chatCustomerName, Set<String> chatOthers,
+                       String chatExpectedText, boolean collectChatBack, boolean collectDirections,
+                       int chatDisplayHeight) {
             Scan scan = new Scan();
             scan.maxNodes = maxNodes;
             scan.stop = stop;
             scan.pruneMaps = pruneMaps;
             scan.collectChatControls = collectChatControls;
             scan.chatCustomerName = chatCustomerName == null ? "" : chatCustomerName;
+            scan.chatOthers = chatOthers;
             scan.chatExpectedText = chatExpectedText == null ? "" : chatExpectedText;
             scan.collectChatBack = collectChatBack;
             scan.collectDirections = collectDirections;
@@ -17159,6 +17178,19 @@ public final class OfferFilterService extends AccessibilityService {
             }
             List<CustomerMessageSender.ChatName> found = CustomerMessageSender.namesInLabel(label, chatCustomerName,
                     node.isClickable() || hasClickAction(node));
+            // Another customer known to the app, however Dasher writes them there (0.7.60).
+            String other = found.isEmpty()
+                    ? CustomerMessageSender.otherCustomerIn(label, chatCustomerName, chatOthers) : "";
+            if (!other.isEmpty()) {
+                if (chatNames.size() >= CustomerMessageSender.MAX_CHAT_NAMES) {
+                    chatNamesOverflow = true;
+                    return;
+                }
+                Rect at = new Rect();
+                node.getBoundsInScreen(at);
+                chatNames.add(new CustomerMessageSender.ChatName(other, "", true, at.top, at.bottom));
+                return;
+            }
             if (found.isEmpty()) return;
             if (found.size() == 1 && nameNodes.size() < 12) nameNodes.add(new NameNode(node, found.get(0).name));
             Rect bounds = new Rect();

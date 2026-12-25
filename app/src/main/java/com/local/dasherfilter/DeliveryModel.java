@@ -284,6 +284,14 @@ final class DeliveryModel {
         return !key.isEmpty() && (key.equals(current.key) || kept.containsKey(key));
     }
 
+    /** The first names of every order's customer, lower case (0.7.60); in memory only. */
+    java.util.Set<String> customers() {
+        java.util.Set<String> out = new LinkedHashSet<>(kept.keySet());
+        out.add(current.key);
+        out.remove("");
+        return out;
+    }
+
     /** Whether {@code name}'s order was kept for their own stop (not the followed one). */
     boolean keeps(String name) {
         String key = keyOf(name);
