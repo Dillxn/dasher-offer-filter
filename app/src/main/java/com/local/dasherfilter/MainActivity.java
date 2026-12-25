@@ -146,7 +146,18 @@ public final class MainActivity extends Activity implements Updater.Busy {
     static final String DASH_AUTOMATION_SWITCH = "Automate dash steps";
     static final String DASH_AUTOMATION_LINE = "Opens GPS directions and taps Arrived at store by itself";
     static final String DASH_AUTO_SEND_SWITCH = "Send messages automatically";
-    static final String DASH_AUTO_SEND_LINE = "The order acknowledgement, arrived and On my way messages, by "
+    static final String DASH_SEAL_SWITCH = "Seal bag by social contract";
+    static final String DASH_SEAL_LINE = "Answers Dasher's Verify items with \"Bag is sealed\" once you start the pickup";
+    static final String DASH_SEAL_TITLE = "Seal bag by social contract?";
+    static final String DASH_SEAL_MESSAGE = "When you tap Start pickup and Dasher then asks you to verify items, "
+            + AppName.NAME + " taps Verify items, Can't verify items, Bag is sealed and Submit for you, on every order.\n\n"
+            + "\u2022 It cannot see the bag. It tells DoorDash the bag is sealed even when it is not, in your name, and a "
+            + "missing or wrong item may then be held against you. Checking the order is up to you.\n"
+            + "\u2022 Confirm pickup, \"On my way\" and directions follow by themselves, so tap Start pickup only once "
+            + "you have the order in hand.\n"
+            + "\u2022 To check the items in Dasher yourself, tap Verify items first: that check is then yours. Any tap of "
+            + "yours stops it. Photos stay yours.";
+    static final String DASH_AUTO_SEND_LINE = "The order acknowledgement, arrived, still waiting and On my way messages, by "
             + "themselves (style and stages in Customer messages)";
     static final String DASH_AUTOMATION_TITLE = "Automate dash steps?";
     static final String DASH_AUTOMATION_MESSAGE = AppName.NAME + " then runs these dash steps for you:\n\n"
@@ -154,9 +165,10 @@ public final class MainActivity extends Activity implements Updater.Busy {
             + "when Send messages automatically is on).\n"
             + "• GPS shows you at the store: it leaves the directions (Dasher's own, or brings Dasher back over Maps "
             + "or Waze) and taps Dasher's Arrived at store (then the arrived message, the one with the customer's "
-            + "first name, when messages are on).\n"
+            + "first name, when messages are on; after 5 minutes there, \"Still waiting\", once).\n"
             + "• Dasher takes your receipt photo (on a single order) or your finished item check, and then offers "
-            + "Confirm pickup: it taps that and the Continue after it. Every step before it is yours.\n"
+            + "Confirm pickup: it taps that and the Continue after it. Every step before it is yours (the item "
+            + "check too, unless you turn on " + DASH_SEAL_SWITCH + " below).\n"
             + "• The pickup is confirmed: directions to the customer open (after \"On my way\", when messages are "
             + "on).\n\n"
             + "Send messages automatically, just below this switch, is on unless you turn it off. A message goes "
@@ -377,6 +389,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Button customerMessagesRow;
     private Switch dashAutomationToggle;
     private Switch dashAutoSendToggle;
+    private Switch dashSealToggle;
     /** The version line at Settings' end: where updates stand, and a tap checks (0.6.86; the Updates row before). */
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
@@ -1970,6 +1983,31 @@ public final class MainActivity extends Activity implements Updater.Busy {
             OfferFilterService.customerMessagesConfigChanged();
         });
 
+        // Seal bag by social contract (0.7.62): off until its own confirmation.
+        dashSealToggle = ui.toggle(dashing, DASH_SEAL_SWITCH, DashAutomationStore.sealChosen(this));
+        dashSealToggle.setText(ui.twoLines(DASH_SEAL_SWITCH, DASH_SEAL_LINE));
+        dashSealToggle.setPadding(ui.dp(24), dashSealToggle.getPaddingTop(), dashSealToggle.getPaddingRight(),
+                dashSealToggle.getPaddingBottom());
+        dashSealToggle.setVisibility(DashAutomationStore.enabled(this) ? View.VISIBLE : View.GONE);
+        dashSealToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == DashAutomationStore.sealChosen(this)) return;
+            if (!on) {
+                DashAutomationStore.setSealChosen(this, false);
+                DiagnosticLog.log(this, "dashflow", "seal bag turned off in Settings");
+                return;
+            }
+            dashSealToggle.setChecked(false);
+            OwnWindowTouches.show(new AlertDialog.Builder(this)
+                    .setTitle(DASH_SEAL_TITLE)
+                    .setMessage(DASH_SEAL_MESSAGE)
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Turn on", (dialog, which) -> {
+                        DashAutomationStore.setSealChosen(this, true);
+                        dashSealToggle.setChecked(true);
+                        DiagnosticLog.log(this, "dashflow", "seal bag explicitly turned on in Settings");
+                    }));
+        });
+
         // Customer messages: one row; its switch, style and stages are on its own page.
         LinearLayout messages = section(body, MESSAGES_GROUP, false);
         messagesRow = ui.listRow(messages, CustomerMessageDialogs.SWITCH_TITLE, () -> showSettingsPage(messagesPage));
@@ -2487,6 +2525,11 @@ public final class MainActivity extends Activity implements Updater.Busy {
                 dashAutoSendToggle.setVisibility(automate ? View.VISIBLE : View.GONE);
                 boolean sends = DashAutomationStore.sendsMessages(this);
                 if (dashAutoSendToggle.isChecked() != sends) dashAutoSendToggle.setChecked(sends);
+            }
+            if (dashSealToggle != null) {
+                dashSealToggle.setVisibility(automate ? View.VISIBLE : View.GONE);
+                boolean seals = DashAutomationStore.sealChosen(this);
+                if (dashSealToggle.isChecked() != seals) dashSealToggle.setChecked(seals);
             }
             String line = dashAutomationLine();
             if (!line.equals(shownAutomationLine)) {

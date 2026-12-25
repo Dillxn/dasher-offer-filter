@@ -99,7 +99,9 @@ final class CustomerMessageDialogs {
 
         Switch waitToggle = ui.toggle(body, "Store wait update",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.WAITING_UPDATE));
-        waitToggle.setText(ui.twoLines("Store wait update", "After 5 min at the store or when Dasher shows a delay"));
+        waitToggle.setText(ui.twoLines("Store wait update", automating
+                ? "Once, after 5 min at the store, before you start the pickup"
+                : "After 5 min at the store or when Dasher shows a delay"));
 
         Switch onWayToggle = ui.toggle(body, "On the way",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.ON_THE_WAY));

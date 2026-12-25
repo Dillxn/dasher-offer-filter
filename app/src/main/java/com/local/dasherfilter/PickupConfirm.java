@@ -74,10 +74,13 @@ final class PickupConfirm {
         return false;
     }
 
-    /** Dasher's list of pickup steps with Confirm pickup on it, and no photo on the list. */
-    static boolean afterItemCheck(List<String> labels) {
-        if (!stepsList(labels) || !screen(labels)) return false;
-        for (String label : labels) {
+    /**
+     * Dasher's list of pickup steps, or the order's own screen, with Confirm pickup on it. A photo named there (0.7.62)
+     * bars it only while none was taken at this store: Dasher keeps "Take receipt photo" on the list once it is done.
+     */
+    static boolean afterItemCheck(List<String> labels, boolean photoTaken) {
+        if (!screen(labels)) return false;
+        if (!photoTaken) for (String label : labels) {
             String plain = plain(label);
             if (plain.contains("photo") || plain.contains("picture")) return false;
         }

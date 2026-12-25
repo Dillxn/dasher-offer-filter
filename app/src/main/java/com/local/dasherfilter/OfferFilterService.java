@@ -2744,6 +2744,12 @@ public final class OfferFilterService extends AccessibilityService {
     private long itemCheckAt = -1;
     private long stepsSeenAt = -1;
     private boolean stepsOffered;
+    /** When Dasher's camera last closed at a store (0.7.62), and how long an item check's Confirm pickup is awaited. */
+    private long pickupCameraAt = -1;
+    /** Your own taps on an item check's Verify items and on Start pickup. */
+    private long itemsOpenedAt = -1;
+    private long startTapAt = -1;
+    private static final long ITEMS_NEXT_MS = 30_000L;
 
     /** Main thread: see {@link PickupConfirm#endsItemCheck}. */
     private void noteItemCheck(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
@@ -2756,14 +2762,27 @@ public final class OfferFilterService extends AccessibilityService {
         CharSequence words = event.getContentDescription();
         if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
         boolean ends = PickupConfirm.endsItemCheck(id, words);
+        boolean verifies = SealBag.verifyId(id);
+        boolean starts = SealBag.startsPickup(words);
+        String step = id;
         scanner.post(() -> {
             itemCheckAt = -1;
+            if (starts || ends || verifies) messageTracker.noteHandover();
+            // You opened this item check yourself: it stays yours.
+            if (verifies) {
+                sealTries.put(step, SEAL_TRIES);
+                itemsOpenedAt = at;
+            }
+            if (starts) startTapAt = at;
             if (!ends || stopped || !messageTracker.isActive() || !DashAutomationStore.enabled(this)) return;
             boolean listed = stepsSeenAt >= 0 && at - stepsSeenAt < 15 * 60_000L;
-            if (listed && !stepsOffered) itemCheckAt = at;
-            // Why it is or is not looked for (0.7.59), for the next report.
-            DashSummary.dashStep(this, "your item check ended: " + (!listed ? "Dasher's list of steps was not read before"
-                    : stepsOffered ? "Confirm pickup stood there already" : "Confirm pickup looked for"), false);
+            // Whatever the list showed before (0.7.62; the owner, 25 December 2026: "after varifying items there is a
+            // superfluous 'confirm pickup' tap step"): a Confirm pickup drawn early, or a list never read, left it to you.
+            // Still only behind an item check: its list was read, or you opened it.
+            if (!listed && (itemsOpenedAt < 0 || at - itemsOpenedAt > 15 * 60_000L)) return;
+            itemCheckAt = at;
+            DashSummary.dashStep(this, "your item check ended: Confirm pickup looked for" + (!listed
+                    ? ", list not read before" : stepsOffered ? ", it stood there already" : ""), false);
         });
     }
 
@@ -2778,16 +2797,18 @@ public final class OfferFilterService extends AccessibilityService {
         long confirmFrom = itemCheckAt;
         boolean onward = false;
         if (labels != null) for (String label : labels) if (label != null && label.trim().equalsIgnoreCase("Directions")) onward = true;
-        if (onward || now - itemCheckAt > CONFIRM_NEXT_MS || userTapAt > itemCheckAt + 100L) {
+        if (onward || now - itemCheckAt > ITEMS_NEXT_MS || userTapAt > itemCheckAt + 100L) {
             itemCheckAt = -1;
+            confirmShownAt = -1;
             DashSummary.dashStep(this, "confirm pickup after your item check: not tapped, " + (onward
-                    ? "Dasher was on to the customer" : userTapAt > now - CONFIRM_NEXT_MS && now - confirmFrom <= CONFIRM_NEXT_MS
+                    ? "Dasher was on to the customer" : now - confirmFrom <= ITEMS_NEXT_MS
                     ? "you tapped first" : "not offered in time; on " + (dasherFront.isEmpty() ? "?" : dasherFront) + ": "
                     + NameTrail.steps(labels == null ? new ArrayList<>() : labels)), false);
             return false;
         }
         AccessibilityNodeInfo control = null;
-        if (!PickupConfirm.afterItemCheck(labels)) {
+        boolean photo = pickupCameraAt >= 0 && now - pickupCameraAt < 15 * 60_000L;
+        if (!PickupConfirm.afterItemCheck(labels, photo)) {
             confirmShownAt = -1;
         } else {
             if (confirmShownAt < 0) confirmShownAt = now;
@@ -2799,11 +2820,121 @@ public final class OfferFilterService extends AccessibilityService {
             confirmShownAt = -1;
             String leg = messageTracker.legKey();
             confirmDoneLeg = leg;
-            if (tapPickupMove(control, "confirm pickup after your item check", now)) {
+            if (tapPickupMove(control, "confirm pickup after the item check", now)) {
                 confirmTappedLeg = leg;
                 confirmTappedAt = now;
             }
         }
+        dashFlowSoon(now);
+        return true;
+    }
+
+    /**
+     * Seal bag by social contract ({@link SealBag}, 0.7.62): which of its taps was last made (0: none under way), when,
+     * when it began, since when the page to act on shows, and on which item check. {@link #sealTries}: how often each
+     * item check was begun, by Dasher's own id for it, in memory only; one you opened or took over counts as used up.
+     */
+    private int sealStep;
+    private long sealAt;
+    private long sealBegan;
+    private SealBag.Page sealPage = SealBag.Page.OTHER;
+    private long sealPageAt;
+    private String sealId = "";
+    private final java.util.LinkedHashMap<String, Integer> sealTries = new java.util.LinkedHashMap<>();
+    private static final int SEAL_TRIES = 2;
+    private static final long SEAL_SETTLE_MS = 400L;
+    private static final long SEAL_PAGE_MS = 8_000L;
+    /** After your tap that opened the list: long enough to see whether you go on yourself. */
+    private static final long SEAL_AFTER_TAP_MS = 1_200L;
+    private boolean listShown;
+    private String listYoursLeg = "";
+    private String sealSaidLeg = "";
+
+    private void sealEnds(String why, boolean yours) {
+        if (yours) sealTries.put(sealId, SEAL_TRIES);
+        sealStep = 0;
+        sealPage = SealBag.Page.OTHER;
+        DashSummary.dashStep(this, "seal bag: " + why, !yours);
+    }
+
+    /**
+     * Automate dash steps with its Seal bag switch on: Dasher's Verify items, Can't verify items, Bag is sealed, Submit,
+     * one tap a page, each page known before its tap. It begins only on a list of pickup steps your own Start
+     * pickup or photo brought up, and any tap of yours ends it.
+     *
+     * @return true while it is under way or about to begin: it looks again by itself soon
+     */
+    private boolean sealBag(List<String> labels, long now) {
+        if (!DashAutomationStore.sealsBag(this) || !messageTracker.isActive()) {
+            sealStep = 0;
+            return false;
+        }
+        SealBag.Page page = SealBag.page(labels);
+        if (page != sealPage) {
+            sealPage = page;
+            sealPageAt = now;
+        }
+        if (sealStep > 0) {
+            if (userTapAt > sealBegan) {
+                sealEnds("you took over", true);
+                return false;
+            }
+            if (now - sealAt > SEAL_PAGE_MS) {
+                sealEnds("stopped at step " + (sealStep + 1) + ", its page or button never came", false);
+                DiagnosticLog.log(this, "dashflow", "seal bag stopped on: "
+                        + NameTrail.steps(labels == null ? new ArrayList<>() : labels));
+                return false;
+            }
+            SealBag.Page wanted = sealStep == 1 ? SealBag.Page.ITEMS : SealBag.Page.REASONS;
+            if (page == wanted && now - Math.max(sealPageAt, sealAt) >= SEAL_SETTLE_MS) {
+                AccessibilityNodeInfo control = sealStep == 1 ? pickupControl("verify", SealBag::isCant, SealBag::cantId, true)
+                        : sealStep == 2 ? pickupControl("sealed", SealBag::isSealed, id -> true, false)
+                        : pickupControl("Submit", SealBag::isSubmit, SealBag::submitId, true);
+                if (control != null) {
+                    String what = sealStep == 1 ? "seal bag 2: Can't verify items" : sealStep == 2
+                            ? "seal bag 3: Bag is sealed" : "seal bag 4: Submit";
+                    if (!tapPickupMove(control, what, now)) {
+                        sealEnds("a tap was refused", false);
+                        return false;
+                    }
+                    sealAt = now;
+                    if (++sealStep > 3) {
+                        sealStep = 0;
+                        sealTries.put(sealId, SEAL_TRIES);
+                        // The Confirm pickup behind it, as behind your own finished check.
+                        itemCheckAt = now;
+                        confirmShownAt = -1;
+                    }
+                }
+            }
+            dashFlowSoon(now);
+            return true;
+        }
+        if (page != SealBag.Page.LIST || itemCheckAt >= 0 || messageTracker.hasLeftPickup()) return false;
+        String leg = messageTracker.legKey();
+        AccessibilityNodeInfo control = pickupControl("verify", SealBag::isVerify, SealBag::verifyId, true);
+        if (control == null) return false;
+        String id = String.valueOf(control.getViewIdResourceName());
+        Integer tries = sealTries.get(id);
+        if (tries != null && tries >= SEAL_TRIES) return false;
+        if (!leg.equals(listYoursLeg)) {
+            if (!leg.equals(sealSaidLeg)) {
+                sealSaidLeg = leg;
+                DashSummary.dashStep(this, "seal bag: not begun, your Start pickup was not seen", false);
+            }
+            return false;
+        }
+        if (now - sealPageAt < SEAL_SETTLE_MS || now - userTapAt < SEAL_AFTER_TAP_MS) {
+            dashFlowSoon(now);
+            return true;
+        }
+        while (sealTries.size() > 40) sealTries.remove(sealTries.keySet().iterator().next());
+        sealTries.put(id, tries == null ? 1 : tries + 1);
+        sealId = id;
+        sealBegan = now;
+        sealAt = now;
+        if (!tapPickupMove(control, "seal bag 1: Verify items", now)) return false;
+        sealStep = 1;
         dashFlowSoon(now);
         return true;
     }
@@ -2815,14 +2946,30 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Scanner thread: Dasher's camera closed. */
     private void cameraClosed(String window) {
-        if (stopped || !atPickupAlone()) return;
+        if (stopped) return;
+        if (messageTracker.isActive() && !messageTracker.hasLeftPickup()) {
+            pickupCameraAt = SystemClock.uptimeMillis();
+            messageTracker.noteHandover();
+        }
+        if (!atPickupAlone()) return;
         String leg = messageTracker.legKey();
         if (window.contains("Receipt") || leg.equals(receiptAskedLeg)) receiptTakenLeg = leg;
     }
 
     /** Scanner thread, each read: whether Dasher asked for the receipt's photo, and offered the button before it. */
     private void notePickupConfirm(List<String> labels) {
-        if (itemCheckAt < 0 && PickupConfirm.stepsList(labels)) {
+        boolean list = PickupConfirm.stepsList(labels);
+        if (list) {
+            messageTracker.noteHandover();
+            long at = SystemClock.uptimeMillis();
+            // Your Start pickup brought the list up, or the photo you took: your sign that you have the order.
+            if (!listShown && (startTapAt >= 0 && at - startTapAt < 30_000L
+                    || pickupCameraAt >= 0 && at - pickupCameraAt < 30_000L)) {
+                listYoursLeg = messageTracker.legKey();
+            }
+        }
+        listShown = list;
+        if (itemCheckAt < 0 && list) {
             stepsSeenAt = SystemClock.uptimeMillis();
             stepsOffered = PickupConfirm.offers(labels);
         }
@@ -2840,25 +2987,32 @@ public final class OfferFilterService extends AccessibilityService {
      * never where its own control is off, or there are two.
      */
     private AccessibilityNodeInfo confirmControl(boolean next) {
+        return next ? pickupControl("Continue", PickupConfirm::isContinue, id -> id.endsWith("primary_action_button"), false)
+                : pickupControl("Confirm pick", PickupConfirm::isLabel, id -> true, false);
+    }
+
+    /** Dasher's one enabled control whose words and view id pass, or null: never where it is off, or there are two. */
+    private AccessibilityNodeInfo pickupControl(String query, java.util.function.Predicate<CharSequence> says,
+                                                java.util.function.Predicate<String> named, boolean skipOthers) {
         try {
             Look look = look();
             if (look == null || look.split || !look.dasherActive || look.dasherRoot == null) return null;
             AccessibilityNodeInfo only = null;
-            List<AccessibilityNodeInfo> found = look.dasherRoot.findAccessibilityNodeInfosByText(next ? "Continue"
-                    : "Confirm pick");
+            List<AccessibilityNodeInfo> found = look.dasherRoot.findAccessibilityNodeInfosByText(query);
             if (found == null) return null;
             for (AccessibilityNodeInfo node : found) {
                 if (node == null || !node.isVisibleToUser()) continue;
-                if (next ? !PickupConfirm.isContinue(node.getText()) && !PickupConfirm.isContinue(node.getContentDescription())
-                        : !PickupConfirm.isLabel(node.getText()) && !PickupConfirm.isLabel(node.getContentDescription())) {
-                    continue;
-                }
+                if (!says.test(node.getText()) && !says.test(node.getContentDescription())) continue;
+                boolean its = named.test(String.valueOf(node.getViewIdResourceName()));
                 AccessibilityNodeInfo control = node;
                 for (int up = 0; up < 4 && control != null && !hasClickAction(control); up++) control = control.getParent();
                 if (control == null || !hasClickAction(control)) continue;
+                its |= named.test(String.valueOf(control.getViewIdResourceName()));
+                // The step's title beside its button says the same words.
+                if (!its && skipOthers) continue;
                 if (!node.isEnabled() || !control.isEnabled() || !control.isVisibleToUser()) return null;
                 if (only != null && !only.equals(control)) return null;
-                if (next && !String.valueOf(control.getViewIdResourceName()).endsWith("primary_action_button")) return null;
+                if (!its) return null;
                 only = control;
             }
             return only;
@@ -5122,7 +5276,7 @@ public final class OfferFilterService extends AccessibilityService {
             noteGate(gate.why);
             if (gate.verdict == DashDecision.Verdict.WAIT && situation.userActive()) {
                 // Your tap is the finished item check itself (0.7.56): what follows it does not wait for it.
-                if (gate.userOnly && confirmItems(labels, now)) return;
+                if (gate.userOnly && (sealBag(labels, now) || confirmItems(labels, now))) return;
                 // The moment the wait after your tap ends, not at the next timed look (0.7.34).
                 scanner.removeCallbacks(dashFlowTick);
                 dashFlowScheduled = true;
@@ -5134,6 +5288,8 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         noteGate("");
+        // Under way, its next page comes before any message.
+        if (sealStep > 0 && sealBag(labels, now)) return;
         if (messageTracker.arrivalDone(labels, messageTracker.legKey().equals(arrivedTapLeg),
                 deliveryLocation.current(this), now)) {
             DiagnosticLog.log(this, "dashflow", "at the store: Dasher no longer offers Arrived at store, GPS at the store");
@@ -5161,7 +5317,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (step == null) {
             nameWaitStage = null;
-            if (confirmItems(labels, now) || confirmPickup(labels, now)) return;
+            if (sealBag(labels, now) || confirmItems(labels, now) || confirmPickup(labels, now)) return;
             moveOn(now);
             scheduleDashFlow(now);
             return;
@@ -5209,6 +5365,12 @@ public final class OfferFilterService extends AccessibilityService {
         // On a stacked delivery (0.6.88) a message goes by itself only while Dasher's screen names its customer alone:
         // the screen of another customer's stop, or of several, leaves it to its card.
         boolean stacked = messageTracker.isStacked();
+        // "Still waiting" (0.7.62) is in no hurry: it waits for a screen that shows whose order it is.
+        if (step.stage == CustomerMessages.Stage.WAITING_UPDATE && (recipient.isEmpty() || !routeShown
+                || !onScreen.equalsIgnoreCase(recipient) && (stacked || !onScreen.isEmpty()))) {
+            scheduleDashFlow(now);
+            return;
+        }
         // An add-on at the store you are at (0.6.96): its customer named on the at-store screen beside the others.
         boolean addOn = step.stage == CustomerMessages.Stage.ARRIVED && messageTracker.addOnAtStore() && routeShown
                 && !recipient.isEmpty() && CustomerMessages.customerNamesOn(shown)

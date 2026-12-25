@@ -28,7 +28,26 @@ final class DashAutomationStore {
      */
     private static final String SEND_MESSAGES = "send_messages";
 
+    /**
+     * "Seal bag by social contract" (0.7.62): Dasher's Verify items answered with "Bag is sealed" by the app
+     * ({@link SealBag}). Off unless turned on through its own confirmation; kept locally, and only acts while the
+     * steps are on.
+     */
+    private static final String SEAL_BAG = "seal_bag";
+
     private DashAutomationStore() {}
+
+    static boolean sealChosen(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SEAL_BAG, false);
+    }
+
+    static void setSealChosen(Context context, boolean on) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(SEAL_BAG, on).apply();
+    }
+
+    static boolean sealsBag(Context context) {
+        return enabled(context) && sealChosen(context);
+    }
 
     static boolean enabled(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false);

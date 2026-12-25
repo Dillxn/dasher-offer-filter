@@ -2462,7 +2462,8 @@ final class CustomerMessages {
                         // after I confirmed pickup").
                         if (auto == Stage.ARRIVED && !lastScreenAtStore) return null;
                         target = auto;
-                    } else if (target == Stage.ON_THE_WAY && !led().gaveUp(Stage.ON_THE_WAY)) {
+                    } else if ((target == Stage.ON_THE_WAY || target == Stage.WAITING_UPDATE)
+                            && !led().gaveUp(target)) {
                         return null;
                     }
                 }
@@ -2471,7 +2472,7 @@ final class CustomerMessages {
                 // Cards only with Customer delivery messages on, or for a step's message Automate dash steps could
                 // not send (0.6.92).
                 boolean stepCard = automating && config.autoSend && (target == Stage.GREETING
-                        || target == Stage.ARRIVED || target == Stage.ON_THE_WAY);
+                        || target == Stage.ARRIVED || target == Stage.WAITING_UPDATE || target == Stage.ON_THE_WAY);
                 if (!config.cards && !stepCard) return null;
                 if (!on || led().sent(target) || led().dismissed(target)) {
                     return null;
@@ -2660,12 +2661,17 @@ final class CustomerMessages {
             d.hello = ledgerOf(Stage.GREETING);
             d.arrived = ledgerOf(Stage.ARRIVED);
             d.onTheWay = ledgerOf(Stage.ON_THE_WAY);
+            d.waiting = ledgerOf(Stage.WAITING_UPDATE);
+            d.waitedThisVisit = waitedLeg == pickupLeg;
+            d.sinceSent = age(lastSentAt, uptimeMs);
+            d.handover = handoverLeg == pickupLeg;
             d.helloAge = seenAge(Stage.GREETING, uptimeMs);
             d.onTheWayAge = seenAge(Stage.ON_THE_WAY, uptimeMs);
             if (config != null) {
                 d.acknowledge = config.acknowledge;
                 d.greeting = config.greeting;
                 d.onTheWayOn = config.onTheWay;
+                d.waitOn = config.waitingUpdate;
                 d.autoSend = config.autoSend;
             }
             if (lastProximity != null) {
@@ -2699,6 +2705,18 @@ final class CustomerMessages {
         /** The automation started on {@code stage} (sent or not, it is not started again for this customer). */
         void markAutoHandled(Stage stage) {
             if (stage != null) model = model.mark(DeliveryModel.Mark.STARTED, stage);
+            if (stage == Stage.WAITING_UPDATE) waitedLeg = pickupLeg;
+        }
+
+        /** The pickups whose store-wait update began, and whose pickup steps did (0.7.62); -1 for none. */
+        private int waitedLeg = -1;
+        /** When any message last went on this delivery, in memory only; -1 when not known. */
+        private long lastSentAt = -1;
+        private int handoverLeg = -1;
+
+        /** Dasher's pickup steps are open, or you started them: nobody waits for the food any more. */
+        void noteHandover() {
+            if (active && !leftPickup) handoverLeg = pickupLeg;
         }
 
         /** The automation could not send {@code stage}'s message: its card shows, to send by hand. */
@@ -2712,6 +2730,7 @@ final class CustomerMessages {
          */
         void unmarkAutoHandled(Stage stage) {
             if (stage != null) model = model.unmark(DeliveryModel.Mark.STARTED, stage);
+            if (stage == Stage.WAITING_UPDATE) waitedLeg = -1;
         }
 
         /** Whether this delivery is on its way to the store: accepted, not at the store, not picked up. */
@@ -2779,6 +2798,7 @@ final class CustomerMessages {
         void markSent(Stage stage, String sentText, long uptimeMs) {
             Set<String> emojis = sentText == null || sentText.isEmpty() ? null : FoodEmoji.extractEmojis(sentText);
             model = model.sent(stage, emojis, pickupLeg);
+            lastSentAt = uptimeMs;
             if (sentText != null && !storeName.isEmpty()
                     && sentText.toLowerCase(Locale.US).contains(storeName.toLowerCase(Locale.US))) {
                 model = model.mark(DeliveryModel.Mark.NAMED_STORE, stage);
@@ -3012,7 +3032,7 @@ final class CustomerMessages {
                     return !leftPickup && arrivedAtStore
                             && (atStoreSinceMs < 0 || android.os.SystemClock.uptimeMillis() - atStoreSinceMs <= ARRIVED_WITHIN_MS);
                 case WAITING_UPDATE:
-                    return !leftPickup && arrivedAtStore;
+                    return !leftPickup && arrivedAtStore && handoverLeg != pickupLeg;
                 case ON_THE_WAY:
                     return leftPickup && detectedStage != Stage.DROP_OFF
                             && (lastProximity == null || !lastProximity.isNearDestination());
@@ -3139,6 +3159,9 @@ final class CustomerMessages {
             legStore = "";
             storeToCome = "";
             pickupLeg = 0;
+            waitedLeg = -1;
+            handoverLeg = -1;
+            lastSentAt = -1;
             legSameStore = false;
             lastScreenAtStore = false;
             dropReached = false;

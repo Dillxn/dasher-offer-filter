@@ -326,6 +326,9 @@ final class DashDecision {
             case ARRIVED:
                 here = !d.leftPickup && d.atStore && !d.arrived.settled();
                 break;
+            case WAITING_UPDATE:
+                here = !d.leftPickup && d.atStore && !d.handover && !d.waiting.settled();
+                break;
             case ON_THE_WAY:
                 here = d.leftPickup && !d.onTheWay.settled() && !d.onTheWayPassed();
                 break;
@@ -334,7 +337,8 @@ final class DashDecision {
         }
         if (!here) return Again.OVER;
         if (changed ? age >= AGAIN_CHANGED_MS : !onlyChanged && age >= AGAIN_AFTER_MS[tries]) return Again.NOW;
-        return stage != CustomerMessages.Stage.ARRIVED && !onlyChanged && tries < AGAIN_BEFORE_DIRECTIONS
+        return stage != CustomerMessages.Stage.ARRIVED && stage != CustomerMessages.Stage.WAITING_UPDATE
+                && !onlyChanged && tries < AGAIN_BEFORE_DIRECTIONS
                 ? Again.WAIT_HOLDING_DIRECTIONS : Again.WAIT;
     }
     static final int NEAR_STORE_METERS = 150;
@@ -431,6 +435,14 @@ final class DashDecision {
         Sent hello = new Sent(false, false, false);
         Sent arrived = new Sent(false, false, false);
         Sent onTheWay = new Sent(false, false, false);
+        /** The store-wait update (0.7.62): its marks, its switch, whether one went at this store visit. */
+        Sent waiting = new Sent(false, false, false);
+        boolean waitOn;
+        boolean waitedThisVisit;
+        /** Since the last message of this delivery; -1: none known. */
+        long sinceSent = -1;
+        /** Dasher's pickup steps are open or you started them: the order is being handed over, the wait is over. */
+        boolean handover;
         long helloAge = -1;
         long onTheWayAge = -1;
         /** The switches: the acknowledgement, the arrived message, On my way, and sending by itself. */
@@ -544,7 +556,10 @@ final class DashDecision {
                 && d.stageAge < CustomerMessages.autoSettleMs(d.stage, d.atStore))) return Step.NOTHING;
         if (d.stage == CustomerMessages.Stage.GREETING || d.stage == CustomerMessages.Stage.WAITING_UPDATE) {
             if (d.leftPickup) return Step.NOTHING;
-            return d.atStore ? arrivedStep(d) : helloStep(d);
+            if (!d.atStore) return helloStep(d);
+            Step arrived = arrivedStep(d);
+            return arrived == Step.NOTHING && waitDue(d)
+                    ? new Step(StepKind.MESSAGE, CustomerMessages.Stage.WAITING_UPDATE, false, "", "") : arrived;
         }
         return d.stage == CustomerMessages.Stage.ON_THE_WAY ? onTheWayStep(d) : Step.NOTHING;
     }
@@ -574,6 +589,26 @@ final class DashDecision {
             return "the offer was just accepted and nothing else places you there";
         }
         return doubtedBefore ? "nothing else places you there" : "";
+    }
+
+    /** Past this at one store, nothing says any more that you still wait there. */
+    static final long WAITING_WITHIN_MS = 60 * 60_000L;
+    /** Never right on the heels of another message, such as an arrived one that went late. */
+    static final long WAITING_AFTER_MS = 3 * 60_000L;
+
+    /**
+     * Whether "still waiting" goes by itself (0.7.62; the owner, 25 December 2026: "it should behave like all the
+     * others"): once a customer, after {@link CustomerMessages#WAIT_PROMPT_MS} at the store, while you are there and
+     * before its pickup steps. Not while the arrived message is still being tried.
+     */
+    static boolean waitDue(Delivery d) {
+        if (!d.waitOn || !d.autoSend || d.leftPickup || !d.atStore || d.handover) return false;
+        if (d.waiting.started || d.waiting.settled()) return false;
+        if (d.waitedThisVisit && !d.stacked && d.acceptedDuring == 0) return false;
+        if (d.atStoreAge < CustomerMessages.WAIT_PROMPT_MS || d.atStoreAge > WAITING_WITHIN_MS) return false;
+        if (d.sinceSent >= 0 && d.sinceSent < WAITING_AFTER_MS) return false;
+        if (d.arrived.started && !d.arrived.settled() && d.atStoreAge < ARRIVED_BY_GPS_WITHIN_MS) return false;
+        return d.gpsAtStore || (d.metersFromStore < 0 ? d.screenAtStore : d.nearStore());
     }
 
     private static Step arrivedStep(Delivery d) {

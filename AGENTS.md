@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.62 (25 December 2026): the wait update by itself, Confirm pickup, Seal bag
+
+- `DashDecision.waitDue` decides "still waiting"; `Tracker.noteHandover` (Start pickup, the pickup steps list, the camera) ends the wait. It never says "still waiting" with the order in hand.
+- `SealBag` (pure pages and words) and `sealBag` in the service: only with its own switch, only after the owner's own Start pickup or photo, one tap a known page, no other reason ever chosen. Start pickup itself stays the owner's. It ends at any tap of theirs; an item check they opened is theirs.
+- Confirm pickup after the item check no longer asks what the list showed before. Its log lines say how each one ended: read them before guessing.
+
 # 0.7.61 (25 December 2026): no name, no message
 
 - The owner's rule: "if it can't confirm the name it shouldn't send the message". `chatTitle` and `namelessChatTitle` pass only a title that names a person; "Customer" or "Your Customer" alone waits, then the send ends. The tap on Send needs that same OK from its own read, never an earlier one. Do not loosen this for speed or for missed messages without asking the owner.
