@@ -6285,13 +6285,49 @@ public final class OfferFilterService extends AccessibilityService {
         if (now - customerHereSince < CUSTOMER_DWELL_MS || !arrivalMayStart(now)) return false;
         customerHereSince = -1;
         customerExitLeg = leg;
-        boolean left = performGlobalBackForChat(now);
+        // By their own exit, as at the store (0.7.64): Back made Dasher ask "Are you sure you want to leave this page?" on
+        // two of the owner's drop-offs, and the app sat there until they answered. Back only where there is no exit.
+        boolean byExit = tapChatControl(directionsExit(), now);
+        boolean left = byExit || performGlobalBackForChat(now);
         if (left) directionsFront = false;
+        String how = byExit ? "their exit control" : left ? "Back" : "refused";
         DiagnosticLog.log(this, "dashflow", "parked at the customer's (" + (there ? "GPS" : "the directions' end")
-                + "): leaving directions, " + (left ? "Back" : "refused"));
-        DashSummary.dashStep(this, "at the customer: " + (left ? "directions left" : "directions could not be left"),
+                + "): leaving directions, " + how);
+        DashSummary.dashStep(this, "at the customer: " + (left ? "directions left, " + how : "directions could not be left"),
                 !left);
         return true;
+    }
+
+    /** The exit control of Dasher's directions as they stand now, or null; one that says exit before a mere close. */
+    private AccessibilityNodeInfo directionsExit() {
+        AccessibilityNodeInfo close = null;
+        try {
+            Look look = look();
+            if (look == null || look.split || !look.dasherActive || look.dasherRoot == null) return null;
+            java.util.ArrayDeque<AccessibilityNodeInfo> next = new java.util.ArrayDeque<>();
+            next.add(look.dasherRoot);
+            for (int seen = 0; !next.isEmpty() && seen < 400; seen++) {
+                AccessibilityNodeInfo node = next.poll();
+                if (CustomerMessageSender.isNavExitButton(node)) {
+                    AccessibilityNodeInfo control = hasClickAction(node) ? node : clickTarget(node);
+                    if (control != null) {
+                        String words = ((node.getText() == null ? "" : node.getText()) + " "
+                                + (node.getContentDescription() == null ? "" : node.getContentDescription()) + " "
+                                + (node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName()))
+                                .toLowerCase(Locale.US);
+                        if (words.contains("exit") || words.contains("nav")) return control;
+                        if (close == null) close = control;
+                    }
+                }
+                for (int i = 0; i < node.getChildCount(); i++) {
+                    AccessibilityNodeInfo child = node.getChild(i);
+                    if (child != null) next.add(child);
+                }
+            }
+        } catch (RuntimeException gone) {
+            return null;
+        }
+        return close;
     }
 
     /** Whether the drive to the store is watched by GPS for the arrival step. */
