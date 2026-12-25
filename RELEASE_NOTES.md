@@ -1,3 +1,7 @@
+## 0.7.61 — No name, no message
+
+Version 0.7.61 (code 253). The owner, 25 December 2026 (UTC): "if it can't confirm the name it shouldn't send the message". The customer's name must now be in the chat's title at the moment Send is tapped, not only when the chat was first checked; a name that goes missing is looked for again for 2.5 seconds, then the message is not sent. A chat titled only "Customer" or "Your Customer", which passed for a single order's own chat, no longer does. A thank-you is answered by the notification's own Reply only when the notification names the customer. A message not sent waits on its card. The Terms say so; nothing new is sent or tapped, so the notice is not shown again.
+
 ## 0.7.60 — No message into another customer's chat, however their name is written
 
 Version 0.7.60 (code 252). The owner, 25 December 2026 (UTC), of a "you're my next stop" that went to the customer just delivered to: "the name was visible, app could have checked before sending". The app did check, and its report says the title named the next customer, so the cause of that message is not proven. The check did have a hole: it took someone else's name for a name only when written like "Ann P". A title saying "Ann", "Ann Peters" or "Ann & Bob P" counted as no name, and once a chat had been checked, no name was let through at Send. Now a chat headed by any other customer the app knows, from this delivery or earlier in the dash, is refused before typing and again right before Send. Reports also say, in fixed words, what the title showed as Send was tapped.

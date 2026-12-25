@@ -49,6 +49,8 @@ final class CustomerMessageSender {
     static final long SENT_SHOWN_MS = 250L;
     /** Names a chat's part of the screen may show; one with more is never taken for the recipient's. */
     static final int MAX_CHAT_NAMES = 64;
+    /** How long a name missing from the chat's title right before Send may take to come back (0.7.61). */
+    static final long NAME_BACK_MS = 2_500L;
     /** Wait time with zero navigation or scroll progress before stopping cleanly. */
     static final long NO_CHAT_TIMEOUT_MS = 6_000L;
     /** Brief touch grace after tapping Send on our own overlay card so slow finger-up cannot self-cancel. */
@@ -293,11 +295,6 @@ final class CustomerMessageSender {
         boolean threadNamed;
         /** The chat was opened by the screen's one chat control, no name known (0.7.30): it must say "Your Customer". */
         boolean loneTap;
-        /**
-         * A single order's chat, opened by the delivery screen's own chat control with no other customer named there
-         * (0.7.48): Dasher may title it "Your Customer" alone, and it may say so in place of the name.
-         */
-        boolean ownChat;
         boolean dashListNoted;
         /**
          * The customer the message was written for, as Dasher wrote the first name; "" when Dasher showed none. The
@@ -306,6 +303,8 @@ final class CustomerMessageSender {
         String recipient;
         /** The Dasher's own sign-off first name, lower case ("" if not set): never a chat partner or a customer. */
         final String self;
+        /** When a read right before Send first showed no name, or -1 (0.7.61). */
+        long nameGoneAt = -1;
         /** The delivery's and the dash's other customers (0.7.60), lower case: a chat naming one is not this one's. */
         java.util.Set<String> others = Collections.emptySet();
         final long beganAt;

@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.61 (25 December 2026): no name, no message
+
+- The owner's rule: "if it can't confirm the name it shouldn't send the message". `chatTitle` and `namelessChatTitle` pass only a title that names a person; "Customer" or "Your Customer" alone waits, then the send ends. The tap on Send needs that same OK from its own read, never an earlier one. Do not loosen this for speed or for missed messages without asking the owner.
+
 # 0.7.60 (25 December 2026): other customers' names in a chat title
 
 - `Session.others` holds the delivery's and the dash's other customers (memory only, never logged). `CustomerMessageSender.otherCustomerIn` finds one in a chat title however it is written; `chatTitle` refuses it in the top third only, so a message starting with such a word ("Will do") lower down is not a title.

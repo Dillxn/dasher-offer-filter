@@ -5512,7 +5512,8 @@ public final class OfferFilterService extends AccessibilityService {
         String answer = ThankYou.reply(config, !messageTracker.isActive(), CustomerMessages.currentLocalHour(), wished,
                 wishOnly);
         if (wished(key, false, now)) answer = Holiday.without(answer);
-        if (reply != null && sendThanksReply(reply, answer)) {
+        // The notification's own Reply only when the notification names them (0.7.61); else their chat must.
+        if (reply != null && !named.isEmpty() && sendThanksReply(reply, answer)) {
             if (Holiday.saidIn(answer)) wishedChats.put(key, now);
             thanked.put(key, now);
             dropThanks("");
@@ -6835,7 +6836,6 @@ public final class OfferFilterService extends AccessibilityService {
             session.lastTapIncrementedDepth = false;
             session.lastNavWasBridge = false;
             session.loneTap = false;
-            session.ownChat = false;
             session.chooserTapped = true;
             session.chooserPerson = choice.name;
             // Each customer it lists gets the message, one chat after another, then directions.
@@ -7313,34 +7313,15 @@ public final class OfferFilterService extends AccessibilityService {
             }
             if (name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
         }
-        // Before the store Dasher titles the chat "Customer" (0.7.28): this one's, opened by the one row naming them. From
-        // 0.7.48 also a single order's, opened from its delivery screen: 24 December 2026, a chat nobody had written in
-        // yet stayed "Your Customer" to the drop-off, and all of an order's messages waited there for the name.
-        boolean byRow = false;
-        if (title == null && session.ownChat) {
-            for (CustomerMessageSender.ChatName name : names) {
-                if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
-            }
-            if (title != null && title.top - part.top <= Math.max(1, inputTop - part.top) / 3) {
-                return new ChatTitle(ChatTitle.OK, "says Your Customer, opened from their own delivery screen",
-                        counts + ",own");
-            }
-            title = null;
-        }
-        if (title == null && (session.viaDash || session.thanks) && session.threadNamed) {
-            for (CustomerMessageSender.ChatName name : names) {
-                if (name.placeholder && name.bottom <= inputTop && (title == null || name.top < title.top)) title = name;
-            }
-            byRow = title != null;
-        }
+        // Dasher's "Customer" or "Your Customer" alone confirms no one (0.7.61; the owner: "if it can't confirm the name it
+        // shouldn't send the message"; it passed from 0.7.28 and 0.7.48 in a chat opened from the customer's own row).
         if (title == null) return new ChatTitle(ChatTitle.WAIT, "shows no customer name in its title yet", counts);
         // A title heads the chat: a name only far down among its messages is no title.
         int span = Math.max(1, inputTop - part.top);
         if (title.top - part.top > span / 3) {
             return new ChatTitle(ChatTitle.WAIT, "shows the customer's name only among its messages", counts);
         }
-        return byRow ? new ChatTitle(ChatTitle.OK, "says Customer, opened from the one row naming them", counts)
-                : new ChatTitle(ChatTitle.OK, "names the customer in its title", counts);
+        return new ChatTitle(ChatTitle.OK, "names the customer in its title", counts);
     }
 
     /**
@@ -7400,9 +7381,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.loneTap && !says && session.dashName.isEmpty()) {
             return new ChatTitle(ChatTitle.WAIT, "does not say it is the customer's", counts);
         }
+        // "Customer" alone names no one: no message (0.7.61). The name under it is waited for.
+        if (title.placeholder && !headed) {
+            return new ChatTitle(ChatTitle.WAIT, "says only Customer, no name", counts + ",placeholder");
+        }
         return title.placeholder
-                ? new ChatTitle(ChatTitle.OK, "shows Dasher's word Customer as its title", counts + ",placeholder"
-                        + (headed ? ",person" : ""), person)
+                ? new ChatTitle(ChatTitle.OK, "names one person under Dasher's word Customer", counts
+                        + ",placeholder,person", person)
                 : new ChatTitle(ChatTitle.OK, "names one person, no one from earlier in the dash", counts + ",person",
                         person);
     }
@@ -7878,16 +7863,6 @@ public final class OfferFilterService extends AccessibilityService {
                         scheduleMessageSendTick(session.titleOkSince + titleGap - now);
                         return;
                     }
-                    // Dasher draws "Your Customer" before the name under it: the first message waits a moment for it.
-                    if (title.counts.endsWith(",own") && now - session.titleOkSince < 1_800L) {
-                        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
-                        return;
-                    }
-                    if (session.nameless && session.automatic && session.dashName.isEmpty()
-                            && !title.counts.endsWith(",person") && now - session.titleOkSince < 1_800L) {
-                        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
-                        return;
-                    }
                     session.titleVerified = true;
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
@@ -8082,6 +8057,19 @@ public final class OfferFilterService extends AccessibilityService {
                             ? "not the chat checked before the paste" : title.why) + ")", true);
                     return;
                 }
+                // The name must be there as Send is tapped (0.7.61; the owner: "if it can't confirm the name it shouldn't
+                // send the message"). A read may miss it while the keyboard comes up: looked at again for a moment.
+                if (title.verdict != ChatTitle.OK) {
+                    if (session.nameGoneAt < 0) session.nameGoneAt = now;
+                    if (now - session.nameGoneAt < CustomerMessageSender.NAME_BACK_MS) {
+                        scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                        return;
+                    }
+                    DashSummary.dashStep(this, "not sent: at Send the chat " + title.why, false);
+                    cancelMessageSend("wrong_chat_after_paste (no name at Send: " + title.why + ")", true);
+                    return;
+                }
+                session.nameGoneAt = -1;
                 // What the title said as Send was tapped (0.7.60), in fixed words.
                 DashSummary.dashStep(this, "at Send the chat " + title.why + (session.others.isEmpty() ? ""
                         : "; other customers known " + session.others.size()), false);
@@ -8208,10 +8196,6 @@ public final class OfferFilterService extends AccessibilityService {
                     session.openedChatNav = true;
                     session.tapEndedAt = SystemClock.uptimeMillis();
                     session.threadNamed |= threadTap;
-                    session.ownChat = session.nameDecides() && !threadTap && !inChatOverlay && !onCurrentDash
-                            && !messageTracker.isStacked() && DasherScene.showsRoute(scan.text)
-                            && (screenNames.isEmpty() || (screenNames.size() == 1
-                                    && screenNames.contains(session.recipientKey())));
                     session.loneTap = lone != null && directTarget.equals(lone)
                             && !scan.inCustomerRow(directTarget, session.helloRow);
                     session.lastNavWasBridge = threadTap && !inChatOverlay;
