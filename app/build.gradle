@@ -22,6 +22,9 @@ if (devChecks != usesDevCache) {
 // LegalTextsTest compares the app's texts with the repository's legal documents, word for word.
 def inspectedLegalTexts = rootProject.files('TERMS.md', 'PRIVACY.md', 'LICENSE')
 
+// The first-run notice's version, from its one source.
+def noticeVersion = (file('src/main/java/com/local/dasherfilter/Consent.java').text =~ /static final int VERSION = (\d+);/)[0][1]
+
 android {
     namespace 'com.local.dasherfilter'
     compileSdk 36
@@ -29,8 +32,9 @@ android {
         applicationId 'com.local.dasherfilter'
         minSdk 35
         targetSdk 35
-        versionCode 244
-        versionName '0.7.52'
+        versionCode 245
+        versionName '0.7.53'
+        manifestPlaceholders = [notice: noticeVersion]
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

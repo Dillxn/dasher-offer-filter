@@ -38,6 +38,8 @@
         android:label="@string/app_name"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <!-- The first-run notice this version shows: an update whose notice is new never installs mid-dash (0.7.53). -->
+        <meta-data android:name="com.local.dasherfilter.NOTICE" android:value="${notice}" />
         <!-- The homepage is one fluid layout: a window resized (a split screen's divider dragged, the phone turned) only
              lays it out again, gradually, rather than making the screen again (which flickers and reads Dasher's
              windows anew). Day and night, the font size and the display's density still make it again. -->

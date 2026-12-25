@@ -55,6 +55,23 @@ final class ReadingStopped {
         if (onInSettings) notifyIfDashing(context);
     }
 
+    /** How long after an update Android has to connect the screen reader again (2 to 12 s in the owner's reports). */
+    static final long UPDATE_GRACE_MS = 45_000;
+
+    /**
+     * After an update (0.7.53, now that one may install mid-dash): Android once left the screen reader unconnected after
+     * one (0.7.46, 24 December 2026), and nothing said so. Mid-dash, the same notice does.
+     */
+    static void afterUpdate(Context context) {
+        Context app = context.getApplicationContext();
+        MAIN.postDelayed(() -> {
+            if (OfferFilterService.isConnected() || !SetupFlow.accessibilityEnabled(app)) return;
+            DiagnosticLog.log(app, "service", "screen reader not connected " + UPDATE_GRACE_MS / 1000
+                    + " s after the update; " + phoneState(app));
+            notifyIfDashing(app);
+        }, UPDATE_GRACE_MS);
+    }
+
     /** Low memory, the standby bucket and battery saver, for the log. */
     static String phoneState(Context context) {
         StringBuilder state = new StringBuilder();

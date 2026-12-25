@@ -14,7 +14,8 @@ import android.os.PowerManager;
  * own view included when it is connected; the quiet is measured on the boot's own clock while the last sighting was in
  * this boot ({@link Dashing#quietFor}), so a wall clock set forward cannot reach the ceiling early. Only the wait ends:
  * the fresh feed and every check of the APK still run, and the reason is logged. A pause, thirty quiet minutes or a
- * stopped service alone still never end it. Pure decision; nothing is stored here.
+ * stopped service alone still never end it. Since 0.7.53 it also lets go between orders ({@link #betweenOrders}).
+ * Pure decision; nothing is stored here.
  */
 final class UpdateHold {
     /** How long nothing of a dash may be seen before an unended dash stops holding an automatic update back. */
@@ -22,7 +23,18 @@ final class UpdateHold {
 
     /** Whether an automatic installation waits for the dash now. */
     static boolean holds(Context context) {
-        return Dashing.awaitingEnd(context) && ceilingReached(context) == null;
+        return Dashing.awaitingEnd(context) && !betweenOrders(context) && ceilingReached(context) == null;
+    }
+
+    /**
+     * Mid-dash, whether an update may install now (0.7.53; the owner, Christmas Eve 2026: "make sure that offer filter is
+     * updating as these fixes are being pushed, even mid-dash"): Dasher shows its wait for offers, with no offer, no
+     * order and nothing of the app's own under way. Screen reading was back 2 to 12 seconds after an update in the
+     * owner's reports. Never an update whose first-run notice is new: until you accept it nothing would be filtered.
+     */
+    static boolean betweenOrders(Context context) {
+        return Updater.sameNotice() && OfferFilterService.betweenOrders()
+                && !OfferNotificationService.hasActiveOffer() && ActiveRouteStore.load(context) == null;
     }
 
     /**

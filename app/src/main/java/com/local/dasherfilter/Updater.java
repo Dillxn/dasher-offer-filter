@@ -428,7 +428,7 @@ final class Updater {
                 // (UpdateHold) or the user asks, the feed and every APK check run again before installation; these
                 // cheap file checks cannot install it.
                 hold(app, ready.release);
-                settle(app, trigger, AFTER_DASH, ready.release);
+                settle(app, trigger, dashWords(), ready.release);
                 retry(app, DASH_RETRY_MS, false);
                 return;
             }
@@ -594,7 +594,8 @@ final class Updater {
         JSONObject release = checked.json;
         if (file.length() != release.getLong("size")) throw new IOException("Update size mismatch");
         if (!sha256(file).equals(release.getString("sha256"))) throw new IOException("Update checksum mismatch");
-        PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), signingFlags());
+        PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),
+                signingFlags() | PackageManager.GET_META_DATA);
         if (archive == null
                 || !context.getPackageName().equals(archive.packageName)
                 || versionCode(archive) != release.getLong("versionCode")
@@ -603,6 +604,8 @@ final class Updater {
                 || !signingCompatible(installed, archive)) {
             throw new IOException("Update package/version/signing certificate mismatch");
         }
+        android.os.Bundle meta = archive.applicationInfo == null ? null : archive.applicationInfo.metaData;
+        verifiedNotice = meta == null ? 0 : meta.getInt(NOTICE_META, 0);
     }
 
     private static String sha256(File file) throws Exception {
@@ -649,6 +652,30 @@ final class Updater {
 
     /** What an automatic install says while a dash is on: it waits for the dash to end. */
     static final String AFTER_DASH = "Update ready: installs after your dash";
+    /** What it says when it may install during the dash, once you wait for offers (0.7.53). */
+    static final String BETWEEN_ORDERS = "Update ready: installs between orders";
+
+    private static String dashWords() {
+        return sameNotice() ? BETWEEN_ORDERS : AFTER_DASH;
+    }
+
+    /** In the manifest: the first-run notice this version shows (Consent.VERSION, put there by the build). */
+    private static final String NOTICE_META = "com.local.dasherfilter.NOTICE";
+    /** The notice of the APK last verified in this process, 0 when it does not say. */
+    private static volatile int verifiedNotice;
+
+    /** Whether the update last verified shows the very notice you accepted, so it filters again at once. */
+    static boolean sameNotice() {
+        return verifiedNotice == Consent.VERSION;
+    }
+
+    /** You wait for offers: the update held back is checked afresh and installs; with none held, the server is asked. */
+    static void betweenOrders(Context context) {
+        if (installing(context)) return;
+        check(context, heldVersion(context) != null ? UpdateCadence.Trigger.RETRY : UpdateCadence.Trigger.AUTOMATIC,
+                null);
+    }
+
     /** What an automatic install says while an offer or delivery is up and no dash is open. */
     static final String AFTER_OFFER = "Update ready: installs after this offer or delivery";
     /** What a verified update says while updates from this app are not allowed; a tap on Updates opens the switch. */
@@ -712,12 +739,15 @@ final class Updater {
     static String heldBack(Context context, boolean manual) {
         if (!manual && Dashing.awaitingEnd(context)) {
             String ceiling = UpdateHold.ceilingReached(context);
-            if (ceiling == null) return AFTER_DASH;
-            DiagnosticLog.log(context, "update", "dash hold reached its ceiling: " + ceiling
-                    + "; the freshly verified update may install");
+            boolean between = UpdateHold.betweenOrders(context);
+            if (ceiling == null && !between) return dashWords();
+            DiagnosticLog.log(context, "update", ceiling == null
+                    ? "between orders: the freshly verified update may install"
+                    : "dash hold reached its ceiling: " + ceiling + "; the freshly verified update may install");
         }
-        if (OfferFilterService.isDasherForeground() && UpdateReadyRow.dashOn(context) && !Dashing.homeShown()) {
-            return AFTER_DASH;
+        if (OfferFilterService.isDasherForeground() && UpdateReadyRow.dashOn(context) && !Dashing.homeShown()
+                && !UpdateHold.betweenOrders(context)) {
+            return dashWords();
         }
         if (!manual && (OfferNotificationService.hasActiveOffer() || ActiveRouteStore.load(context) != null)) {
             return AFTER_OFFER;
@@ -764,7 +794,7 @@ final class Updater {
             hold(context, checked);
             settle(context, trigger, wait, checked);
             // A dash lasts hours: looked at again every few minutes, not every minute.
-            retry(context, AFTER_DASH.equals(wait) ? DASH_RETRY_MS : MIN_RETRY_DELAY_MS, manual);
+            retry(context, dashWords().equals(wait) ? DASH_RETRY_MS : MIN_RETRY_DELAY_MS, manual);
             return;
         }
         if (Thread.currentThread().isInterrupted()) return;

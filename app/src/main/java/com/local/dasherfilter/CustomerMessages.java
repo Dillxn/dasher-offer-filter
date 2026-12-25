@@ -1356,6 +1356,10 @@ final class CustomerMessages {
                 break;
         }
 
+        // The day's wish, once in a chat: in its first message (0.7.53).
+        if (!c.hasPriorMessage && config != null) {
+            body = config.holiday.after(body, tone == CustomerMessageStore.Tone.PROFESSIONAL, emojiOn);
+        }
         if (!dasherName.isEmpty()) {
             body = body + " – " + dasherName;
         }

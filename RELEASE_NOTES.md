@@ -1,3 +1,11 @@
+## 0.7.53 — Updates between orders, and holiday wishes
+
+Version 0.7.53 (code 245) answers the owner on Christmas Eve 2026: "make sure that offer filter is updating as these fixes are being pushed, even mid-dash", and "add some holiday intelligence".
+
+- **Updates mid-dash.** An update no longer waits for the dash to end: it installs once Dasher shows its wait for offers, with no offer, order, message or reply under way. The app closes for some seconds then (screen reading was back 2 to 12 seconds after earlier updates), so an offer in that moment may go unread. The app also asks for updates as each order ends. An update with a new first-run notice still waits for the dash's end, because nothing would be filtered until it is accepted: the APK now carries its notice's version, read from the same signed file. If Android does not connect screen reading again within 45 seconds of an update during a dash, a notification says so.
+- **Holiday wishes.** On New Year's Eve and Day, Easter, July 4, Halloween, Thanksgiving, and Christmas Eve and Day, the first message in each chat adds the wish ("Hi Sam! Merry Christmas! 🎄 Heading to pick up your order!"), once. The reply to a thank-you says it too, a customer's own wish is returned in kind, and "Merry Christmas!" alone now gets an answer. One switch, Holiday wishes, in Message style & stages.
+- Notice 65; the Terms and Privacy say both.
+
 ## 0.7.52 — Red Card is not a store
 
 Version 0.7.52 (code 244) answers the owner, 24 December 2026: "just saw red card as store name". Dasher puts its badges ("Shop & deliver", "Red Card") in labels of their own above the store. The offer's reader knew that; the pickup screen's and the directions' did not. One check now covers all of them: a badge is skipped and the store under it is read, and a badge kept as an order's store from before is dropped. Only a label that is nothing but a badge counts, so a store with such a word in its name still reads.

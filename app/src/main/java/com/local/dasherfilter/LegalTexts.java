@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 24 December 2026 · for {app} 0.7.51
+            Beta terms, effective 24 December 2026 · for {app} 0.7.53
 
             ## What {app} is
 
@@ -166,24 +166,29 @@ final class LegalTexts {
             gets one short fixed reply, such as "You're welcome!", once per customer: by the reply on Dasher's \
             notification where it has one, else in the chat that notification opens, at Dasher's delivery screen or \
             its wait for offers, never over directions; a message with anything else in it is left to you, and the \
-            app can still misjudge one. From 0.6.88, if the screen goes off or the phone locks during a step, \
-            nothing is read or tapped until you unlock it (the app never wakes or unlocks your phone); once it is \
-            unlocked and you have not touched it for 2 seconds, with Dasher's delivery screen in front, the step \
-            goes on: a message you approved is sent as approved if its stage is still current (within 10 minutes), \
-            an automatic step is decided again from what Dasher shows, and directions it was about to open open \
-            (within 3 minutes). Directions open as from 0.6.84: if Dasher drops back to the delivery screen, it \
-            taps Directions again, three taps at most within 45 seconds, and once they are open it never presses \
-            Back. Your touch, an incoming offer or another app in front stops a step (from 0.7.32, while the hello \
-            after an accept is being sent, for at most 15 seconds, a labeled cover stands over Dasher's Directions \
-            button alone: one tap there is held and directions open after the hello, and a second tap skips the \
-            hello and opens them); one your touch stopped goes on once you have left the phone alone for a few \
-            seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the arrival step \
-            also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have arrived or \
-            show no distance over about 260 feet, and the store's address is looked up again while you drive if it \
-            was not found. It taps on Dasher's screen and messages customers for you, and it can misread a screen \
-            or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
-            Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
-            to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
+            app can still misjudge one. From 0.7.53, with "Holiday wishes" on (on unless you turn it off, in \
+            Message style & stages), on a few holidays by your phone's date (New Year's Eve and Day, Easter, July \
+            4, Halloween, Thanksgiving, Christmas Eve and Day) the first message in each customer's chat and the \
+            reply to a thank-you add a short wish such as "Merry Christmas!", and a customer's message that is only \
+            a holiday wish is answered the same way as a thank-you; not every customer keeps every holiday. From \
+            0.6.88, if the screen goes off or the phone locks during a step, nothing is read or tapped until you \
+            unlock it (the app never wakes or unlocks your phone); once it is unlocked and you have not touched it \
+            for 2 seconds, with Dasher's delivery screen in front, the step goes on: a message you approved is sent \
+            as approved if its stage is still current (within 10 minutes), an automatic step is decided again from \
+            what Dasher shows, and directions it was about to open open (within 3 minutes). Directions open as from \
+            0.6.84: if Dasher drops back to the delivery screen, it taps Directions again, three taps at most \
+            within 45 seconds, and once they are open it never presses Back. Your touch, an incoming offer or \
+            another app in front stops a step (from 0.7.32, while the hello after an accept is being sent, for at \
+            most 15 seconds, a labeled cover stands over Dasher's Directions button alone: one tap there is held \
+            and directions open after the hello, and a second tap skips the hello and opens them); one your touch \
+            stopped goes on once you have left the phone alone for a few seconds (from 0.7.20, about 2.5, and up to \
+            three times for a message). From 0.7.20, the arrival step also starts, the phone not moving for 3 \
+            seconds, when Dasher's own directions say you have arrived or show no distance over about 260 feet, and \
+            the store's address is looked up again while you drive if it was not found. It taps on Dasher's screen \
+            and messages customers for you, and it can misread a screen or a GPS fix: a message or an Arrived at \
+            store tap you did not want is possible. Turn it off in Settings to send every message yourself. From \
+            0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab shows that \
+            store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -334,8 +339,11 @@ final class LegalTexts {
             - A tap is a request to the Dasher app, not a confirmation from DoorDash. Hiding a notification does \
             not decline an order.
             - It updates itself from its public signed update feed without requiring an account. An update it finds \
-            by itself during a dash waits until the dash ends; if nothing of a dash is seen for 8 hours while \
-            Dasher is not in front and the screen is off, it installs then, after checking the update again.
+            by itself during a dash waits until the dash ends or, from 0.7.53, until Dasher shows its wait for \
+            offers with no offer or order under way, unless the update asks you to accept its notice again; the app \
+            closes for some seconds as it installs, and an offer that comes just then may not be read, filtered or \
+            declined; if nothing of a dash is seen for 8 hours while Dasher is not in front and the screen is off, \
+            it installs then, after checking the update again.
             - Use Feedback & help in Settings to send general feedback or choose a recent offer; Send feedback on \
             an offer's ticket opens the same screen with that offer selected. Feedback and offer reports are \
             accountless and are sent only when you tap Send. Masked diagnostics go only with Share anonymous \
@@ -407,7 +415,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 24 December 2026 · for {app} 0.7.45
+            Beta privacy policy, effective 24 December 2026 · for {app} 0.7.53
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -452,13 +460,14 @@ final class LegalTexts {
             their first name and a random number new for each delivery, which many names share (no name, store, \
             address or message text; never sent anywhere; deleted when Dasher shows the delivery is over, when you \
             forget the route, clear history or turn the messages off, and never used more than three hours after it \
-            was written); besides that, only your own preferences (on/off, tone, enabled stages, emoji toggle and \
-            optional sign-off first name, and from 0.6.84 the Automate dash steps switch) are saved on the phone, \
-            and logs note only fixed-word stage and step events, never a name. From 0.6.89, when you tap a control \
-            in Dasher during a delivery and Dasher's chat opens right after, the app saves that control's view id \
-            on the phone (Dasher's own code name for the button, such as "chat_button"; never a label, a name or \
-            anything of the customer's) so its sends open the chat the way you did; Clear history removes it, and \
-            when no chat is found the log lists the view ids of the controls Dasher's screen offered.
+            was written); besides that, only your own preferences (on/off, tone, enabled stages, emoji toggle, \
+            holiday wishes toggle and optional sign-off first name, and from 0.6.84 the Automate dash steps switch) \
+            are saved on the phone, and logs note only fixed-word stage and step events, never a name. From 0.6.89, \
+            when you tap a control in Dasher during a delivery and Dasher's chat opens right after, the app saves \
+            that control's view id on the phone (Dasher's own code name for the button, such as "chat_button"; \
+            never a label, a name or anything of the customer's) so its sends open the chat the way you did; Clear \
+            history removes it, and when no chat is found the log lists the view ids of the controls Dasher's \
+            screen offered.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \
@@ -503,11 +512,12 @@ final class LegalTexts {
             - A customer's message, when Dasher's own notification shows it (from 0.7.45): only while Automate dash \
             steps sends messages by itself and "Reply to thank-yous" is on (on unless you turn it off, in Message \
             style & stages), and only during a delivery or up to 8 hours after one of the dash. Fixed word lists on \
-            this phone (no AI or language model) check whether the message is only a thank-you; if it is, one fixed \
-            reply goes to that customer, by the notification's own Reply or by opening the chat it leads to and \
-            checking its title. The message's words stay in memory for that check and are never saved, logged or \
-            sent. Diagnostics may say that such a notification came, its title in fixed words with names masked, \
-            and whether it was a thank-you.
+            this phone (no AI or language model) check whether the message is only a thank-you or, from 0.7.53 with \
+            "Holiday wishes" on, only a holiday wish; if it is, one fixed reply goes to that customer, by the \
+            notification's own Reply or by opening the chat it leads to and checking its title. The message's words \
+            stay in memory for that check and are never saved, logged or sent. Diagnostics may say that such a \
+            notification came, its title in fixed words with names masked, and whether it was a thank-you or a \
+            holiday wish.
             - Dasher's notifications, through Android's notification access. Android shows the app every \
             notification; it ignores every app but Dasher. To decide whether a card of its own is needed, it also \
             checks how Android ranks Dasher's offer notification: whether it can pop up or sound, whether it \
@@ -723,13 +733,13 @@ final class LegalTexts {
             older names are removed as others are used. Clear history or uninstalling removes all of it.
             - While you are dashing: whether a dash is on, when it started and was last seen (also on the phone's \
             since-boot clock with its boot number, so a changed clock cannot release an update held for a dash \
-            early: an update the app finds by itself waits for the dash to end, or for 8 hours with nothing of a \
-            dash seen, Dasher not in front and the screen off), when it ended and whether Dasher showed it paused; \
-            and the current route's pay, miles, time, stops and observed item count/applicability, until Dasher \
-            shows the wait for offers, the dash's end or its home screen, or you tap Forget on the homepage. A \
-            route is never used more than three hours after it was observed; it is deleted the next time the app \
-            looks at it after that. For the screen hold, when something of the dash was last seen is also kept in \
-            memory only.
+            early: an update the app finds by itself waits for the dash to end, from 0.7.53 for Dasher's wait for \
+            offers with no order under way, or for 8 hours with nothing of a dash seen, Dasher not in front and the \
+            screen off), when it ended and whether Dasher showed it paused; and the current route's pay, miles, \
+            time, stops and observed item count/applicability, until Dasher shows the wait for offers, the dash's \
+            end or its home screen, or you tap Forget on the homepage. A route is never used more than three hours \
+            after it was observed; it is deleted the next time the app looks at it after that. For the screen hold, \
+            when something of the dash was last seen is also kept in memory only.
             - One temporary record that prevents automatic taps on a possibly taken-over or automatically accepted \
             offer after a restart: numeric pay, miles, minutes, stops, observed item count/applicability, \
             countdown, and device uptime/boot number. It can suppress taps for at most two minutes; the app \

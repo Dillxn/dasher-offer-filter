@@ -1821,6 +1821,28 @@ public final class OfferFilterService extends AccessibilityService {
      * thread may call it at any time; it may be up to {@link #WINDOW_WATCH_MS} late in seeing Dasher go, which the
      * updater (which waits anyway) does not mind. The notification path asks {@link #isDasherOnScreenNow}.
      */
+    /** Dasher's last screen read was its wait for offers, with nothing of an order or an offer on it (0.7.53). */
+    private volatile boolean offersWait;
+
+    /** Whether you are between orders, with nothing of the app's own under way: an update may install then. */
+    static boolean betweenOrders() {
+        OfferFilterService service = active;
+        return service != null && !service.stopped && service.offersWait && service.messageSend == null
+                && service.thanksDue == null;
+    }
+
+    /** A wait for offers that stands a few seconds: a held update installs, or the server is asked for one. */
+    private final Runnable betweenOrdersTick = () -> {
+        if (!stopped && betweenOrders()) Updater.betweenOrders(this);
+    };
+
+    private void noteOffersWait(boolean waits) {
+        if (offersWait == waits) return;
+        offersWait = waits;
+        scanner.removeCallbacks(betweenOrdersTick);
+        if (waits) scanner.postDelayed(betweenOrdersTick, 4_000);
+    }
+
     static boolean isDasherForeground() {
         OfferFilterService service = active;
         return service != null && service.screen.dasherReadable;
@@ -5321,10 +5343,15 @@ public final class OfferFilterService extends AccessibilityService {
         /** The notification itself named them: the chat it opens is theirs, though titled "Customer" before the store. */
         final boolean named;
         final long at;
+        /** The holiday they wished, and whether that was all they said (0.7.53). */
+        final Holiday wished;
+        final boolean wishOnly;
         int tries;
         String waits = "";
 
-        Thanks(String name, PendingIntent open, boolean named, long at) {
+        Thanks(String name, PendingIntent open, boolean named, long at, Holiday wished, boolean wishOnly) {
+            this.wished = wished;
+            this.wishOnly = wishOnly;
             this.named = named;
             this.name = name;
             this.open = open;
@@ -5363,11 +5390,14 @@ public final class OfferFilterService extends AccessibilityService {
         if (named.isEmpty()) named = ThankYou.nameIn(text.substring(0, Math.max(0, text.indexOf(':'))), customers);
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         boolean customer = chat || !named.isEmpty() || ThankYou.saysMessage(title);
-        boolean thanks = ThankYou.isThanks(ThankYou.said(text, customers), config.dasherName);
+        String said = ThankYou.said(text, customers);
+        boolean wishOnly = config.wishes && ThankYou.isWish(said, config.dasherName);
+        boolean thanks = wishOnly || ThankYou.isThanks(said, config.dasherName);
+        Holiday wished = Holiday.wishedIn(said);
         // What Dasher's chat notification is like, for the next report: never the customer's words.
         String kind = "a notification, titled \"" + NameTrail.shape(title) + "\", "
                 + (chat ? "a message" : customer ? "about a customer" : "not a customer's") + ", customer "
-                + (named.isEmpty() ? "not named" : "named") + ", " + (thanks ? "a thank-you" : "no thank-you")
+                + (named.isEmpty() ? "not named" : "named") + ", " + (wishOnly ? "a holiday wish" : thanks ? "a thank-you" : "no thank-you")
                 + ", reply action " + (reply != null) + ", opens a screen " + (open != null);
         // A customer's each time; any other kind once (0.7.46): Dasher's directions post one each second, and those
         // lines pushed the dash's own steps out of its reports.
@@ -5393,14 +5423,14 @@ public final class OfferFilterService extends AccessibilityService {
         Long before = thanked.get(key);
         if (before != null && now - before < (key.isEmpty() ? 20 * 60_000L : THANKED_FOR_MS)) return;
         if (reply != null && sendThanksReply(reply, ThankYou.reply(config, !messageTracker.isActive(),
-                CustomerMessages.currentLocalHour()))) {
+                CustomerMessages.currentLocalHour(), wished, wishOnly))) {
             thanked.put(key, now);
             dropThanks("");
             DashSummary.dashStep(this, "reply to a thank-you: sent by the notification's Reply", false);
             say("Replied to their thank-you.");
             return;
         }
-        thanksDue = new Thanks(name, open, !named.isEmpty(), now);
+        thanksDue = new Thanks(name, open, !named.isEmpty(), now, wished, wishOnly);
         scanner.removeCallbacks(thanksTick);
         scanner.postDelayed(thanksTick, THANKS_LOOK_MS);
     }
@@ -5472,7 +5502,8 @@ public final class OfferFilterService extends AccessibilityService {
     private void startThanksReply(Thanks due, List<String> shown, boolean idle, long now) {
         due.tries++;
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
-        String text = ThankYou.reply(config, idle, CustomerMessages.currentLocalHour());
+        String text = ThankYou.reply(config, idle, CustomerMessages.currentLocalHour(), due.wished,
+                due.wishOnly);
         CustomerMessages.Prompt prompt = new CustomerMessages.Prompt(CustomerMessages.Stage.DROP_OFF, "", "", text, 0, 1,
                 false, due.name);
         startSend(prompt, due.name, idle || due.name.isEmpty() ? "" : CustomerMessages.initialFor(shown, due.name), config,
@@ -13422,6 +13453,7 @@ public final class OfferFilterService extends AccessibilityService {
         offerOnScreen = confirmation != null || scan.accept != null || scan.decline != null;
         if (handleDeclineError(scan, look, confirmation, offer, now)) return declineError.pending();
         // Anything of an offer, even partly drawn, and Dasher's next changes are read at once: they may complete it.
+        if (offerOnScreen || scan.acceptLabel || scan.declineLabel) noteOffersWait(false);
         offerEvidence = offerOnScreen || scan.acceptLabel || scan.declineLabel
                 || DasherScene.showsNewOffer(scan.text)
                 || AcceptedOfferTracker.offerFacts(offer, scan.text);
@@ -14031,6 +14063,10 @@ public final class OfferFilterService extends AccessibilityService {
             deliveryScreenAt = SystemClock.uptimeMillis();
         } else if (noRoute) {
             deliveryScreenAt = 0;
+        }
+        if (noRoute || deliveryScreenAt > 0) {
+            noteOffersWait(noRoute && !facts && offerGone && OfferEvidence.isIdle(scan.text)
+                    && !OfferEvidence.isDashOver(scan.text));
         }
         if (noRoute) {
             if (ActiveRouteStore.load(this) != null) {

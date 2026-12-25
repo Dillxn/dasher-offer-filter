@@ -59,5 +59,6 @@ public final class UpdateReceiver extends BroadcastReceiver {
         // never over Dasher, a map or any other app. With screen reading on, the screen reader alone decides, once it
         // has asked which app is in front (now, or as it reconnects after the update: until then nothing can say).
         if (Updater.relaunchPending(context)) OfferFilterService.relaunchAfterUpdate(context);
+        ReadingStopped.afterUpdate(context);
     }
 }

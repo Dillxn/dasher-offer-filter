@@ -23,7 +23,8 @@ final class ThankYou {
             + "evening morning afternoon weekend one rest of and too as well drive safe safely be careful stay warm dry "
             + "hi hello hey yes yep yay yea yeah aww oh wow lol haha god bless man sir maam dude bro buddy friend dear "
             + "sweetie hun kind kindly happy merry christmas holidays holiday new year to with muchas mil muy amable por "
-            + "todo no worries worry problem rush hurry take time got received nothing driver dasher");
+            + "todo no worries worry problem rush hurry take time got received nothing driver dasher "
+            + "xmas eve easter thanksgiving halloween family blessed yall both wish wishing hope");
     /** Asks or refuses, whatever else it says. */
     private static final java.util.regex.Pattern NOT_THANKS = java.util.regex.Pattern.compile(
             "\\b(?:no thanks|no thank|no ty|for nothing|have you|have u|got you|do not|you got|u got|you have (?:the|it|my"
@@ -35,6 +36,24 @@ final class ThankYou {
 
     /** Whether the whole message says thanks and nothing else. {@code dasherName} may be in it. */
     static boolean isThanks(String raw, String dasherName) {
+        return onlyKind(raw, dasherName) && thanksIn(raw);
+    }
+
+    /** Whether the whole message is a holiday wish ("Merry Christmas to you and your family!"), with no thanks in it. */
+    static boolean isWish(String raw, String dasherName) {
+        return onlyKind(raw, dasherName) && !thanksIn(raw) && Holiday.wishedIn(raw) != Holiday.NONE;
+    }
+
+    private static boolean thanksIn(String raw) {
+        if (raw.contains("\uD83D\uDE4F")) return true;
+        for (String word : raw.toLowerCase(Locale.US).replaceAll("['\u2019`]", "").split("[^\\p{L}]+")) {
+            if (ROOTS.contains(word) || ROOTS.contains(word.replaceAll("(\\p{L})\\1{2,}", "$1"))) return true;
+        }
+        return false;
+    }
+
+    /** Whether every word is one of thanks or kindness, and there is something to it. */
+    private static boolean onlyKind(String raw, String dasherName) {
         if (raw == null || raw.length() > 200 || raw.indexOf('?') >= 0) return false;
         String text = raw.toLowerCase(Locale.US).replaceAll("['\u2019`]", "");
         // Digits are never thanks: a code, a number, a time.
@@ -46,15 +65,11 @@ final class ThankYou {
         String[] words = plain.split(" ");
         if (words.length > MOST_WORDS) return false;
         String self = CustomerMessages.firstWordOf(dasherName).toLowerCase(Locale.US);
-        boolean thanks = hands;
         for (int i = 0; i < words.length; i++) {
             // "thankssss", "youuu", "sooo": a letter held down is the same word.
             String word = words[i];
             String once = word.replaceAll("(\\p{L})\\1{2,}", "$1");
-            if (ROOTS.contains(word) || ROOTS.contains(once)) {
-                thanks = true;
-                continue;
-            }
+            if (ROOTS.contains(word) || ROOTS.contains(once)) continue;
             if (!self.isEmpty() && word.equals(self)) continue;
             // "No rush", "no hurry", "take your time" are kind; "hurry" and "rush" alone are not.
             if ((once.equals("hurry") || once.equals("rush") || once.equals("problem") || once.equals("worry")
@@ -62,7 +77,7 @@ final class ThankYou {
             if (once.equals("take") && !(i + 2 < words.length && words[i + 2].equals("time"))) return false;
             if (!BESIDE.contains(word) && !BESIDE.contains(once)) return false;
         }
-        return thanks;
+        return true;
     }
 
     /**
@@ -98,9 +113,20 @@ final class ThankYou {
         return found;
     }
 
-    /** The reply: short, and a wish for the day only once their order is delivered. */
-    static String reply(CustomerMessageStore.Config config, boolean delivered, int hour) {
+    /**
+     * The reply: short, and a wish for the day only once their order is delivered. A holiday they wished is wished back
+     * in their own words, else today's (0.7.53); {@code only} when their message was that wish alone.
+     */
+    static String reply(CustomerMessageStore.Config config, boolean delivered, int hour, Holiday wished, boolean only) {
         CustomerMessageStore.Tone tone = config == null ? CustomerMessageStore.Tone.FRIENDLY : config.tone;
+        boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
+        boolean emojiOn = config == null || config.includeEmoji;
+        Holiday day = config == null || !config.wishes ? Holiday.NONE : wished != Holiday.NONE ? wished : config.holiday;
+        if (day != Holiday.NONE) {
+            if (only) return day.words + " to you too" + (formal ? "." : "!") + (emojiOn ? " " + day.emoji : "");
+            return (formal ? "You're welcome." : tone == CustomerMessageStore.Tone.CASUAL ? "Anytime!"
+                    : "You're welcome!") + " " + day.wish(formal, emojiOn);
+        }
         String wish = "";
         if (delivered) {
             String part = hour >= 21 || hour < 5 ? "night" : hour >= 17 ? "evening" : "day";

@@ -57,6 +57,9 @@ final class CustomerMessageStore {
         final boolean cards;
         /** Automate dash steps with its Send messages switch on: the steps' messages go by themselves (0.6.92). */
         final boolean autoSend;
+        /** Holiday wishes on (0.7.53), and today's holiday then; NONE on any other day or with the switch off. */
+        final boolean wishes;
+        final Holiday holiday;
 
         Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
                boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge) {
@@ -70,6 +73,13 @@ final class CustomerMessageStore {
         Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
                boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge,
                boolean cards, boolean autoSend) {
+            this(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff, acknowledge,
+                    cards, autoSend, false, Holiday.NONE);
+        }
+
+        private Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
+                       boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge,
+                       boolean cards, boolean autoSend, boolean wishes, Holiday holiday) {
             this.enabled = enabled;
             this.tone = tone == null ? Tone.FRIENDLY : tone;
             this.includeEmoji = includeEmoji;
@@ -81,6 +91,14 @@ final class CustomerMessageStore {
             this.acknowledge = acknowledge;
             this.cards = cards;
             this.autoSend = autoSend;
+            this.wishes = wishes;
+            this.holiday = wishes && holiday != null ? holiday : Holiday.NONE;
+        }
+
+        /** The same preferences with Holiday wishes {@code on}, on {@code today}. */
+        Config withWishes(boolean on, java.time.LocalDate today) {
+            return new Config(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff,
+                    acknowledge, cards, autoSend, on, Holiday.on(today));
         }
 
         boolean stageEnabled(CustomerMessages.Stage stage) {
@@ -102,6 +120,7 @@ final class CustomerMessageStore {
     }
 
     private static final String REPLY_THANKS = "reply_thanks";
+    private static final String HOLIDAY_WISHES = "holiday_wishes";
 
     private CustomerMessageStore() {}
 
@@ -171,6 +190,15 @@ final class CustomerMessageStore {
         prefs(context).edit().putBoolean(REPLY_THANKS, on).apply();
     }
 
+    /** Whether a chat's first message on a holiday says so, and a customer's holiday wish is answered (0.7.53). */
+    static boolean holidayWishes(Context context) {
+        return prefs(context).getBoolean(HOLIDAY_WISHES, true);
+    }
+
+    static void setHolidayWishes(Context context, boolean on) {
+        prefs(context).edit().putBoolean(HOLIDAY_WISHES, on).apply();
+    }
+
     static void setStageEnabled(Context context, CustomerMessages.Stage stage, boolean on) {
         if (stage == null) return;
         prefs(context).edit().putBoolean(STAGE_PREFIX + stage.name(), on).apply();
@@ -191,7 +219,8 @@ final class CustomerMessageStore {
                 p.getBoolean(STAGE_PREFIX + CustomerMessages.Stage.DROP_OFF.name(), true),
                 p.getBoolean(ACKNOWLEDGE, true),
                 cards,
-                automation && DashAutomationStore.sendsMessages(context));
+                automation && DashAutomationStore.sendsMessages(context))
+                .withWishes(p.getBoolean(HOLIDAY_WISHES, true), java.time.LocalDate.now());
     }
 
     static String summary(Context context) {

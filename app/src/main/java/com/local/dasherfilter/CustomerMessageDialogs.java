@@ -114,6 +114,10 @@ final class CustomerMessageDialogs {
                 ? "\u201cYou're welcome!\u201d once per customer, only when their message is just a thank-you"
                 : "Answers a customer's thank-you (sent by Automate dash steps)"));
 
+        Switch wishesToggle = ui.toggle(body, "Holiday wishes", CustomerMessageStore.holidayWishes(activity));
+        wishesToggle.setText(ui.twoLines("Holiday wishes", "\u201cMerry Christmas!\u201d and the like on the day, once "
+                + "in each customer's chat"));
+
         Switch emojiToggle = ui.toggle(body, "Food & situation emojis",
                 CustomerMessageStore.includeEmoji(activity));
 
@@ -151,7 +155,8 @@ final class CustomerMessageDialogs {
                     true, selectedTone[0], emojiToggle.isChecked(),
                     signOffInput.getText() == null ? "" : signOffInput.getText().toString(),
                     greetingToggle.isChecked(), waitToggle.isChecked(),
-                    onWayToggle.isChecked(), dropOffToggle.isChecked(), acknowledgeToggle.isChecked());
+                    onWayToggle.isChecked(), dropOffToggle.isChecked(), acknowledgeToggle.isChecked())
+                    .withWishes(wishesToggle.isChecked(), java.time.LocalDate.now());
             CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
             int hour = CustomerMessages.currentLocalHour();
             java.util.Set<String> used = new java.util.LinkedHashSet<>();
@@ -193,6 +198,7 @@ final class CustomerMessageDialogs {
             toneRow.addView(btn, lp);
         }
 
+        wishesToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         emojiToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         acknowledgeToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         greetingToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
@@ -237,6 +243,7 @@ final class CustomerMessageDialogs {
                     CustomerMessageStore.setStageEnabled(activity, CustomerMessages.Stage.DROP_OFF,
                             dropOffToggle.isChecked());
                     CustomerMessageStore.setReplyToThanks(activity, thanksToggle.isChecked());
+                    CustomerMessageStore.setHolidayWishes(activity, wishesToggle.isChecked());
                     CustomerMessageStore.setIncludeEmoji(activity, emojiToggle.isChecked());
                     CustomerMessageStore.setDasherName(activity,
                             signOffInput.getText() == null ? "" : signOffInput.getText().toString());

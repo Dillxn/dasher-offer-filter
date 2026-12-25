@@ -149,7 +149,9 @@ final class Consent {
     // 2026: "that tap is not consequential despite its shallow appearance"). The Terms and the notice say it.
     // 64 (0.7.51): and the Continue Dasher shows right after it (the owner, 24 December 2026: "use your best judgment. my
     // fast guess is yes"). The Terms say it; the short points stay.
-    static final int VERSION = 64;
+    // 65 (0.7.53): an update may install mid-dash, between orders, and messages may wish a holiday (the owner, 24 December
+    // 2026: "even mid-dash"; "add some holiday intelligence"). The Terms and Privacy say it; the short points stay.
+    static final int VERSION = 65;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
