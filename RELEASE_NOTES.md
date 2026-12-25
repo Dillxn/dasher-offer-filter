@@ -1,3 +1,7 @@
+## 0.7.58 — A thank-you is answered as soon as Dasher is back
+
+Version 0.7.58 (code 250) answers the owner, 25 December 2026 (UTC): "a you're welcome just missed". The thank-you was recognised, but nothing of Dasher was read for the 14 seconds until the owner opened the chat; most likely another app was in front. The reply now starts when Dasher comes back, not up to 1.5 seconds later, and the report says what a reply waited for. An app restart during an order (an update) also forgot which chats had the holiday wish: after one, only a chat's first message says it.
+
 ## 0.7.57 — Updates ask as soon as a dash ends
 
 Version 0.7.57 (code 249): the owner's phone was still on 0.7.54 at 02:37 UTC on 25 December 2026, with 0.7.55 out since 01:10 and a dash's end at 01:25. After a dash only Android's background jobs asked for an update, as late as Android liked; that this is what held it is likely, not shown, since reports said nothing of updates. Now the app asks 5 seconds after a dash ends and when Dasher shows its home before one, and each report says where updates stand (the Privacy text says so). The notice stays 66.

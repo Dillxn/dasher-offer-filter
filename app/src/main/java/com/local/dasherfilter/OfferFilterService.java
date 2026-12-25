@@ -2206,6 +2206,8 @@ public final class OfferFilterService extends AccessibilityService {
         // The messages that went before the restart (0.7.31): none goes twice because the app was updated.
         if (CustomerMessageStore.tracking(this)
                 && messageTracker.restore(MessageLedgerStore.load(this), SystemClock.uptimeMillis())) {
+            // Whom a holiday wish went to was in memory only: until known again, only a chat's first message has one (0.7.58).
+            wishedChats.put("", SystemClock.uptimeMillis());
             loggedPickupLeg = messageTracker.pickupLeg();
             DiagnosticLog.log(this, "messages", "the app restarted during a delivery: which messages went is known");
         }
@@ -5548,7 +5550,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // You are in the chat yourself: their thanks is yours to answer.
         if (messageSend == null && chatInFront(now) && userTapAt > due.at) {
-            dropThanks("you opened a chat yourself");
+            dropThanks("you opened a chat yourself" + (due.waits.isEmpty() ? "" : "; it waited: " + due.waits));
             return;
         }
         scanner.postDelayed(thanksTick, THANKS_LOOK_MS);
@@ -13534,6 +13536,12 @@ public final class OfferFilterService extends AccessibilityService {
             return tooBigToRead(scan);
         }
         sceneLabels = scan.text;
+        // Dasher is back in front with a thank-you to answer (0.7.58): looked at now, not at the next tick.
+        if (thanksDue != null && thanksDue.waits.equals("Dasher is not in front") && messageSend == null) {
+            thanksDue.waits = "Dasher just came back";
+            scanner.removeCallbacks(thanksTick);
+            scanner.postDelayed(thanksTick, 150L);
+        }
         noteNameTrail(scan.text, now);
         noteStepTrail(scan.text, now);
         notePickupConfirm(scan.text);

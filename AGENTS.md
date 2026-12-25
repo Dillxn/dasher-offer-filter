@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.58 (24 December 2026): thank-you after a restart
+
+- What is kept in memory only (`wishedChats`, `thanked`, `earlierCustomers`) is gone after an update in the middle of an order: decide for the case where it is unknown.
+
 # 0.7.57 (24 December 2026): updates at a dash's end
 
 - `Updater.dashOver` asks at once; every report has an `Updates:` line. Read it before guessing why a phone is on an old version.
