@@ -2297,6 +2297,7 @@ public final class OfferFilterService extends AccessibilityService {
                 ChatControlMemory.INSTANCE.noteTap(click.source, at);
                 armNameTrail(event, click.source, at);
                 noteStepTap(event, click.source, at);
+                noteItemCheck(event, click.source, at);
             }
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
@@ -2734,6 +2735,67 @@ public final class OfferFilterService extends AccessibilityService {
     private long confirmTappedAt = -1;
     private static final long CONFIRM_NEXT_MS = 15_000L;
 
+    /**
+     * Your own tap that ended Dasher's item check (0.7.56), -1 for none; and, before it, when Dasher's list of pickup
+     * steps was last read and whether Confirm pickup stood on it already (then its standing there proves nothing).
+     */
+    private long itemCheckAt = -1;
+    private long stepsSeenAt = -1;
+    private boolean stepsOffered;
+
+    /** Main thread: see {@link PickupConfirm#endsItemCheck}. */
+    private void noteItemCheck(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
+        String id;
+        try {
+            id = source == null ? null : source.getViewIdResourceName();
+        } catch (RuntimeException gone) {
+            id = null;
+        }
+        CharSequence words = event.getContentDescription();
+        if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
+        boolean ends = PickupConfirm.endsItemCheck(id, words);
+        scanner.post(() -> {
+            itemCheckAt = ends && !stopped && messageTracker.isActive() && DashAutomationStore.enabled(this)
+                    && stepsSeenAt >= 0 && !stepsOffered && at - stepsSeenAt < 15 * 60_000L ? at : -1;
+        });
+    }
+
+    /**
+     * Automate dash steps, behind your own finished item check and no tap of yours since: the Confirm pickup Dasher then
+     * offers on its list of steps, where it had not. Tapped once, on any order: the check was this one's.
+     *
+     * @return true when it looks again by itself soon
+     */
+    private boolean confirmItems(List<String> labels, long now) {
+        if (itemCheckAt < 0) return false;
+        boolean onward = false;
+        if (labels != null) for (String label : labels) if (label != null && label.trim().equalsIgnoreCase("Directions")) onward = true;
+        if (onward || now - itemCheckAt > CONFIRM_NEXT_MS || userTapAt > itemCheckAt + 100L) {
+            itemCheckAt = -1;
+            return false;
+        }
+        AccessibilityNodeInfo control = null;
+        if (!PickupConfirm.afterItemCheck(labels)) {
+            confirmShownAt = -1;
+        } else {
+            if (confirmShownAt < 0) confirmShownAt = now;
+            if (now - confirmShownAt >= CONFIRM_SETTLE_MS) control = confirmControl(false);
+        }
+        if (control != null) {
+            itemCheckAt = -1;
+            stepsSeenAt = -1;
+            confirmShownAt = -1;
+            String leg = messageTracker.legKey();
+            confirmDoneLeg = leg;
+            if (tapPickupMove(control, "confirm pickup after your item check", now)) {
+                confirmTappedLeg = leg;
+                confirmTappedAt = now;
+            }
+        }
+        dashFlowSoon(now);
+        return true;
+    }
+
     private boolean atPickupAlone() {
         return messageTracker.isActive() && !messageTracker.isStacked() && !messageTracker.headingToStore()
                 && !messageTracker.hasLeftPickup() && DashAutomationStore.enabled(this);
@@ -2748,6 +2810,10 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Scanner thread, each read: whether Dasher asked for the receipt's photo, and offered the button before it. */
     private void notePickupConfirm(List<String> labels) {
+        if (itemCheckAt < 0 && PickupConfirm.stepsList(labels)) {
+            stepsSeenAt = SystemClock.uptimeMillis();
+            stepsOffered = PickupConfirm.offers(labels);
+        }
         boolean asks = PickupConfirm.asksReceiptPhoto(labels);
         boolean offers = PickupConfirm.offers(labels);
         if ((!asks && !offers) || !atPickupAlone()) return;
@@ -5036,6 +5102,8 @@ public final class OfferFilterService extends AccessibilityService {
             }
             noteGate(gate.why);
             if (gate.verdict == DashDecision.Verdict.WAIT && situation.userActive()) {
+                // Your tap is the finished item check itself (0.7.56): what follows it does not wait for it.
+                if (gate.userOnly && confirmItems(labels, now)) return;
                 // The moment the wait after your tap ends, not at the next timed look (0.7.34).
                 scanner.removeCallbacks(dashFlowTick);
                 dashFlowScheduled = true;
@@ -5074,7 +5142,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (step == null) {
             nameWaitStage = null;
-            if (confirmPickup(labels, now)) return;
+            if (confirmItems(labels, now) || confirmPickup(labels, now)) return;
             moveOn(now);
             scheduleDashFlow(now);
             return;

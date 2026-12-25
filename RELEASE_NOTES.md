@@ -1,3 +1,7 @@
+## 0.7.56 — Confirm pickup after your item check
+
+Version 0.7.56 (code 248): on three pickups of 24 December 2026 the owner finished Dasher's item check and then had to tap Confirm pickup once more, 2 to 5 seconds later. Asked whether the app should do that tap, on orders with more than one customer too: "probably". It now does, once, only when their own tap ended the item check (its Submit or Confirm pickup), the list of pickup steps had no Confirm pickup before it and has it now, no photo is on that list, and they have tapped nothing since. The item check itself, photos and Start pickup stay the owner's. Notice 66; the Terms say it.
+
 ## 0.7.55 — One Merry Christmas per customer
 
 Version 0.7.55 (code 247) answers the owner, 24 December 2026: "it just sent merry Christmas twice to a customer". An add-on order's hello was never recorded as sent, so that customer's next message counted as their first: a second "Hi", and since 0.7.53 a second wish. So did the second customer's of an offer for two. And a thank-you's reply said the wish whatever the chat already had. Each hello now counts for the customer it went to, and every message is checked just before it is typed: a chat that has the wish does not get another. After one in a chat that named no one, only a hello may say it.

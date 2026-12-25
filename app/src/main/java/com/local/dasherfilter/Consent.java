@@ -151,7 +151,9 @@ final class Consent {
     // fast guess is yes"). The Terms say it; the short points stay.
     // 65 (0.7.53): an update may install mid-dash, between orders, and messages may wish a holiday (the owner, 24 December
     // 2026: "even mid-dash"; "add some holiday intelligence"). The Terms and Privacy say it; the short points stay.
-    static final int VERSION = 65;
+    // 66 (0.7.56): Confirm pickup also after your own finished item check, on any order (the owner, 24 December 2026:
+    // "probably"). The Terms and the notice say it.
+    static final int VERSION = 66;
     static final String PREFS = "consent";
     static final String ACCEPTED_VERSION = "accepted_version";
     static final String ACCEPTED_AT = "accepted_at";
@@ -178,7 +180,7 @@ final class Consent {
                 + "turn offer sound down and keep your unlocked screen on during a dash. Auto-accept is off unless you "
                 + "turn it on in Settings. So is Automate dash steps, which sends your customer messages, "
                 + "answers a customer's thank-you and taps Dasher's Directions, Arrived at store and, "
-                + "after your receipt photo, Confirm pickup. Your touch stops it."},
+                + "after your pickup steps, Confirm pickup. Your touch stops it."},
         {"On by default.", "Autopilot puts pay first. Scores are a percent of your best accept, the best offer "
                 + "you accepted. Its bar moves from " + FilterStore.BAR_MIN + "% to " + FilterStore.BAR_MAX + "% of "
                 + "that, lower for an acceptance-rate goal or after you accept an offer below it. Each offer you accept "

@@ -118,6 +118,8 @@ final class DashDecision {
         final String why;
         /** The directions alone keep a due hello waiting (the tracker notes it once). */
         final boolean helloBlockedByDirections;
+        /** Your last tap alone holds a step on the delivery screen (0.7.56). */
+        boolean userOnly;
 
         private Gate(Verdict verdict, String why, boolean helloBlockedByDirections) {
             this.verdict = verdict;
@@ -168,7 +170,11 @@ final class DashDecision {
         if (s.declining) return Gate.of(Verdict.WAIT, "an offer is being declined");
         if (!s.phoneReadable) return Gate.of(Verdict.WAIT, "the phone is locked or its screen is off");
         if (s.chatOrOfferShown) return Gate.of(Verdict.WAIT, "a chat, an offer or a confirmation is in front");
-        if (s.userActive()) return Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 3 s ago)");
+        if (s.userActive()) {
+            Gate yours = Gate.of(Verdict.WAIT, "you are using Dasher (your tap under 3 s ago)");
+            yours.userOnly = s.onRoute && !s.onDirections;
+            return yours;
+        }
         if (s.onDirections) {
             if (s.dueOverDirections && s.parked) {
                 return Gate.of(Verdict.GO_OVER_DIRECTIONS, "parked by GPS with Dasher's directions up");

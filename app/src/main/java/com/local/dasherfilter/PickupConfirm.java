@@ -60,6 +60,30 @@ final class PickupConfirm {
         return false;
     }
 
+    /**
+     * Your own tap that ends Dasher's item check (0.7.56; the owner, 24 December 2026, asked whether the app should tap
+     * the Confirm pickup behind it: "probably"): the item pages' main button, saying Submit or Confirm pickup.
+     */
+    static boolean endsItemCheck(String viewId, CharSequence words) {
+        return viewId != null && viewId.endsWith("btn_primary_action") && words != null
+                && (plain(words.toString()).equals("submit") || isLabel(words));
+    }
+
+    static boolean stepsList(List<String> labels) {
+        if (labels != null) for (String label : labels) if (plain(label).equals("pickup steps")) return true;
+        return false;
+    }
+
+    /** Dasher's list of pickup steps with Confirm pickup on it, and no photo on the list. */
+    static boolean afterItemCheck(List<String> labels) {
+        if (!stepsList(labels) || !screen(labels)) return false;
+        for (String label : labels) {
+            String plain = plain(label);
+            if (plain.contains("photo") || plain.contains("picture")) return false;
+        }
+        return true;
+    }
+
     static boolean offers(List<String> labels) {
         if (labels != null) for (String label : labels) if (isLabel(label)) return true;
         return false;
