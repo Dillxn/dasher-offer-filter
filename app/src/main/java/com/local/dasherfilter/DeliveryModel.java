@@ -362,6 +362,20 @@ final class DeliveryModel {
         return with(put(kept, order, null), current, acceptedDuring, arrivedLeg);
     }
 
+    /** A new order's hello went to its customer (0.7.55): their next message is not their first. */
+    DeliveryModel helloSent(String name, Set<String> emojis) {
+        DeliveryModel known = acknowledge(name);
+        String key = keyOf(name);
+        if (key.isEmpty()) return this;
+        if (key.equals(known.current.key)) {
+            return known.withCurrent(known.current.withLedger(known.current.ledger
+                    .with(Mark.SENT, CustomerMessages.Stage.GREETING).withEmojis(emojis)));
+        }
+        Order order = known.kept.get(key);
+        order = order.withLedger(order.ledger.with(Mark.SENT, CustomerMessages.Stage.GREETING).withEmojis(emojis));
+        return with(put(known.kept, order, null), known.current, acceptedDuring, arrivedLeg);
+    }
+
     /**
      * Dasher's screens now follow {@code name}'s order. An order with no name yet becomes theirs (joined with what was
      * known of them); a named one is kept for its own stop. Nothing of one customer's ledger reaches another's.

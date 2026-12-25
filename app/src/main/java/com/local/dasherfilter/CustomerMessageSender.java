@@ -268,6 +268,8 @@ final class CustomerMessageSender {
         final CustomerMessages.Stage stage;
         /** What is entered: {@link #written}, or for an automatic hello the same with the checked chat's name (0.7.26). */
         String text;
+        /** Whose chat this is, for the holiday wish said once in it (0.7.55): lower case, "" while no name is known. */
+        String wishKey = "";
         final String written;
         /**
          * A hello whose customer Dasher's delivery screen hides (0.7.27): the name its Current dash screen gave, "" for

@@ -2770,6 +2770,20 @@ final class CustomerMessages {
             manualStage = null;
         }
 
+        /** Customers, lower case, whose hello went by the chat's own name while Dasher's screens named no one (0.7.55). */
+        private final Set<String> helloedNames = new HashSet<>();
+
+        /** A new order's hello went to {@code name}: kept with their order. */
+        void newOrderHelloSent(String name, String sentText) {
+            if (active) model = model.helloSent(name, FoodEmoji.extractEmojis(sentText));
+        }
+
+        /** A hello went into the chat of each of {@code names}: their next message is not their first. */
+        void helloWentTo(java.util.Collection<String> names) {
+            if (!active) return;
+            for (String name : names) if (!name.isEmpty()) helloedNames.add(name.toLowerCase(Locale.US));
+        }
+
         String customerFirstName() {
             return customerFirstName;
         }
@@ -3115,6 +3129,7 @@ final class CustomerMessages {
             active = true;
             seed = Math.abs(uptimeMs / 1_000L);
             startedAt = uptimeMs;
+            helloedNames.clear();
             salt = new java.security.SecureRandom().nextLong();
         }
 
@@ -3169,7 +3184,8 @@ final class CustomerMessages {
                     ? etaText : "";
             return new DeliveryContext(customerFirstName, storeName, foodItems, dropoffStyle, liveEta,
                     stacked || model.acceptedDuring > 0, shopping, arrivedAtStore, activelyShopping, storeSaysNotReady, storeSaysBusy,
-                    waitMins, seed, led().sentAny(), led().sent(Stage.WAITING_UPDATE), led().emojis(),
+                    waitMins, seed, led().sentAny()
+                            || helloedNames.contains(customerFirstName.toLowerCase(Locale.US)), led().sent(Stage.WAITING_UPDATE), led().emojis(),
                     lastProximity, nextStop, led().namedStore());
         }
     }

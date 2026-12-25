@@ -5422,8 +5422,11 @@ public final class OfferFilterService extends AccessibilityService {
         String key = name.toLowerCase(Locale.US);
         Long before = thanked.get(key);
         if (before != null && now - before < (key.isEmpty() ? 20 * 60_000L : THANKED_FOR_MS)) return;
-        if (reply != null && sendThanksReply(reply, ThankYou.reply(config, !messageTracker.isActive(),
-                CustomerMessages.currentLocalHour(), wished, wishOnly))) {
+        String answer = ThankYou.reply(config, !messageTracker.isActive(), CustomerMessages.currentLocalHour(), wished,
+                wishOnly);
+        if (wished(key, false, now)) answer = Holiday.without(answer);
+        if (reply != null && sendThanksReply(reply, answer)) {
+            if (Holiday.saidIn(answer)) wishedChats.put(key, now);
             thanked.put(key, now);
             dropThanks("");
             DashSummary.dashStep(this, "reply to a thank-you: sent by the notification's Reply", false);
@@ -7808,6 +7811,13 @@ public final class OfferFilterService extends AccessibilityService {
                                 ? session.recipient : !session.dashName.isEmpty() ? session.dashName : title.counts.endsWith(",person") ? title.person
                                         : session.chooserPerson);
                     }
+                    session.wishKey = (!session.recipient.isEmpty() ? session.recipient : !session.dashName.isEmpty()
+                            ? session.dashName : title.counts.endsWith(",person") ? title.person
+                            : session.chooserPerson).toLowerCase(Locale.US);
+                    if (Holiday.saidIn(session.text) && wished(session.wishKey, session.stage == CustomerMessages.Stage.GREETING, now)) {
+                        session.text = Holiday.without(session.text);
+                        DiagnosticLog.log(this, "messages", "the holiday wish is left out: this chat has it");
+                    }
                     DiagnosticLog.log(this, "messages", "customer message: chat checked: its title " + title.why
                             + " (" + title.counts + ")");
                 }
@@ -8454,16 +8464,33 @@ public final class OfferFilterService extends AccessibilityService {
         }
     }
 
+    /** Chats with a holiday wish of the app's (0.7.55): the customer, lower case, "" for one unnamed; in memory only. */
+    private final java.util.Map<String, Long> wishedChats = new java.util.HashMap<>();
+
+    /**
+     * Whether {@code who}'s chat already has the wish. Unsure, it is left out: said once too few is better than twice. So
+     * after one in a chat that named no one, only a hello, a chat's first message, says it.
+     */
+    private boolean wished(String who, boolean hello, long now) {
+        Long named = who.isEmpty() ? null : wishedChats.get(who);
+        Long unnamed = wishedChats.get("");
+        return (named != null && now - named < THANKED_FOR_MS) || (!hello && (who.isEmpty() || (unnamed != null
+                && now - unnamed < THANKED_FOR_MS)));
+    }
+
     /** Records a successful Send tap immediately and either finishes in place or un-navigates back to the route. */
     private void onMessageSentTapped(CustomerMessageSender.Session session, long now) {
         clearTransientClipboard(session);
         if (!session.newOrder) messageTracker.markSent(session.stage, session.text, now);
+        else if (!session.thanks) messageTracker.newOrderHelloSent(session.recipient, session.text);
+        if (Holiday.saidIn(session.text)) wishedChats.put(session.wishKey, now);
         if (session.thanks) thanksEnded(session, true, "");
         if (session.nameless && !session.chatPerson.isEmpty()) session.greeted.add(session.chatPerson);
         if (session.nameless && !session.chooserPerson.isEmpty()) session.greeted.add(session.chooserPerson);
         if (session.legChat && !session.recipient.isEmpty()) {
             session.greeted.add(session.recipient.toLowerCase(Locale.US));
         }
+        if (session.stage == CustomerMessages.Stage.GREETING) messageTracker.helloWentTo(session.greeted);
         if (session.legChat && session.stage == CustomerMessages.Stage.ARRIVED) {
             if (!messageTracker.legKey().equals(hereToldLeg)) hereTold.clear();
             hereToldLeg = messageTracker.legKey();

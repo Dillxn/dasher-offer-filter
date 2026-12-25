@@ -1,3 +1,9 @@
+## 0.7.55 — One Merry Christmas per customer
+
+Version 0.7.55 (code 247) answers the owner, 24 December 2026: "it just sent merry Christmas twice to a customer". An add-on order's hello was never recorded as sent, so that customer's next message counted as their first: a second "Hi", and since 0.7.53 a second wish. So did the second customer's of an offer for two. And a thank-you's reply said the wish whatever the chat already had. Each hello now counts for the customer it went to, and every message is checked just before it is typed: a chat that has the wish does not get another. After one in a chat that named no one, only a hello may say it.
+
+The Terms say so; the notice is not shown again.
+
 ## 0.7.54 — Updates between orders, working
 
 Version 0.7.54 (code 246) finishes 0.7.53. Its APK did not carry the number of its first-run notice: the release build makes the app with its own script, which left the placeholder in the manifest, so an update could never be told apart from one with a new notice and always waited for the dash's end. The script now fills it, and publishing stops if a signed APK does not carry it. No notice, Terms or Privacy change.

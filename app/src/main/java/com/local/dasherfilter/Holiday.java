@@ -77,6 +77,33 @@ enum Holiday {
         return this == NONE ? "" : words + (formal ? "." : "!") + (emojiOn ? " " + emoji : "");
     }
 
+    /** Any holiday's wish as a message of the app's carries it, with its emoji. */
+    private static final Pattern ANY_WISH;
+    static {
+        StringBuilder all = new StringBuilder();
+        for (Holiday day : values()) {
+            if (day == NONE) continue;
+            all.append(all.length() == 0 ? "" : "|").append(Pattern.quote(day.words)).append("(?: to you too)?[.!](?: ")
+                    .append(Pattern.quote(day.emoji)).append(")?");
+        }
+        ANY_WISH = Pattern.compile("(?:" + all + ")");
+    }
+
+    /** Whether a message of the app's says a holiday wish. */
+    static boolean saidIn(String message) {
+        return message != null && ANY_WISH.matcher(message).find();
+    }
+
+    /**
+     * {@code message} without its wish, for a chat that already has one (0.7.55, the owner: "it just sent merry Christmas
+     * twice to a customer"). A message that was only the wish says thank you instead.
+     */
+    static String without(String message) {
+        if (!saidIn(message)) return message;
+        String rest = ANY_WISH.matcher(message).replaceAll("").replaceAll(" {2,}", " ").trim();
+        return rest.isEmpty() ? message.contains("!") ? "Thank you!" : "Thank you." : rest;
+    }
+
     /** A message's opening hello, with the emoji after it. */
     private static final Pattern HELLO = Pattern.compile("^((?:Hi|Hey|Hello|Morning|Good \\p{L}+)(?: [^.!]{1,24})?[.!])"
             + "(?: (?:\uD83D\uDC4B|\uD83C\uDF19|\uD83D\uDCCD))?(?= )");
