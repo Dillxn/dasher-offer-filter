@@ -20,6 +20,9 @@ key_store_pass="${OFFER_FILTER_KEYSTORE_PASS_SPEC:-pass:android}"
 key_pass="${OFFER_FILTER_KEY_PASS_SPEC:-pass:android}"
 version="$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)"
 code="$(sed -n 's/.*versionCode \([0-9][0-9]*\).*/\1/p' app/build.gradle)"
+# The first-run notice's version, which Gradle puts in the manifest too (app/build.gradle, 0.7.54).
+notice="$(sed -n 's/.*static final int VERSION = \([0-9][0-9]*\);.*/\1/p' app/src/main/java/com/local/dasherfilter/Consent.java)"
+[[ "$notice" =~ ^[0-9]+$ ]] || { echo 'No notice version' >&2; exit 1; }
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[0-9]+$ ]] || { echo 'Invalid app version' >&2; exit 1; }
 for command in "$tools/aapt2" "$tools/d8" "$tools/zipalign" "$tools/apksigner" "$JAVA_HOME/bin/javac"; do
     [[ -x "$command" ]] || { echo "Missing build tool: $command" >&2; exit 1; }
@@ -32,7 +35,9 @@ rm -rf "$work"
 mkdir -p "$work/compiled" "$work/generated" "$work/classes" "$work/dex" "$(dirname "$output")"
 "$tools/aapt2" compile --dir app/src/main/res -o "$work/compiled"
 flat_files=(); while IFS= read -r -d '' file; do flat_files+=("$file"); done < <(find "$work/compiled" -type f -name '*.flat' -print0)
-"$tools/aapt2" link -o "$work/unsigned.apk" --java "$work/generated" --manifest app/src/main/AndroidManifest.xml -I "$platform" --min-sdk-version 35 --target-sdk-version 35 --version-code "$code" --version-name "$version" --auto-add-overlay -R "${flat_files[@]}"
+sed "s/\${notice}/$notice/" app/src/main/AndroidManifest.xml > "$work/AndroidManifest.xml"
+if grep -q '\${' "$work/AndroidManifest.xml"; then echo 'Unfilled placeholder in the manifest' >&2; exit 1; fi
+"$tools/aapt2" link -o "$work/unsigned.apk" --java "$work/generated" --manifest "$work/AndroidManifest.xml" -I "$platform" --min-sdk-version 35 --target-sdk-version 35 --version-code "$code" --version-name "$version" --auto-add-overlay -R "${flat_files[@]}"
 sources=(); while IFS= read -r -d '' file; do sources+=("$file"); done < <(find app/src/main/java "$work/generated" -type f -name '*.java' -print0)
 "$JAVA_HOME/bin/javac" -source 17 -target 17 -classpath "$platform" -d "$work/classes" "${sources[@]}"
 classes=(); while IFS= read -r -d '' file; do classes+=("$file"); done < <(find "$work/classes" -type f -name '*.class' -print0)

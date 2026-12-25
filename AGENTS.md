@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.54 (24 December 2026): the release build is not Gradle's
+
+- `build-local.sh` builds the APK that ships; Gradle builds only what tests and lint see. Anything new in `build.gradle` or the manifest must be done in both, and checked in the signed APK (`publish-repo-feed.py` checks NOTICE).
+
 # 0.7.53 (24 December 2026): updates between orders, holiday wishes
 
 - A release reaches the owner mid-dash only if `Consent.VERSION` is unchanged: a bump makes it wait for the dash's end (`Updater.sameNotice`, from the manifest's NOTICE meta-data that build.gradle fills from Consent.java). Do not bump for a plain fix.

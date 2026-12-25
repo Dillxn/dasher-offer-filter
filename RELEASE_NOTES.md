@@ -1,3 +1,7 @@
+## 0.7.54 — Updates between orders, working
+
+Version 0.7.54 (code 246) finishes 0.7.53. Its APK did not carry the number of its first-run notice: the release build makes the app with its own script, which left the placeholder in the manifest, so an update could never be told apart from one with a new notice and always waited for the dash's end. The script now fills it, and publishing stops if a signed APK does not carry it. No notice, Terms or Privacy change.
+
 ## 0.7.53 — Updates between orders, and holiday wishes
 
 Version 0.7.53 (code 245) answers the owner on Christmas Eve 2026: "make sure that offer filter is updating as these fixes are being pushed, even mid-dash", and "add some holiday intelligence".

@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.54: the release build left out what 0.7.53 needs to install between orders.
+        release("0.7.54", "Updates between orders now work: the last version could not tell when one was safe to install.");
         // 0.7.53 (the owner, Christmas Eve 2026: "even mid-dash"; "add some holiday intelligence").
         release("0.7.53", "Updates now install between orders during a dash, and messages wish customers a happy holiday "
                 + "on the day.");

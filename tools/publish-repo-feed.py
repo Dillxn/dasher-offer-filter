@@ -59,6 +59,13 @@ def main():
     if f"package: name='{PACKAGE}' versionCode='{code}' versionName='{version}'" not in badging:
         raise ValueError('APK package/embedded version disagrees with app/build.gradle')
 
+    # An installed app reads this to know whether the update may install mid-dash (0.7.53 shipped it unfilled).
+    notice = re.search(r'static final int VERSION = (\d+);',
+                       (ROOT / 'app/src/main/java/com/local/dasherfilter/Consent.java').read_text()).group(1)
+    tree = run(str(sdk / 'aapt2'), 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml')
+    if not re.search(r'dasherfilter\.NOTICE"[^\n]*\n[^\n]*:value\(0x01010024\)=' + notice + r'\s*(?:\n|$)', tree):
+        raise ValueError(f'The APK does not carry its notice version {notice}')
+
     # Check the other channel freshly with the app's actual transport and APK verification. A stale local
     # manifest cannot authorize reusing a code already served by the retired full Render build.
     run('python3', str(ROOT / 'tools/verify_channel.py'))
