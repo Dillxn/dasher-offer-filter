@@ -445,6 +445,8 @@ final class CustomerMessageSender {
         boolean legChat;
         /** The reply to a customer's thank-you (0.7.45): no step of the delivery, so nothing of it is marked. */
         boolean thanks;
+        /** The message after a finished drop-off (0.7.63): to a customer the delivery is already past, so it marks nothing. */
+        boolean delivered;
         /** "I'm at the store" from Dasher's list of orders to pick up there: true for these, or for all it is for. */
         java.util.Set<String> hereFor = java.util.Collections.emptySet();
         boolean hereForAll;

@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.63 (25 December 2026): after the drop-off, the note after Arrived at store
+
+- `DropOff.finishing` then `DropOff.over`: only both together mean delivered. The message is made while Dasher still shows that drop-off (`Tracker.delivered`), since the tracker is on the next customer, or cleared, when it goes. `Session.delivered` marks nothing of the delivery under way. Unproven: whether Dasher's chat list still holds a finished delivery's chat; read "drop-off message" and "by Current dash, stuck" in the next report before changing the way in.
+- `ArrivedSheet`: Got it alone, only within 90 s of Arrived at store. Any other button on such a sheet is the owner's.
+- After the app's own taps a read may be stale: `pickupControl` refreshes each node, and `confirmListNow` asks Dasher afresh. "yours after ... s; the app saw ..." says why a Confirm pickup was missed.
+- `legHelloTo`: whom this pickup's hello went to. A nameless arrived message at that pickup must find that name in the title.
+
 # 0.7.62 (25 December 2026): the wait update by itself, Confirm pickup, Seal bag
 
 - `DashDecision.waitDue` decides "still waiting"; `Tracker.noteHandover` (Start pickup, the pickup steps list, the camera) ends the wait. It never says "still waiting" with the order in hand.

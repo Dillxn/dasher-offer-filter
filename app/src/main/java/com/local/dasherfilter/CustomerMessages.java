@@ -2462,7 +2462,8 @@ final class CustomerMessages {
                         // after I confirmed pickup").
                         if (auto == Stage.ARRIVED && !lastScreenAtStore) return null;
                         target = auto;
-                    } else if ((target == Stage.ON_THE_WAY || target == Stage.WAITING_UPDATE)
+                    } else if ((target == Stage.ON_THE_WAY || target == Stage.WAITING_UPDATE
+                            || target == Stage.DROP_OFF)
                             && !led().gaveUp(target)) {
                         return null;
                     }
@@ -2621,6 +2622,11 @@ final class CustomerMessages {
             Prompt built = buildPrompt(stage, unnamed ? context.withoutName() : context, config, hourOfDay, 0, false);
             return new Prompt(stage, built.badge, built.contextHint, built.message, built.variantIndex,
                     built.variantCount, false, customerFirstName);
+        }
+
+        /** What a finished drop-off's message says (0.7.63), made while Dasher still shows that drop-off; null if sent. */
+        Prompt delivered(long uptimeMs, int hourOfDay, CustomerMessageStore.Config config) {
+            return led().sent(Stage.DROP_OFF) ? null : stepPrompt(Stage.DROP_OFF, uptimeMs, hourOfDay, config);
         }
 
         /** What the last {@link #autoStep} looked at and chose (0.7.13), for the reports; null before any. */

@@ -109,7 +109,7 @@ final class CustomerMessageDialogs {
 
         Switch dropOffToggle = ui.toggle(body, "Drop-off",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
-        dropOffToggle.setText(ui.twoLines("Drop-off", "Near the customer's destination, tailored for door vs hand-off"));
+        dropOffToggle.setText(ui.twoLines("Drop-off", "Tailored for door vs hand-off; with Automate dash steps, by itself once the drop-off is over"));
 
         Switch thanksToggle = ui.toggle(body, "Reply to thank-yous", CustomerMessageStore.replyToThanks(activity));
         thanksToggle.setText(ui.twoLines("Reply to thank-yous", automating

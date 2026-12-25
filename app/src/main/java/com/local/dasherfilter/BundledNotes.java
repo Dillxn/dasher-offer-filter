@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.63 (the owner, 25 December 2026: "missed drop off message which should happen post drop off").
+        release("0.7.63", "A delivered message goes by itself after the drop-off. Dasher's note after Arrived at store is closed for you.");
         // 0.7.62 (the owner, 25 December 2026: "it should behave like all the others"; "seal bag by social contract").
         release("0.7.62", "Still waiting goes by itself after 5 minutes at the store. New, off by default: Seal bag by social contract answers Verify items for you.");
         // 0.7.61 (the owner, 25 December 2026: "if it can't confirm the name it shouldn't send the message").
