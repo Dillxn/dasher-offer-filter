@@ -4723,7 +4723,7 @@ public final class OfferFilterService extends AccessibilityService {
             progressAt = readBeganAt >= 0 && readBeganAt <= now ? readBeganAt : now;
         }
         if (!atStore && CustomerMessages.isAtStoreScreen(labels)) atStoreDoubtSeed = messageTracker.deliverySeed();
-        if (!dasherFront.isEmpty()) {
+        if (!dasherFront.isEmpty() && !yourOwnPage(dasherFront)) {
             deliveryActivity = dasherFront;
             // When the read began (0.7.12): a window that opened during it is newer than what it read.
             deliveryReadAt = readBeganAt >= 0 && readBeganAt <= now ? readBeganAt : now;
@@ -4838,6 +4838,15 @@ public final class OfferFilterService extends AccessibilityService {
     private long otherActivityNotedAt = -1;
 
     /**
+     * Dasher's help, its support photo and its unassign page (0.7.71): they name the order, so they read as the delivery
+     * screen, and the arrived message was tried over the owner's talk with support five times. Yours alone.
+     */
+    private static boolean yourOwnPage(String activity) {
+        return activity.startsWith("SelfHelp") || activity.startsWith("OrderSelfUnassign")
+                || activity.startsWith("DRSCPhotoCapture");
+    }
+
+    /**
      * Whether Dasher opened another activity of its own since its delivery screen was last read, and is on it now
      * (not its turn-by-turn directions).
      */
@@ -4845,7 +4854,9 @@ public final class OfferFilterService extends AccessibilityService {
         String front = dasherFront;
         long at = dasherFrontAt;
         if (front.isEmpty() || deliveryActivity.isEmpty() || at < 0 || at <= deliveryReadAt) return false;
-        if (now - at > OTHER_ACTIVITY_HOLD_MS || front.equals(deliveryActivity)) return false;
+        // Support can take longer than that: held while you are still tapping there (0.7.71).
+        long since = yourOwnPage(front) ? Math.max(at, userTapAt) : at;
+        if (now - since > OTHER_ACTIVITY_HOLD_MS || front.equals(deliveryActivity)) return false;
         if (directionsFront) return false;
         List<String> labels = sceneLabels;
         return labels == null || !DasherScene.showsNavigation(labels);
@@ -6085,6 +6096,12 @@ public final class OfferFilterService extends AccessibilityService {
             dropGiveUp("Dasher lists no chat of a finished delivery");
             return false;
         }
+        // On to another order with no notification of theirs (0.7.71): Dasher's list holds only the chats of the orders
+        // under way, and looking there held the next customer's hello back 6 s.
+        if (open == null && !idle) {
+            dropGiveUp("no way to their chat from the next order");
+            return false;
+        }
         due.tries++;
         dropBacks = 0;
         startSend(due.prompt, due.name, "", CustomerMessageStore.load(this), now, true, false);
@@ -6300,10 +6317,12 @@ public final class OfferFilterService extends AccessibilityService {
                 // You were first (0.7.67): how far off and how fast, so the report says what the app was waiting for.
                 customerNavLeg = "";
                 DeliveryLocation.Proximity at = deliveryLocation.current(this);
-                DashSummary.dashStep(this, "at the customer: directions left before the app did"
+                DashSummary.dashStep(this, "at the customer: directions left before the app did", true);
+                // Its figures (0.7.71): a step's own line has none.
+                DashTrace.outcome(System.currentTimeMillis(), "directions left before the app did"
                         + (at == null || !at.hasFix || !at.destinationKnown ? ", address not placed" : ", "
                         + Math.round(at.metersToDestination / 10) * 10 + " m away, "
-                        + (Float.isNaN(at.speedMps) ? "?" : Math.round(at.speedMps * 10) / 10.0) + " m/s"), true);
+                        + (Float.isNaN(at.speedMps) ? "?" : Math.round(at.speedMps * 10) / 10.0) + " m/s"));
             }
             return false;
         }
@@ -7502,6 +7521,13 @@ public final class OfferFilterService extends AccessibilityService {
     private static final long CHAT_READY_WITHIN_MS = 2_500L;
     private static final long CHAT_BOX_LATEST_MS = 8_000L;
 
+    /** Whether a control shows less than 16 dp of its height. */
+    private boolean cutOff(AccessibilityNodeInfo node) {
+        Rect shown = new Rect();
+        node.getBoundsInScreen(shown);
+        return shown.height() < 16 * getResources().getDisplayMetrics().density;
+    }
+
     private static String controlShape(AccessibilityNodeInfo node) {
         try {
             CharSequence id = node.getViewIdResourceName();
@@ -8055,7 +8081,9 @@ public final class OfferFilterService extends AccessibilityService {
             if (!pickup || directionsShown(withParts(scan))) return false;
             boolean way = !session.dashForced && hasChatWay(session, scan);
             // Its chat control is there and only not ready: that comes first (0.7.38).
-            if (!way && !session.dashForced && scan.chatNotReady != null && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
+            // Unless only its top edge shows (0.7.71): cut off by the screen's end, it never took a tap in any report.
+            if (!way && !session.dashForced && scan.chatNotReady != null && !cutOff(scan.chatNotReady)
+                    && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
             // acknowledgement. it's on the message screen"): the chat's own heading has it.
             if (way) {
@@ -9567,7 +9595,9 @@ public final class OfferFilterService extends AccessibilityService {
         if (session.thanks) thanksEnded(session, false, reason);
         if (session.delivered) dropEnded(session, false, reason, now);
         if (!session.beforeSend.isEmpty()) {
-            DashSummary.dashStep(this, "stopped in the checked chat: " + session.beforeSend, false);
+            DashSummary.dashStep(this, "stopped in the checked chat", false);
+            // A step's own line is cut at 80 characters.
+            DashTrace.outcome(System.currentTimeMillis(), "stopped in the checked chat: " + session.beforeSend);
         }
         DiagnosticLog.log(this, "messages", "customer message stopped: " + reason
                 + " (navTaps=" + session.navTaps + ",navDepth=" + session.navDepth

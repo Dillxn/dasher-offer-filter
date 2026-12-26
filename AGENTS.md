@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.71 (26 December 2026): your own pages in Dasher
+
+- `yourOwnPage` activities (SelfHelp, OrderSelfUnassign, DRSCPhotoCapture) never count as the delivery's activity, whatever their words read as. `DashSummary.dashStep` masks digits and cuts at 80 characters: figures go to `DashTrace.outcome`.
+
 # 0.7.70 (26 December 2026): the drop-off signature line
 
 - `Config.signature` ("" while off), added in `compose` for DROP_OFF only. Off by default, default words "Jesus Loves You!". It is the owner's text: never logged.

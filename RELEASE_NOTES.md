@@ -1,3 +1,12 @@
+## 0.7.71 — Nothing while you are in Dasher's help
+
+Version 0.7.71 (code 263), from the reports of the owner's dash of 26 December 2026 (0.7.70). Not yet seen on a phone.
+
+- Dasher's help and support pages name the order, so the app took them for the delivery screen and tried "I'm at the store" over them again and again. It now waits while Dasher's help, its support photo or its unassign page is in front, and goes on once you are back.
+- A drop-off message with no way to that customer's chat no longer opens Dasher's Current dash from the next order: only the orders under way are listed there, and it held the next hello back about 6 seconds.
+- The hello no longer waits 2.5 seconds for a Customer row of which only the top edge shows: it goes to Current dash at once.
+- The report keeps the figures of directions left before the app did, and all of what a stopped chat showed (both were cut short).
+
 ## 0.7.70 — A signature line under the drop-off message
 
 Version 0.7.70 (code 262). The owner, 26 December 2026: "add an off by default tagline / signature line toggle input for that message in the settings with default message "Jesus Loves You!"". Settings, Message style & stages, "Drop-off signature line": off until turned on; its words can be changed (80 characters at most) and go on a line of their own under the drop-off message, and no other message. The preview shows it.
