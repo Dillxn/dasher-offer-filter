@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.69 (the owner, 26 December 2026): one wording for handed over and left at the door.
+        release("0.7.69", "The drop-off message is now a thank-you, whether you hand the order over or leave it.");
         // 0.7.68 (report of 26 December 2026): the drop-off message reached the chat and did not send.
         release("0.7.68", "Reports now say what held a message up right before Send.");
         // 0.7.67 (the owner, 26 December 2026): the app waited for a standstill at the customer's.

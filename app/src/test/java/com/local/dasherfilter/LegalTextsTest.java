@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "25 December 2026";
+    static final String TERMS_EFFECTIVE = "26 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.7.67";
+    static final String TERMS_VERSION = "0.7.69";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);

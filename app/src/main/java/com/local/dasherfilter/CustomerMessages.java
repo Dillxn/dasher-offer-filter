@@ -1391,7 +1391,7 @@ final class CustomerMessages {
                 break;
             case DROP_OFF:
             default:
-                body = composeDropOff(c, tone, part, emojiOn, used, name, store, variant);
+                body = composeDropOff(c, tone, emojiOn, used, name, variant);
                 break;
         }
 
@@ -1705,57 +1705,19 @@ final class CustomerMessages {
         return said + end + etaClause + thanks;
     }
 
-    private static String composeDropOff(DeliveryContext c, CustomerMessageStore.Tone tone, DayPart part,
-                                         boolean emojiOn, Set<String> used, String name, String store, int variant) {
-        String orderPhrase = store.isEmpty() ? "Your order"
-                : (c.hasPriorMessage ? "Your order" : "Your " + store + " order");
-        String orderLower = store.isEmpty() ? "your order"
-                : (c.hasPriorMessage ? "your order" : "your " + store + " order");
-
-        // Use an unused order emoji only if no message has been sent yet; otherwise pick a neutral closing emoji
-        // (🚪 only when LEAVE_AT_DOOR is confirmed; never 😋 in case the order is non-food retail/pharmacy/pet).
-        String leadEmoji = !c.hasPriorMessage
-                ? takeOrderEmoji(c, emojiOn, used, false)
-                : (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR
-                        ? takeStageEmoji(emojiOn, used, "✨", "🙌", "🚪")
-                        : takeStageEmoji(emojiOn, used, "🙌", "✨"));
-        String emojiTail = leadEmoji.isEmpty() ? "" : " " + leadEmoji;
-        String farewell = farewellPhrase(tone, part, emojiOn, used, variant);
-        String opener = !c.hasPriorMessage && !name.isEmpty()
-                ? (tone == CustomerMessageStore.Tone.PROFESSIONAL ? "Hello " + name + ". " : "Hi " + name + "! ")
-                : "";
-
-        if (c.hasPriorMessage && c.dropoffStyle != DropoffStyle.HAND_TO_ME) {
-            boolean door = c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR;
-            String said = door ? variant == 0 ? "Left it at your door" : variant == 1 ? "It's at your door"
-                    : "All set, at your door" : variant == 0 ? "Delivered" : "Dropped off";
-            return said + (tone == CustomerMessageStore.Tone.PROFESSIONAL ? emojiTail + ". " : "!" + emojiTail + " ")
-                    + farewell;
-        }
-        if (c.dropoffStyle == DropoffStyle.LEAVE_AT_DOOR) {
-            if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return opener + "Left " + orderLower + " at your door" + emojiTail + ". " + farewell;
-            }
-            String lead = variant == 0
-                    ? opener + "Left " + orderLower + " at your door!" + emojiTail
-                    : variant == 1
-                    ? opener + orderPhrase + " is at your door!" + emojiTail
-                    : opener + "All set — at your door!" + emojiTail;
-            return lead + " " + farewell;
-        }
-        if (c.dropoffStyle == DropoffStyle.HAND_TO_ME) {
-            if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-                return "Thanks for ordering" + emojiTail + ". " + farewell;
-            }
-            return (variant == 0 ? "Thanks for ordering!" : "Great delivering to you!") + emojiTail + " " + farewell;
-        }
-        if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-            return opener + orderPhrase + " is delivered" + emojiTail + ". " + farewell;
-        }
-        String lead = variant == 0
-                ? opener + orderPhrase + " is delivered!" + emojiTail
-                : opener + "Dropped off " + orderLower + "!" + emojiTail;
-        return lead + " " + farewell;
+    /**
+     * After the drop-off, whether handed over or left (0.7.69; the owner: "shouldn't inform the customer I just dropped
+     * off their order if I handed it to them"): thanks alone, never where or how it was delivered.
+     */
+    private static String composeDropOff(DeliveryContext c, CustomerMessageStore.Tone tone, boolean emojiOn,
+                                         Set<String> used, String name, int variant) {
+        boolean formal = tone == CustomerMessageStore.Tone.PROFESSIONAL;
+        String opener = c.hasPriorMessage || name.isEmpty() ? "" : formal ? "Hello " + name + ". " : "Hi " + name + "! ";
+        if (formal) return opener + "Thank you. It was a pleasure delivering for you.";
+        String emoji = takeStageEmoji(emojiOn, used, "\uD83D\uDE4C", "\u2728");
+        return opener + (variant == 0 ? "Thank you! It was a pleasure delivering for you!"
+                : variant == 1 ? "Thanks so much! It was a pleasure delivering for you!"
+                : "Thank you! Happy to deliver for you!") + (emoji.isEmpty() ? "" : " " + emoji);
     }
 
     private static String joinEmoji(String first, String second) {
@@ -1798,27 +1760,6 @@ final class CustomerMessages {
             who = cased.toString();
         }
         return BARE_GREETING.matcher(message).replaceFirst("$1 " + Matcher.quoteReplacement(who));
-    }
-
-    private static String farewellPhrase(CustomerMessageStore.Tone tone, DayPart part, boolean emojiOn,
-                                         Set<String> used, int variant) {
-        String nightEmoji = part == DayPart.LATE_NIGHT ? takeStageEmoji(emojiOn, used, "🌙", "✨") : "";
-        if (tone == CustomerMessageStore.Tone.PROFESSIONAL) {
-            if (part == DayPart.MORNING) return "Have a great morning.";
-            if (part == DayPart.AFTERNOON) return "Have a great afternoon.";
-            if (part == DayPart.EVENING) return "Have a pleasant evening.";
-            return "Have a good night.";
-        }
-        if (part == DayPart.MORNING) {
-            return "Have a great morning!";
-        }
-        if (part == DayPart.AFTERNOON) {
-            return variant == 1 ? "Have a great afternoon!" : "Have a great day!";
-        }
-        if (part == DayPart.EVENING) {
-            return variant == 1 ? "Have a great evening!" : "Enjoy your evening!";
-        }
-        return "Have a good night!" + (nightEmoji.isEmpty() ? "" : " " + nightEmoji);
     }
 
     static String contextHint(Stage stage, DeliveryContext c, boolean emojiOn, int hourOfDay) {
