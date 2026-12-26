@@ -2301,7 +2301,10 @@ public final class OfferFilterService extends AccessibilityService {
                 noteStepTap(event, click.source, at);
                 noteItemCheck(event, click.source, at);
             }
-            if (click != null && dropOverAt >= 0) noteAfterDrop(event, click.source, at);
+            // Also a tap Android gives no control for (0.7.73): none was noted in the first reports.
+            if (dropOverAt >= 0 && !unread && isDasherPackage(event.getPackageName())) {
+                noteAfterDrop(event, click == null ? null : click.source, at);
+            }
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
         // during a peek leaves Dasher up.
@@ -4763,7 +4766,9 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // At the store before the GPS arrival step ran (0.6.96): kept as a problem, with the arrival watch's lines
         // before it, in the next report.
+        // Not when the app's own step tapped it just now (0.7.73).
         if (wasHeading && atStore && messageSend == null && dashFlowReady() && !messageTracker.arrivalAttempted()
+                && (ownArrivedAt < 0 || now - ownArrivedAt > 30_000L)
                 && !messageTracker.headingToStore()) {
             DiagnosticLog.log(this, "dashflow", "arrival by GPS had not started: store pin " + pinBefore
                     + "; last look " + (arrivalWaitLoggedAt < 0 ? "never" : (now - arrivalWaitLoggedAt) / 1000
@@ -8121,7 +8126,8 @@ public final class OfferFilterService extends AccessibilityService {
             boolean way = !session.dashForced && (hello ? hasReadyChat(session, scan) : hasChatWay(session, scan));
             // Its chat control is there and only not ready: that comes first (0.7.38).
             // Unless only its top edge shows (0.7.71): cut off by the screen's end, it never took a tap in any report.
-            if (!way && !session.dashForced && scan.chatNotReady != null && !cutOff(scan.chatNotReady)
+            // Not for the hello Dasher names nobody for (0.7.73): in no report since 0.7.43 did it come ready.
+            if (!way && !hello && !session.dashForced && scan.chatNotReady != null && !cutOff(scan.chatNotReady)
                     && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
             // acknowledgement. it's on the message screen"): the chat's own heading has it.
@@ -9526,6 +9532,9 @@ public final class OfferFilterService extends AccessibilityService {
         return true;
     }
 
+    /** When the app's own arrival step, with its tap on Arrived at store, last ended (scanner thread), or -1. */
+    private long ownArrivedAt = -1;
+
     private void completeMessageSend(String outcome) {
         if (messageSend != null && messageSend.arriving && messageSend.arrivedTaps > 0 && !outcome.equals("arrived")
                 && sceneLabels != null) {
@@ -9538,6 +9547,7 @@ public final class OfferFilterService extends AccessibilityService {
         stepEndedAt = SystemClock.uptimeMillis();
         clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
+        if (session.arriving && session.arrivedTaps > 0) ownArrivedAt = now;
         messageSend = null;
         messageSendWatched = false;
         messageSendTickScheduled = false;

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.73 (26 December 2026): the not-ready chat control, and the trace
+
+- `lookUpDashName`: a nameless hello does not wait for `chatNotReady`.
+- `DashTrace.keep`: every age and distance field must be in its key's pattern, or each read adds a line and step outcomes fall out (`l` was missing).
+
 # 0.7.72 (26 December 2026): the nameless hello's way
 
 - `lookUpDashName`: for a nameless hello only `hasReadyChat` counts as a way, never `chatButtonOffScreen` or a bare `customerRow`.

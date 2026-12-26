@@ -1,3 +1,12 @@
+## 0.7.73 — The hello's last wait, and a fuller log
+
+Version 0.7.73 (code 265), from the reports of the owner's dash of 26 December 2026 (0.7.72). Not yet seen on a phone.
+
+- The first hello no longer waits up to 2.5 seconds for a chat button that is on the delivery screen but takes no tap: no report since 0.7.43 shows it becoming ready, and the hello went by Dasher's Current dash. The name check in the chat is unchanged.
+- A dash's step results stay in its report: near-identical decision lines, one for every read of the screen, had pushed them out.
+- An arrival the app tapped itself is no longer also logged as yours.
+- Taps after a drop-off that Android gives no control for are noted too.
+
 ## 0.7.72 — A quicker first hello
 
 Version 0.7.72 (code 264), from the reports of the owner's dash of 26 December 2026 (0.7.71: hellos of 10.2 and 11.3 s, one after a failed first try). Not yet seen on a phone.

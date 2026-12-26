@@ -41,7 +41,7 @@ final class DashTrace {
 
     /** Keeps a decision's line, unless the last one had the same flags and choice (ages and distances aside). */
     static void keep(long at, String text) {
-        String key = text.replaceAll("[tuvwxyzms]-?\\d+", "");
+        String key = text.replaceAll("[tuvwxyzmsl]-?\\d+", "");
         synchronized (LINES) {
             if (key.equals(lastKey)) return;
             lastKey = key;
