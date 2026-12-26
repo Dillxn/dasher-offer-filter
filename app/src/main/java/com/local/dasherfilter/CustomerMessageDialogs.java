@@ -109,7 +109,20 @@ final class CustomerMessageDialogs {
 
         Switch dropOffToggle = ui.toggle(body, "Drop-off",
                 CustomerMessageStore.stageEnabled(activity, CustomerMessages.Stage.DROP_OFF));
-        dropOffToggle.setText(ui.twoLines("Drop-off", "Tailored for door vs hand-off; with Automate dash steps, by itself once the drop-off is over"));
+        dropOffToggle.setText(ui.twoLines("Drop-off", "A thank-you once the order is delivered; with Automate dash steps, by itself once the drop-off is over"));
+
+        Switch signatureToggle = ui.toggle(body, "Drop-off signature line", CustomerMessageStore.signatureOn(activity));
+        signatureToggle.setText(ui.twoLines("Drop-off signature line", "Your own words on a line under the drop-off message"));
+        EditText signatureInput = new EditText(activity);
+        signatureInput.setHint(CustomerMessageStore.DEFAULT_SIGNATURE);
+        signatureInput.setContentDescription("Drop-off signature line, your words");
+        signatureInput.setSingleLine(true);
+        signatureInput.setTextColor(ui.ink);
+        signatureInput.setHintTextColor(ui.inkMuted);
+        signatureInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(CustomerMessageStore.MAX_SIGNATURE_CHARS)});
+        signatureInput.setText(CustomerMessageStore.signature(activity));
+        signatureInput.setVisibility(signatureToggle.isChecked() ? View.VISIBLE : View.GONE);
+        body.addView(signatureInput, Ui.matchWidth());
 
         Switch thanksToggle = ui.toggle(body, "Reply to thank-yous", CustomerMessageStore.replyToThanks(activity));
         thanksToggle.setText(ui.twoLines("Reply to thank-yous", automating
@@ -158,7 +171,8 @@ final class CustomerMessageDialogs {
                     signOffInput.getText() == null ? "" : signOffInput.getText().toString(),
                     greetingToggle.isChecked(), waitToggle.isChecked(),
                     onWayToggle.isChecked(), dropOffToggle.isChecked(), acknowledgeToggle.isChecked())
-                    .withWishes(wishesToggle.isChecked(), java.time.LocalDate.now());
+                    .withWishes(wishesToggle.isChecked(), java.time.LocalDate.now())
+                    .withSignature(signatureToggle.isChecked(), signatureInput.getText().toString());
             CustomerMessages.DeliveryContext sample = CustomerMessages.DeliveryContext.sample();
             int hour = CustomerMessages.currentLocalHour();
             java.util.Set<String> used = new java.util.LinkedHashSet<>();
@@ -204,11 +218,17 @@ final class CustomerMessageDialogs {
         emojiToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         acknowledgeToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
         greetingToggle.setOnCheckedChangeListener((v, checked) -> refreshPreview.run());
-        signOffInput.addTextChangedListener(new TextWatcher() {
+        signatureToggle.setOnCheckedChangeListener((v, checked) -> {
+            signatureInput.setVisibility(checked ? View.VISIBLE : View.GONE);
+            refreshPreview.run();
+        });
+        TextWatcher typed = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) { refreshPreview.run(); }
-        });
+        };
+        signOffInput.addTextChangedListener(typed);
+        signatureInput.addTextChangedListener(typed);
 
         LinearLayout previewBox = ui.column();
         previewBox.setBackground(ui.rounded(ui.selectionWash, ui.border, 12));
@@ -246,6 +266,8 @@ final class CustomerMessageDialogs {
                             dropOffToggle.isChecked());
                     CustomerMessageStore.setReplyToThanks(activity, thanksToggle.isChecked());
                     CustomerMessageStore.setHolidayWishes(activity, wishesToggle.isChecked());
+                    CustomerMessageStore.setSignature(activity, signatureToggle.isChecked(),
+                            signatureInput.getText().toString());
                     CustomerMessageStore.setIncludeEmoji(activity, emojiToggle.isChecked());
                     CustomerMessageStore.setDasherName(activity,
                             signOffInput.getText() == null ? "" : signOffInput.getText().toString());

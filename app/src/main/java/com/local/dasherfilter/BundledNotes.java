@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.70 (the owner, 26 December 2026): off by default.
+        release("0.7.70", "New: your own signature line under the drop-off message, in Settings, Message style & stages.");
         // 0.7.69 (the owner, 26 December 2026): one wording for handed over and left at the door.
         release("0.7.69", "The drop-off message is now a thank-you, whether you hand the order over or leave it.");
         // 0.7.68 (report of 26 December 2026): the drop-off message reached the chat and did not send.

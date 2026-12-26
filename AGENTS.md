@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.70 (26 December 2026): the drop-off signature line
+
+- `Config.signature` ("" while off), added in `compose` for DROP_OFF only. Off by default, default words "Jesus Loves You!". It is the owner's text: never logged.
+
 # 0.7.69 (26 December 2026): the drop-off message
 
 - `composeDropOff` says thanks only: never "dropped off", "at your door" or "delivered", as the order may have been handed over.

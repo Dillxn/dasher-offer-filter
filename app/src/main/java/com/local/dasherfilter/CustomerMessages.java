@@ -1402,6 +1402,10 @@ final class CustomerMessages {
         if (!dasherName.isEmpty()) {
             body = body + " – " + dasherName;
         }
+        // Your own line, under the drop-off message alone (0.7.70).
+        if (stage == Stage.DROP_OFF && config != null && !config.signature.isEmpty()) {
+            body = body + "\n" + config.signature;
+        }
         return body;
     }
 

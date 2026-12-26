@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 26 December 2026 · for {app} 0.7.69
+            Beta terms, effective 26 December 2026 · for {app} 0.7.70
 
             ## What {app} is
 
@@ -171,25 +171,26 @@ final class LegalTexts {
             after you arrived at the store, only while you are there and before you start the pickup in Dasher, \
             never within 3 minutes of another message, and only from a screen that shows whose order it is. From \
             0.7.63, the drop-off message (from 0.7.69 a thank-you, "It was a pleasure delivering for you!" or the \
-            like) also goes by itself, once a customer, while its own Drop-off switch in Message style & stages is \
-            on: only after Dasher's last page of that drop-off was read and Dasher then shows its wait for offers \
-            or your next stop, within 3 minutes of that, and only into a chat whose title names that customer, \
-            opened from Dasher's notification of their last message, from Dasher's list of chats, or by the chat \
-            control Dasher shows. If Dasher no longer lets the app reach that chat, the message is not sent and no \
-            card shows. The drop-off's own steps stay yours. From 0.7.62, "Seal bag by social contract", its own \
-            switch under Automate dash steps, off until you turn it on and confirm, answers Dasher's item check for \
-            you: once your own Start pickup tap or photo has brought up Dasher's list of pickup steps, the app taps \
-            Verify items, Can't verify items, the reason that says the bag is sealed, and Submit, then Confirm \
-            pickup as above, on every order. The app cannot see the bag. It tells DoorDash, in your name, that the \
-            bag is sealed whether or not it is; you are responsible for that statement and for checking the order, \
-            and a missing or wrong item may be held against you. It chooses no other reason, stops at any page it \
-            does not know and at any tap of yours, and leaves an item check you opened yourself to you. From \
-            0.7.45, under its own "Reply to thank-yous" switch (on unless you turn it off), a customer's message \
-            that is only a thank-you gets one short fixed reply, such as "You're welcome!", once per customer: by \
-            the reply on Dasher's notification where it has one, else in the chat that notification opens, at \
-            Dasher's delivery screen or its wait for offers, never over directions; a message with anything else in \
-            it is left to you, and the app can still misjudge one. From 0.7.53, with "Holiday wishes" on (on unless \
-            you turn it off, in Message style & stages), on a few holidays by your phone's date (New Year's Eve and \
+            like, and from 0.7.70 your own signature line under it if you turn that on, off unless you do) also \
+            goes by itself, once a customer, while its own Drop-off switch in Message style & stages is on: only \
+            after Dasher's last page of that drop-off was read and Dasher then shows its wait for offers or your \
+            next stop, within 3 minutes of that, and only into a chat whose title names that customer, opened from \
+            Dasher's notification of their last message, from Dasher's list of chats, or by the chat control Dasher \
+            shows. If Dasher no longer lets the app reach that chat, the message is not sent and no card shows. The \
+            drop-off's own steps stay yours. From 0.7.62, "Seal bag by social contract", its own switch under \
+            Automate dash steps, off until you turn it on and confirm, answers Dasher's item check for you: once \
+            your own Start pickup tap or photo has brought up Dasher's list of pickup steps, the app taps Verify \
+            items, Can't verify items, the reason that says the bag is sealed, and Submit, then Confirm pickup as \
+            above, on every order. The app cannot see the bag. It tells DoorDash, in your name, that the bag is \
+            sealed whether or not it is; you are responsible for that statement and for checking the order, and a \
+            missing or wrong item may be held against you. It chooses no other reason, stops at any page it does \
+            not know and at any tap of yours, and leaves an item check you opened yourself to you. From 0.7.45, \
+            under its own "Reply to thank-yous" switch (on unless you turn it off), a customer's message that is \
+            only a thank-you gets one short fixed reply, such as "You're welcome!", once per customer: by the reply \
+            on Dasher's notification where it has one, else in the chat that notification opens, at Dasher's \
+            delivery screen or its wait for offers, never over directions; a message with anything else in it is \
+            left to you, and the app can still misjudge one. From 0.7.53, with "Holiday wishes" on (on unless you \
+            turn it off, in Message style & stages), on a few holidays by your phone's date (New Year's Eve and \
             Day, Easter, July 4, Halloween, Thanksgiving, Christmas Eve and Day) the first message in each \
             customer's chat, or else the reply to a thank-you, adds a short wish such as "Merry Christmas!", once \
             in a chat as far as the app can tell, and a customer's message that is only a holiday wish is answered \
@@ -441,7 +442,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 25 December 2026 · for {app} 0.7.63
+            Beta privacy policy, effective 26 December 2026 · for {app} 0.7.70
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -488,13 +489,14 @@ final class LegalTexts {
             name, store, address or message text; never sent anywhere; deleted when Dasher shows the delivery is \
             over, when you forget the route, clear history or turn the messages off, and never used more than three \
             hours after it was written); besides that, only your own preferences (on/off, tone, enabled stages, \
-            emoji toggle, holiday wishes toggle and optional sign-off first name, from 0.6.84 the Automate dash \
-            steps switch, and from 0.7.62 its Seal bag by social contract switch) are saved on the phone, and logs \
-            note only fixed-word stage and step events, never a name. From 0.6.89, when you tap a control in Dasher \
-            during a delivery and Dasher's chat opens right after, the app saves that control's view id on the \
-            phone (Dasher's own code name for the button, such as "chat_button"; never a label, a name or anything \
-            of the customer's) so its sends open the chat the way you did; Clear history removes it, and when no \
-            chat is found the log lists the view ids of the controls Dasher's screen offered.
+            emoji toggle, holiday wishes toggle, optional sign-off first name and, from 0.7.70, the drop-off \
+            message's signature line and its switch, from 0.6.84 the Automate dash steps switch, and from 0.7.62 \
+            its Seal bag by social contract switch) are saved on the phone, and logs note only fixed-word stage and \
+            step events, never a name. From 0.6.89, when you tap a control in Dasher during a delivery and Dasher's \
+            chat opens right after, the app saves that control's view id on the phone (Dasher's own code name for \
+            the button, such as "chat_button"; never a label, a name or anything of the customer's) so its sends \
+            open the chat the way you did; Clear history removes it, and when no chat is found the log lists the \
+            view ids of the controls Dasher's screen offered.
             - When you enable Time-aware scoring (off by default, from 0.6.46), existing retained offer timestamps \
             and numeric facts are compared on this phone by local time of day. Only eligible offers from the last \
             28 days of the existing last-200 history are used; this does not lengthen retention or create a second \

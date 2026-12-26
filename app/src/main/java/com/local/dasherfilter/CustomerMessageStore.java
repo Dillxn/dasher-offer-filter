@@ -5,7 +5,8 @@ import android.content.SharedPreferences;
 
 /**
  * Local preferences for optional customer delivery lifecycle messages. Keeps only the user's own choices (on/off,
- * message tone, which lifecycle stages prompt, emoji toggle, and optional dasher first-name sign-off). Never stores
+ * message tone, which lifecycle stages prompt, emoji toggle, optional dasher first-name sign-off and the drop-off
+ * message's optional signature line). Never stores
  * customer names, store names, food items, or message text.
  */
 final class CustomerMessageStore {
@@ -17,6 +18,11 @@ final class CustomerMessageStore {
     private static final String STAGE_PREFIX = "stage_";
     private static final String ACKNOWLEDGE = "acknowledge_on_accept";
     static final int MAX_DASHER_NAME_CHARS = 24;
+    private static final String SIGNATURE_ON = "drop_off_signature_on";
+    private static final String SIGNATURE = "drop_off_signature";
+    static final int MAX_SIGNATURE_CHARS = 80;
+    /** The owner's own default (0.7.70), used only once the switch is on. */
+    static final String DEFAULT_SIGNATURE = "Jesus Loves You!";
 
     enum Tone {
         FRIENDLY("Friendly"),
@@ -60,6 +66,8 @@ final class CustomerMessageStore {
         /** Holiday wishes on (0.7.53), and today's holiday then; NONE on any other day or with the switch off. */
         final boolean wishes;
         final Holiday holiday;
+        /** The line under the drop-off message (0.7.70), or "" with its switch off. */
+        final String signature;
 
         Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
                boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge) {
@@ -74,12 +82,13 @@ final class CustomerMessageStore {
                boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge,
                boolean cards, boolean autoSend) {
             this(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff, acknowledge,
-                    cards, autoSend, false, Holiday.NONE);
+                    cards, autoSend, false, Holiday.NONE, "");
         }
 
         private Config(boolean enabled, Tone tone, boolean includeEmoji, String dasherName,
                        boolean greeting, boolean waitingUpdate, boolean onTheWay, boolean dropOff, boolean acknowledge,
-                       boolean cards, boolean autoSend, boolean wishes, Holiday holiday) {
+                       boolean cards, boolean autoSend, boolean wishes, Holiday holiday,
+                       String signature) {
             this.enabled = enabled;
             this.tone = tone == null ? Tone.FRIENDLY : tone;
             this.includeEmoji = includeEmoji;
@@ -93,12 +102,19 @@ final class CustomerMessageStore {
             this.autoSend = autoSend;
             this.wishes = wishes;
             this.holiday = wishes && holiday != null ? holiday : Holiday.NONE;
+            this.signature = cleanSignature(signature);
         }
 
         /** The same preferences with Holiday wishes {@code on}, on {@code today}. */
         Config withWishes(boolean on, java.time.LocalDate today) {
             return new Config(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff,
-                    acknowledge, cards, autoSend, on, Holiday.on(today));
+                    acknowledge, cards, autoSend, on, Holiday.on(today), signature);
+        }
+
+        /** The same preferences with {@code line} under the drop-off message while {@code on}. */
+        Config withSignature(boolean on, String line) {
+            return new Config(enabled, tone, includeEmoji, dasherName, greeting, waitingUpdate, onTheWay, dropOff,
+                    acknowledge, cards, autoSend, wishes, holiday, on ? line : "");
         }
 
         boolean stageEnabled(CustomerMessages.Stage stage) {
@@ -199,6 +215,19 @@ final class CustomerMessageStore {
         prefs(context).edit().putBoolean(HOLIDAY_WISHES, on).apply();
     }
 
+    /** Whether the drop-off message ends with the signature line (0.7.70); off unless turned on. */
+    static boolean signatureOn(Context context) {
+        return prefs(context).getBoolean(SIGNATURE_ON, false);
+    }
+
+    static String signature(Context context) {
+        return cleanSignature(prefs(context).getString(SIGNATURE, DEFAULT_SIGNATURE));
+    }
+
+    static void setSignature(Context context, boolean on, String line) {
+        prefs(context).edit().putBoolean(SIGNATURE_ON, on).putString(SIGNATURE, cleanSignature(line)).apply();
+    }
+
     static void setStageEnabled(Context context, CustomerMessages.Stage stage, boolean on) {
         if (stage == null) return;
         prefs(context).edit().putBoolean(STAGE_PREFIX + stage.name(), on).apply();
@@ -220,7 +249,8 @@ final class CustomerMessageStore {
                 p.getBoolean(ACKNOWLEDGE, true),
                 cards,
                 automation && DashAutomationStore.sendsMessages(context))
-                .withWishes(p.getBoolean(HOLIDAY_WISHES, true), java.time.LocalDate.now());
+                .withWishes(p.getBoolean(HOLIDAY_WISHES, true), java.time.LocalDate.now())
+                .withSignature(p.getBoolean(SIGNATURE_ON, false), p.getString(SIGNATURE, DEFAULT_SIGNATURE));
     }
 
     static String summary(Context context) {
@@ -243,9 +273,19 @@ final class CustomerMessageStore {
     }
 
     static String cleanDasherName(String raw) {
+        return oneLine(raw, MAX_DASHER_NAME_CHARS);
+    }
+
+    static String cleanSignature(String raw) {
+        return oneLine(raw, MAX_SIGNATURE_CHARS);
+    }
+
+    private static String oneLine(String raw, int most) {
         if (raw == null) return "";
-        String trimmed = raw.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s+", " ").trim();
-        if (trimmed.length() > MAX_DASHER_NAME_CHARS) trimmed = trimmed.substring(0, MAX_DASHER_NAME_CHARS).trim();
-        return trimmed;
+        String trimmed = raw.replaceAll("\\s+", " ").trim();
+        if (trimmed.length() <= most) return trimmed;
+        // Never half an emoji.
+        int end = Character.isHighSurrogate(trimmed.charAt(most - 1)) ? most - 1 : most;
+        return trimmed.substring(0, end).trim();
     }
 }

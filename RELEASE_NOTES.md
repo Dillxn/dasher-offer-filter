@@ -1,3 +1,7 @@
+## 0.7.70 — A signature line under the drop-off message
+
+Version 0.7.70 (code 262). The owner, 26 December 2026: "add an off by default tagline / signature line toggle input for that message in the settings with default message "Jesus Loves You!"". Settings, Message style & stages, "Drop-off signature line": off until turned on; its words can be changed (80 characters at most) and go on a line of their own under the drop-off message, and no other message. The preview shows it.
+
 ## 0.7.69 — The drop-off message is a thank-you
 
 Version 0.7.69 (code 261). The owner, 26 December 2026: "the app shouldn't inform the customer I just dropped off their order if I handed it to them.. let's change the wording of the dropoff message to something like "Thank you! It was a pleasure delivering for you!" covers both scenarios". The message no longer says where or how the order was delivered, in any tone. When and to whom it goes is unchanged.
