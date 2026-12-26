@@ -22,7 +22,7 @@
 
 # 0.7.75 (26 December 2026): looks after the item check
 
-- `lookAfterItemCheck` keeps reading while `itemCheckAt` is set: `dashFlowCheck` reaches `confirmItems` only on a known route screen, and is not scheduled again from an unknown one.
+- `lookAfterItemCheck` keeps reading while `itemCheckAt` is set: `dashFlowCheck` reaches `confirmItems` only while the last read is a known route screen; from an unknown one it ticks on without a fresh read.
 - The owner reached a finished customer's chat by hand: MainActivity (no click event), TaskAgendaActivity, the Messages list, the customer's row. Likely by `settingsButton` (not shown); a tap on it for the drop-off message needs the owner's yes.
 
 # 0.7.74 (26 December 2026): confirmed pickups
