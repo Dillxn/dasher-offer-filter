@@ -2778,6 +2778,27 @@ public final class OfferFilterService extends AccessibilityService {
      * steps was last read and whether Confirm pickup stood on it already (then its standing there proves nothing).
      */
     private long itemCheckAt = -1;
+    /**
+     * Until that Confirm pickup is tapped or its time is over, a fresh read a second (0.7.75; the owner's dash of 26
+     * December 2026: 42 s with no look): a page not known right after Submit ended the looks, with nothing to begin them.
+     */
+    private final Runnable itemCheckTick = this::lookAfterItemCheck;
+
+    private void lookAfterItemCheck() {
+        scanner.removeCallbacks(itemCheckTick);
+        if (stopped || scannerFaulted || itemCheckAt < 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - itemCheckAt > ITEMS_NEXT_MS) {
+            confirmItems(sceneLabels, now);
+            return;
+        }
+        if (messageSend == null && dashFlowReady() && messageTracker.isActive() && phoneReadable()
+                && now - itemCheckAt >= 900L && now - readBeganAt >= 900L) {
+            scanNow(now, "after the item check");
+        }
+        if (itemCheckAt >= 0) scanner.postDelayed(itemCheckTick, 1_000L);
+    }
+
     private long stepsSeenAt = -1;
     private boolean stepsOffered;
     /** When Dasher's camera last closed at a store (0.7.62), and how long an item check's Confirm pickup is awaited. */
@@ -2807,6 +2828,8 @@ public final class OfferFilterService extends AccessibilityService {
             if (itemCheckAt >= 0 && confirms) {
                 DashSummary.dashStep(this, "confirm pickup after your item check: yours after "
                         + (at - itemCheckAt) / 100 / 10.0 + " s; the app saw " + confirmSaw, true);
+                DashTrace.outcome(System.currentTimeMillis(), "after "
+                        + (at - itemCheckAt) / 100 / 10.0 + " s the app had seen " + confirmSaw);
             }
             itemCheckAt = -1;
             if (starts || ends || verifies) messageTracker.noteHandover();
@@ -2824,6 +2847,8 @@ public final class OfferFilterService extends AccessibilityService {
             // Still only behind an item check: its list was read, or you opened it.
             if (!listed && (itemsOpenedAt < 0 || at - itemsOpenedAt > 15 * 60_000L)) return;
             itemCheckAt = at;
+            scanner.removeCallbacks(itemCheckTick);
+            scanner.postDelayed(itemCheckTick, 1_000L);
             DashSummary.dashStep(this, "your item check ended: Confirm pickup looked for" + (!listed
                     ? ", list not read before" : stepsOffered ? ", it stood there already" : ""), false);
         });
@@ -2843,6 +2868,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (onward || now - itemCheckAt > ITEMS_NEXT_MS || userTapAt > itemCheckAt + 100L) {
             itemCheckAt = -1;
             confirmShownAt = -1;
+            if (!onward) DashTrace.outcome(System.currentTimeMillis(), "after the item check the app had seen " + confirmSaw);
             DashSummary.dashStep(this, "confirm pickup after your item check: not tapped, " + (onward
                     ? "Dasher was on to the customer" : now - confirmFrom <= ITEMS_NEXT_MS
                     ? "you tapped first" : "not offered in time; on " + (dasherFront.isEmpty() ? "?" : dasherFront) + ": "
@@ -2980,6 +3006,8 @@ public final class OfferFilterService extends AccessibilityService {
                         sealTries.put(sealId, SEAL_TRIES);
                         // The Confirm pickup behind it, as behind your own finished check.
                         itemCheckAt = now;
+                        scanner.removeCallbacks(itemCheckTick);
+                        scanner.postDelayed(itemCheckTick, 1_000L);
                         confirmShownAt = -1;
                     }
                 }

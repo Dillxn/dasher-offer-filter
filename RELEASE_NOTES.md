@@ -1,3 +1,10 @@
+## 0.7.75 — Confirm pickup is looked for until it shows
+
+Version 0.7.75 (code 267), from the reports of the owner's dash of 26 December 2026 (0.7.73). Not yet seen on a phone.
+
+- After the item check is submitted, the app reads Dasher's screen again every second, for up to 30 seconds, until Confirm pickup shows and is tapped. It stopped looking when the screen right after Submit was not one it knew, and the tap was left to the owner 42 seconds later. The tap itself and its conditions are unchanged.
+- The report keeps in full what the app saw when that tap is left to you.
+
 ## 0.7.74 — No arrived message after the pickup
 
 Version 0.7.74 (code 266), from the reports of the owner's dash of 26 December 2026 (0.7.73). Not yet seen on a phone.
