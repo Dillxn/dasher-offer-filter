@@ -1,3 +1,10 @@
+## 0.7.77 — A failed message's reason stays in the report
+
+Version 0.7.77 (code 269), from the hourly watch's reports of 26 December 2026. Nothing Dasher is tapped for changes.
+
+- 0.7.76's delivered message worked on its first drop-off seen: sent by the cog 4.4 s after it began, then back to the wait for offers. The next one stopped with "no chat button", and the report did not say where: routine decision lines had pushed that line out.
+- Lines saying what a step did, or where it stopped, are now kept and sent ahead of the routine ones. No new kind of information is kept.
+
 ## 0.7.76 — The delivered message goes by the cog
 
 Version 0.7.76 (code 268), asked for by the owner on 26 December 2026 ("yes it was the cog, and yes that's how the drop off messages should work"). Not yet seen on a phone.

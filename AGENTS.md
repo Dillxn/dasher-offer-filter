@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.77 (26 December 2026): outcome lines first in DashTrace
+
+- `DashTrace.add` drops the oldest decision line before any "did" line (a third of `MOST` stays for decisions); `section` fits "did" lines before decision lines, in time order.
+- 0.7.76's cog route is proven on a phone once (4.4 s). A second drop-off gave no_chat_button; its cause is not known.
+
 # 0.7.76 (26 December 2026): the drop-off message by the cog
 
 - `lookUpDashName` with `session.delivered`: `idleCog` (id `settingsButton`, else the gear's label) from the wait for offers, `onDashPage` (heading plus Close or Chat; no task needed), then the usual chat button and row. `currentTaskRow` never picks a row marked Current task for it.

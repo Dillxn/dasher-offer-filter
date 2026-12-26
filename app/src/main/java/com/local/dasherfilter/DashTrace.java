@@ -13,7 +13,8 @@ import java.util.Locale;
  *
  * <p>A line is letters and ages alone: never a name, a store, a message, a label or a coordinate. The GPS facts are
  * flags, the distance from the store to the nearest 10 m and the speed in whole m/s. Kept in memory only, the newest
- * {@link #MOST}, while Share anonymous diagnostics is on; a line only when a flag or the choice changed.
+ * {@link #MOST}, while Share anonymous diagnostics is on; a line only when a flag or the choice changed. What a step did
+ * goes before what was only looked at (0.7.77): GPS flags changing back and forth pushed a failed message's own lines out.
  *
  * <pre>flow G:&lt;situation&gt; D:&lt;delivery&gt; R:&lt;route&gt; = verdict/step/route</pre>
  */
@@ -28,6 +29,10 @@ final class DashTrace {
         Line(long at, String text) {
             this.at = at;
             this.text = text;
+        }
+
+        boolean did() {
+            return text.startsWith("did ");
         }
     }
 
@@ -59,7 +64,21 @@ final class DashTrace {
 
     private static void add(long at, String text) {
         LINES.addLast(new Line(at, text));
-        while (LINES.size() > MOST) LINES.removeFirst();
+        while (LINES.size() > MOST) {
+            Line oldest = null;
+            int did = 0;
+            for (Line line : LINES) {
+                if (line.did()) did++;
+                else if (oldest == null) oldest = line;
+            }
+            // Decisions first, the newest third of the lines kept for them.
+            if (oldest != null && MOST - did >= MOST / 3) LINES.remove(oldest);
+            else for (Line line : LINES) {
+                if (!line.did()) continue;
+                LINES.remove(line);
+                break;
+            }
+        }
     }
 
     static void clear() {
@@ -69,23 +88,27 @@ final class DashTrace {
         }
     }
 
-    /** The report's section for {@code start} to {@code end}, its newest lines within {@code most} characters. */
+    /** The report's section for {@code start} to {@code end}, its newest lines within {@code most} characters: what was done first. */
     static String section(long start, long end, int most) {
         String head = "== Dash step decisions, to replay (flags and ages only)\n";
         List<String> out = new ArrayList<>();
         int size = head.length();
         synchronized (LINES) {
-            Object[] all = LINES.toArray();
-            for (int i = all.length - 1; i >= 0; i--) {
-                Line line = (Line) all[i];
-                if (line.at < start || line.at > end) continue;
-                long ms = line.at - start;
-                String text = String.format(Locale.US, "~%d:%02d.%d %s\n", ms / 60_000, ms / 1000 % 60, ms / 100 % 10,
-                        line.text);
-                if (size + text.length() > most) break;
-                size += text.length();
-                out.add(0, text);
+            Line[] all = LINES.toArray(new Line[0]);
+            String[] kept = new String[all.length];
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = all.length - 1; i >= 0; i--) {
+                    Line line = all[i];
+                    if (line.did() != (pass == 0) || line.at < start || line.at > end) continue;
+                    long ms = line.at - start;
+                    String text = String.format(Locale.US, "~%d:%02d.%d %s\n", ms / 60_000, ms / 1000 % 60,
+                            ms / 100 % 10, line.text);
+                    if (size + text.length() > most) break;
+                    size += text.length();
+                    kept[i] = text;
+                }
             }
+            for (String text : kept) if (text != null) out.add(text);
         }
         return out.isEmpty() ? "" : head + String.join("", out);
     }

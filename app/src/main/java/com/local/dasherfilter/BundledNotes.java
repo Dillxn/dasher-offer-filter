@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.77 (reports of 26 December 2026: a failed message's own line was pushed out of the report).
+        release("0.7.77", "Reports now keep the reason a message or step stopped.");
         // 0.7.76 (the owner, 26 December 2026: "yes it was the cog, and yes that's how the drop off messages should work").
         release("0.7.76", "The delivered message now goes through Dasher's cog to the customer's chat, after the drop-off.");
         // 0.7.75 (reports of 26 December 2026): 42 s without a look for Confirm pickup.
