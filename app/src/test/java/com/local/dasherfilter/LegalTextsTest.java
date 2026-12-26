@@ -45,7 +45,7 @@ public final class LegalTextsTest {
      */
     static final String TERMS_EFFECTIVE = "25 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.7.64";
+    static final String TERMS_VERSION = "0.7.67";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);

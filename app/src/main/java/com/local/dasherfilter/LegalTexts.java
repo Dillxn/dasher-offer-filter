@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 25 December 2026 · for {app} 0.7.64
+            Beta terms, effective 25 December 2026 · for {app} 0.7.67
 
             ## What {app} is
 
@@ -201,19 +201,19 @@ final class LegalTexts {
             (within 3 minutes). Directions open as from 0.6.84: if Dasher drops back to the delivery screen, it \
             taps Directions again, three taps at most within 45 seconds, and once they are open it never presses \
             Back, except to leave them at the store as above, or once per customer when your phone's GPS or the \
-            directions' own end shows you parked at the customer's (from 0.7.64 by the directions' exit control \
-            first, and Back only where there is none). Your touch, an incoming offer or another app in front stops \
-            a step (from 0.7.32, while the hello after an accept is being sent, for at most 15 seconds, a labeled \
-            cover stands over Dasher's Directions button alone: one tap there is held and directions open after the \
-            hello, and a second tap skips the hello and opens them); one your touch stopped goes on once you have \
-            left the phone alone for a few seconds (from 0.7.20, about 2.5, and up to three times for a message). \
-            From 0.7.20, the arrival step also starts, the phone not moving for 3 seconds, when Dasher's own \
-            directions say you have arrived or show no distance over about 260 feet, and the store's address is \
-            looked up again while you drive if it was not found. It taps on Dasher's screen and messages customers \
-            for you, and it can misread a screen or a GPS fix: a message or an Arrived at store tap you did not \
-            want is possible. Turn it off in Settings to send every message yourself. From 0.6.88, while Dasher's \
-            own turn-by-turn directions head to a pickup, the floating tab shows that store's name beside it, as \
-            Dasher names it.
+            directions' own end shows you parked at the customer's, or from 0.7.67 within about 45 meters of the \
+            address and nearly stopped (from 0.7.64 by the directions' exit control first, and Back only where \
+            there is none). Your touch, an incoming offer or another app in front stops a step (from 0.7.32, while \
+            the hello after an accept is being sent, for at most 15 seconds, a labeled cover stands over Dasher's \
+            Directions button alone: one tap there is held and directions open after the hello, and a second tap \
+            skips the hello and opens them); one your touch stopped goes on once you have left the phone alone for \
+            a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the arrival \
+            step also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have arrived \
+            or show no distance over about 260 feet, and the store's address is looked up again while you drive if \
+            it was not found. It taps on Dasher's screen and messages customers for you, and it can misread a \
+            screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
+            Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
+            to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \

@@ -6279,6 +6279,9 @@ public final class OfferFilterService extends AccessibilityService {
     private long customerHereSince = -1;
     private double customerHereMeters = Double.NaN;
     private static final long CUSTOMER_DWELL_MS = 4_000L;
+    private static final long CUSTOMER_DOOR_DWELL_MS = 1_500L;
+    /** The delivery whose directions showed near the customer's, and whether your leaving them first was noted. */
+    private String customerNavLeg = "";
 
     /**
      * Parked at the customer's (0.7.39; the owner: "it didn't arrive automatically on the last one, at customer
@@ -6291,16 +6294,28 @@ public final class OfferFilterService extends AccessibilityService {
         String leg = messageTracker.legKey();
         if (!messageTracker.hasLeftPickup() || leg.equals(customerExitLeg) || shown == null || !directionsShown(shown)) {
             customerHereSince = -1;
+            if (shown != null && leg.equals(customerNavLeg) && !leg.equals(customerExitLeg) && DasherScene.showsRoute(shown)) {
+                // You were first (0.7.67): how far off and how fast, so the report says what the app was waiting for.
+                customerNavLeg = "";
+                DeliveryLocation.Proximity at = deliveryLocation.current(this);
+                DashSummary.dashStep(this, "at the customer: directions left before the app did"
+                        + (at == null || !at.hasFix || !at.destinationKnown ? ", address not placed" : ", "
+                        + Math.round(at.metersToDestination / 10) * 10 + " m away, "
+                        + (Float.isNaN(at.speedMps) ? "?" : Math.round(at.speedMps * 10) / 10.0) + " m/s"), true);
+            }
             return false;
         }
         DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        if (here != null && here.isNearDestination()) customerNavLeg = leg;
+        boolean door = here != null && here.atCustomerDoor();
         Double miles = CustomerMessages.extractRemainingMiles(shown);
         boolean still = here != null && here.hasFix && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS
                 && !Float.isNaN(here.speedMps) && here.speedMps <= DeliveryLocation.ARRIVAL_SPEED_MPS;
         boolean ended = still && !here.isFarFromDestination()
                 && (CustomerMessages.navSaysArrived(shown, ARRIVAL_NAV_HERE_MILES)
                         || CustomerMessages.navAtEnd(shown, ARRIVAL_NAV_HERE_MILES));
-        boolean there = here != null && here.parkedAtDestination() && (miles == null || miles < ARRIVAL_NAV_MILES);
+        boolean there = here != null && (door || here.parkedAtDestination())
+                && (miles == null || miles < ARRIVAL_NAV_MILES);
         if (!there && !ended) {
             customerHereSince = -1;
             return false;
@@ -6312,7 +6327,7 @@ public final class OfferFilterService extends AccessibilityService {
             customerHereMeters = here.metersToDestination;
             return false;
         }
-        if (now - customerHereSince < CUSTOMER_DWELL_MS || !arrivalMayStart(now)) return false;
+        if (now - customerHereSince < (door ? CUSTOMER_DOOR_DWELL_MS : CUSTOMER_DWELL_MS) || !arrivalMayStart(now)) return false;
         customerHereSince = -1;
         customerExitLeg = leg;
         // By their own exit, as at the store (0.7.64): Back made Dasher ask "Are you sure you want to leave this page?" on

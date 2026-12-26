@@ -1,3 +1,7 @@
+## 0.7.67 — Directions left sooner at the customer's
+
+Version 0.7.67 (code 259). The owner, 26 December 2026: "it didn't arrive at customer address well either automatically to leave the gps". The report (0.7.65): the address was known and near, but the app waited for a standstill (1.2 m/s) and 4 seconds more, and directions were closed by hand at a crawl of about 2 m/s. Within 45 m of the address with a precise fix, a crawl of up to 2.2 m/s for 1.5 seconds is now enough; farther off the rule is as before. When you are still first, the report says how far off and how fast you were. Not yet seen on a phone.
+
 ## 0.7.66 — Names written in small letters are names
 
 Version 0.7.66 (code 258). In the owner's dash of 26 December 2026 no message went to one customer: every chat was opened and refused, "says only Customer, no name". The owner doubted that, and it was wrong: the customer had typed their name in small letters ("sam p."), and the app took only capitals for a name. That form, with its period, is now read as a name on every screen, the chat's title and last initial included; the check itself is as strict as before. Reports mask such a name too. A hello refused twice for the same chat is not tried twice more, which had held the directions back. Reports now say how a refused chat's first labels are written (capital or small, never a letter of them) and which controls Dasher's last drop-off page has. Not yet seen on a phone.

@@ -45,6 +45,9 @@ final class DeliveryLocation {
     static final float ARRIVAL_ACCURACY_METERS = 50f;
     static final double ARRIVAL_RADIUS_METERS = 110.0;
     static final double DROP_OFF_RADIUS_METERS = 80.0;
+    static final double CUSTOMER_DOOR_METERS = 45.0;
+    static final float CUSTOMER_DOOR_ACCURACY_METERS = 20f;
+    static final float CUSTOMER_DOOR_SPEED_MPS = 2.2f;
     /** How far past the store's pin "On my way" may still go (0.6.97). */
     static final double ON_THE_WAY_MAX_METERS = 400.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
@@ -205,6 +208,16 @@ final class DeliveryLocation {
             if (!hasFix || !destinationKnown || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
             if (!(metersToDestination <= DROP_OFF_RADIUS_METERS) || fixAccuracyMeters > ARRIVAL_ACCURACY_METERS) return false;
             return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
+        }
+
+        /**
+         * Right at the customer's address and all but stopped (0.7.67; the owner, 26 December 2026: "it didn't arrive at
+         * customer address well either automatically to leave the gps"): nearer than parked asks, a crawl allowed.
+         */
+        boolean atCustomerDoor() {
+            return hasFix && destinationKnown && preciseFix && fixAgeMs <= ARRIVAL_FIX_MS
+                    && metersToDestination <= CUSTOMER_DOOR_METERS && fixAccuracyMeters <= CUSTOMER_DOOR_ACCURACY_METERS
+                    && !Float.isNaN(speedMps) && speedMps <= CUSTOMER_DOOR_SPEED_MPS;
         }
 
         /** True when GPS positively confirms the driver is still far from the customer's drop-off destination. */

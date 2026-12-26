@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.67 (26 December 2026): at the customer's
+
+- `leaveAtCustomer`: `atCustomerDoor` (45 m, 2.2 m/s, 1.5 s) beside `parkedAtDestination` (80 m, 1.2 m/s, 4 s). Tune by the step "directions left before the app did".
+
 # 0.7.66 (26 December 2026): names in small letters
 
 - `INITIAL_NAME` and `NAME_WITH_INITIAL` take "sam p." with its period only. Before blaming Dasher for a missing name, read `NameTrail.heading` in the report.
