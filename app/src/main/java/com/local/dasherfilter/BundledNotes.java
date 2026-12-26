@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.68 (report of 26 December 2026): the drop-off message reached the chat and did not send.
+        release("0.7.68", "Reports now say what held a message up right before Send.");
         // 0.7.67 (the owner, 26 December 2026): the app waited for a standstill at the customer's.
         release("0.7.67", "At the customer's, directions close sooner: as you roll up to the address.");
         // 0.7.66 (the owner, 26 December 2026): "I am skeptical it didn't show it"; the name was in small letters.

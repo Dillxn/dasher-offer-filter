@@ -380,6 +380,8 @@ final class CustomerMessageSender {
         /** Whether "waiting for the chat's title" was logged for this chat, and why it waits (fixed words, counts). */
         boolean titleWaitLogged;
         String titleWaitWhy = "";
+        /** What the checked chat showed at the last look before Send (0.7.68), in fixed words, for the report. */
+        String beforeSend = "";
         /** Chats backed out of because their title named someone else. */
         int verifyBackouts;
 

@@ -1,3 +1,7 @@
+## 0.7.68 — The drop-off message's last step, in the report
+
+Version 0.7.68 (code 260). A report of 26 December 2026 (0.7.66) shows the drop-off message reaching the finished customer's chat, its title naming them, and then not sending for 5 seconds until the screen was touched; it does not say why. A message stopped in a checked chat now reports, in fixed words, whether the message box was there, had the text, and whether Send could be tapped, and a drop-off message reports which way it set out. Nothing it taps or sends changes.
+
 ## 0.7.67 — Directions left sooner at the customer's
 
 Version 0.7.67 (code 259). The owner, 26 December 2026: "it didn't arrive at customer address well either automatically to leave the gps". The report (0.7.65): the address was known and near, but the app waited for a standstill (1.2 m/s) and 4 seconds more, and directions were closed by hand at a crawl of about 2 m/s. Within 45 m of the address with a precise fix, a crawl of up to 2.2 m/s for 1.5 seconds is now enough; farther off the rule is as before. When you are still first, the report says how far off and how fast you were. Not yet seen on a phone.

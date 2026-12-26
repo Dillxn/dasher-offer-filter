@@ -6092,6 +6092,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (session == null) return false;
         session.delivered = true;
         session.dashForced = true;
+        DashSummary.dashStep(this, "drop-off message: starts " + (open != null ? "by their message's notification"
+                : idle ? "from the wait for offers" : "from the next stop"), false);
         if (open != null) {
             try {
                 ownChatTapAt = now;
@@ -8554,6 +8556,8 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
 
+        if (session.titleVerified && !session.tappedSend) session.beforeSend = beforeSend(session, scan);
+
         // Step 1: Chat input visible -> focus if needed, then enter exact user-approved text via ACTION_PASTE
         // (transient clipboard is cleared immediately on Send or cancel, never left behind as a fallback).
         if (chatComposerReady && !session.filledText && session.titleVerified) {
@@ -9534,6 +9538,16 @@ public final class OfferFilterService extends AccessibilityService {
         syncOverlay();
     }
 
+    /** A checked chat before Send (0.7.68): its box, whether it took the text, and Send, never any words of it. */
+    private static String beforeSend(CustomerMessageSender.Session session, Scan scan) {
+        AccessibilityNodeInfo send = scan.chatSend != null ? scan.chatSend : scan.chatAdjacentSend;
+        return "message box " + (scan.chatInput == null ? "gone" : (scan.chatInput.isEnabled() ? "on" : "off")
+                + (scan.chatInput.isFocused() ? ", in use" : ", not in use")
+                + (CustomerMessageSender.hasExpectedText(scan.chatInput, session.text) ? ", has the text" : ", not the text"))
+                + "; entered " + (session.filledText ? "yes" : "no") + ", tries " + session.fillRetries
+                + "; Send " + (send == null ? "not found" : send.isEnabled() && hasClickAction(send) ? "on" : "off");
+    }
+
     private void cancelMessageSend(String reason, boolean notify) {
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return;
@@ -9552,6 +9566,9 @@ public final class OfferFilterService extends AccessibilityService {
         main.post(syncWatch);
         if (session.thanks) thanksEnded(session, false, reason);
         if (session.delivered) dropEnded(session, false, reason, now);
+        if (!session.beforeSend.isEmpty()) {
+            DashSummary.dashStep(this, "stopped in the checked chat: " + session.beforeSend, false);
+        }
         DiagnosticLog.log(this, "messages", "customer message stopped: " + reason
                 + " (navTaps=" + session.navTaps + ",navDepth=" + session.navDepth
                 + ",scrolls=" + session.totalScrolls + ",filled=" + session.filledText
