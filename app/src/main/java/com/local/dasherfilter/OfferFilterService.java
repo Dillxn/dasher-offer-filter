@@ -6057,7 +6057,7 @@ public final class OfferFilterService extends AccessibilityService {
     /** Later than this it is no news. */
     private static final long DROP_WITHIN_MS = 3 * 60_000L;
     private static final int DROP_TRIES = 2;
-    private static final int DROP_NO_WAY_MOST = 2;
+    private static final int DROP_NO_WAY_MOST = 4;
 
     private boolean dropsOn() {
         return dashFlowReady() && DashAutomationStore.autoSends(this)
@@ -6155,8 +6155,8 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /**
-     * By their last message's notification, else by Current dash's chat list from the next delivery, else by whatever
-     * chat control Dasher's wait for offers has. Their name in the chat's title decides, as for every message.
+     * By their last message's notification, else from Dasher's wait for offers by its cog: Current dash, its chat button
+     * and the row naming them (0.7.76). Their name in the chat's title decides, as for every message.
      */
     private boolean startDropMessage(List<String> shown, boolean idle, long now) {
         Dropped due = dropDue;
@@ -6217,6 +6217,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (due == null) return;
         boolean between = reason.startsWith("user") || reason.startsWith("offer") || reason.startsWith("left_dasher")
                 || reason.startsWith("screen_off");
+        // An offer in between is no try (0.7.76): they come every 20 s, and the 3 minutes still end it.
+        if (reason.startsWith("offer") && !session.filledText) due.tries--;
         boolean byNotice = session.chatTapControl.equals("its notification");
         if (byNotice && !between) chatOpens.remove(due.name.toLowerCase(Locale.US));
         if (session.filledText || due.tries >= DROP_TRIES || !(between || byNotice) || reason.startsWith("wrong_chat")) {
@@ -6224,20 +6226,34 @@ public final class OfferFilterService extends AccessibilityService {
             dropDue = null;
             scanner.removeCallbacks(dropTick);
         }
-        // Left on a page the app opened, with no delivery under way whose steps would leave it.
-        if (!between && !messageTracker.isActive()) scanner.postDelayed(this::dropLeave, 700L);
+        // Left on a page the app opened, with no delivery under way whose steps would leave it; after an offer too, once
+        // it is gone (0.7.76). Your touch leaves the page to you.
+        if ((!between || reason.startsWith("offer")) && !messageTracker.isActive()) {
+            dropLeaveUntil = now + 60_000L;
+            scanner.removeCallbacks(dropLeaveTick);
+            scanner.postDelayed(dropLeaveTick, 700L);
+        }
     }
+
+    private long dropLeaveUntil;
+    private final Runnable dropLeaveTick = this::dropLeave;
 
     private void dropLeave() {
         long now = SystemClock.uptimeMillis();
         List<String> shown = sceneLabels;
-        if (stopped || messageSend != null || messageTracker.isActive() || dropBacks >= 2 || shown == null
-                || userTapAt > ownChatTapAt || offerOnScreen || !phoneReadable() || OfferEvidence.isIdle(shown)
+        if (!stopped && messageSend == null && now < dropLeaveUntil
+                && (offerOnScreen || readShowsQuestion || decliningOffer != null)) {
+            scanner.postDelayed(dropLeaveTick, 700L);
+            return;
+        }
+        if (stopped || messageSend != null || messageTracker.isActive() || dropBacks >= 3 || shown == null
+                || userTapAt > Math.max(ownChatTapAt, ownDashAt) || offerOnScreen || !phoneReadable() || OfferEvidence.isIdle(shown)
                 || !(chatInFront(now) || CustomerMessageSender.isChatOrInboxScreen(shown)
-                        || CustomerMessages.isCurrentDashScreen(shown))) return;
+                        || (dasherFront.contains("TaskAgenda") && !DasherScene.showsRoute(shown))
+                        || CustomerMessages.isDashPage(shown))) return;
         dropBacks++;
         performGlobalBackForChat(now);
-        scanner.postDelayed(this::dropLeave, 1_200L);
+        scanner.postDelayed(dropLeaveTick, 1_200L);
     }
 
     /** Since when GPS has shown the phone not moving (0.7.1), or -1. */
@@ -8137,13 +8153,17 @@ public final class OfferFilterService extends AccessibilityService {
                 && !dashNameKnown.isEmpty() && dashNameLeg.equals(messageTracker.legKey())) {
             session.dashName = dashNameKnown;
         }
-        boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
+        boolean tasks = onDashPage(session, scan);
+        // Between orders (0.7.76; the owner: "yes it was the cog, and yes that's how the drop off messages should work"),
+        // the cog of Dasher's wait for offers opens the same screen.
+        AccessibilityNodeInfo idleCog = session.delivered && !tasks && OfferEvidence.isIdle(scan.text)
+                ? idleCog(scan) : null;
         // The hello Dasher shows no name for (0.7.72): 16 of the last 17 went by Current dash, after 2.5 s spent on a chat
         // control out of view that never came, or after a first try given up on.
         boolean hello = session.nameless && session.recipient.isEmpty() && scan.dashControl != null
                 && session.stage == CustomerMessages.Stage.GREETING;
         boolean pickup = !tasks && scan.chatInput == null && (CustomerMessages.isPickupScreen(scan.text)
-                || ((session.dashForced || hello) && scan.dashControl != null));
+                || idleCog != null || ((session.dashForced || hello) && scan.dashControl != null));
         if (session.dashLookAt < 0) {
             if (!session.automatic || (session.helloRows > 1 && !session.dashRound)
                     || (session.stacked && !session.legChat && session.recipient.isEmpty()) || session.newOrder
@@ -8173,7 +8193,8 @@ public final class OfferFilterService extends AccessibilityService {
                     return true;
                 }
             }
-            AccessibilityNodeInfo control = scan.dashControl == null || hasClickAction(scan.dashControl)
+            AccessibilityNodeInfo control = idleCog != null ? idleCog
+                    : scan.dashControl == null || hasClickAction(scan.dashControl)
                     ? scan.dashControl : clickTarget(scan.dashControl);
             if (control == null || look == null || look.split || !tapChatControl(control, now)) {
                 session.dashLookOver = true;
@@ -8187,7 +8208,8 @@ public final class OfferFilterService extends AccessibilityService {
             ownDashAt = now;
             ownDashBacks = 0;
             session.deadlineAt += DASH_LOOK_MS + 5_000L;
-            DiagnosticLog.log(this, "dashflow", "the pickup screen shows no way into the chat: opened Dasher's Current dash for it");
+            DiagnosticLog.log(this, "dashflow", idleCog != null ? "the drop-off message: opened Dasher's Current dash by its cog"
+                    : "the pickup screen shows no way into the chat: opened Dasher's Current dash for it");
             scheduleMessageSendTick(300L);
             return true;
         }
@@ -8221,7 +8243,7 @@ public final class OfferFilterService extends AccessibilityService {
                 } else {
                     session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
                 }
-                if (!session.dashName.isEmpty() && !session.legChat) {
+                if (!session.dashName.isEmpty() && !session.legChat && !session.delivered) {
                     session.dashReadAt = now;
                     dashNameKnown = session.dashName;
                     dashNameLeg = messageTracker.legKey();
@@ -8246,6 +8268,11 @@ public final class OfferFilterService extends AccessibilityService {
                 if (session.viaDash) session.dashName = "";
             }
             boolean late = now - session.dashLookAt >= DASH_LOOK_MS;
+            if (late && session.delivered && !session.dashListNoted) {
+                session.dashListNoted = true;
+                DashTrace.outcome(System.currentTimeMillis(), "drop-off message: the cog opened "
+                        + (dasherFront.isEmpty() ? "?" : dasherFront) + ": " + NameTrail.shape(scan.text));
+            }
             if (session.dashName.isEmpty() && !late) {
                 scheduleMessageSendTick(300L);
                 return true;
@@ -8298,6 +8325,26 @@ public final class OfferFilterService extends AccessibilityService {
             only = c.node;
         }
         return only;
+    }
+
+    /** Dasher's Current dash, for this send: after a drop-off it may list no task (0.7.76). */
+    private static boolean onDashPage(CustomerMessageSender.Session session, Scan scan) {
+        return CustomerMessages.isCurrentDashScreen(scan.text)
+                || (session.delivered && scan.chatInput == null && CustomerMessages.isDashPage(scan.text));
+    }
+
+    /** The cog of Dasher's wait for offers, by Dasher's own id for it, else by its words for screen readers; or null. */
+    private static AccessibilityNodeInfo idleCog(Scan scan) {
+        try {
+            if (scan.chatClickables != null) for (AccessibilityNodeInfo node : scan.chatClickables) {
+                CharSequence id = node.getViewIdResourceName();
+                if (id != null && ChatControlMemory.entry(id.toString()).equals("settingsButton")
+                        && node.isVisibleToUser() && node.isEnabled() && hasClickAction(node)) return node;
+            }
+            return scan.gear == null ? null : clickTarget(scan.gear);
+        } catch (RuntimeException gone) {
+            return null;
+        }
     }
 
     /** Whether the delivery screen itself offers a control this send may open the customer's chat by. */
@@ -8384,7 +8431,7 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private boolean viaDashStuck(CustomerMessageSender.Session session, Scan scan, long now) {
         if (!session.viaDash || session.filledText || scan.chatInput != null || session.nameless) return false;
-        boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
+        boolean tasks = onDashPage(session, scan);
         long since = now - session.lastNavTapAt;
         if (session.openedChatNav && !tasks && !session.dashListNoted && since >= 600L && !scan.text.isEmpty()) {
             session.dashListNoted = true;
@@ -8394,7 +8441,9 @@ public final class OfferFilterService extends AccessibilityService {
         List<AccessibilityNodeInfo> rows = scan.chatThreadRows;
         // Two rows with that first name: which is this delivery's is not known.
         boolean two = !tasks && !session.threadNamed && rows.size() > 1 && currentTaskRow(session, scan) == null;
-        if (since < (two ? 1_000L : session.delivered ? 2_500L : 5_000L)) return false;
+        if (since < (two ? 1_000L : 5_000L)) return false;
+        if (session.delivered) DashTrace.outcome(System.currentTimeMillis(), "drop-off message: stuck on " + (tasks
+                ? "Current dash" : dasherFront) + ", rows naming them " + rows.size() + ": " + NameTrail.shape(scan.text));
         DiagnosticLog.log(this, "dashflow", "by Current dash, stuck on " + (tasks ? "its own screen" : dasherFront)
                 + ", rows naming the customer " + rows.size() + ": " + NameTrail.shape(scan.text) + "; controls "
                 + chatControlShapes(scan));
@@ -8828,7 +8877,7 @@ public final class OfferFilterService extends AccessibilityService {
         // own "Customer" row: never an inbox row, a thread, another screen's control, or one naming anyone.
         boolean nameless = session.nameless && session.recipient.isEmpty();
         // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
-        boolean onCurrentDash = CustomerMessages.isCurrentDashScreen(scan.text);
+        boolean onCurrentDash = onDashPage(session, scan);
         AccessibilityNodeInfo taskRow = nameless || onCurrentDash || scan.chatInput != null
                 || scan.chatThreadRows.size() < 2 ? null : currentTaskRow(session, scan);
         boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
@@ -9182,7 +9231,7 @@ public final class OfferFilterService extends AccessibilityService {
 
         // Current dash (0.7.28) is a screen the send went through, not the delivery's.
         boolean backOnDelivery = scan.chatInput == null && !inChatOverlay && DasherScene.showsRoute(scan.text)
-                && !CustomerMessages.isCurrentDashScreen(scan.text);
+                && !onDashPage(session, scan);
         if (backOnDelivery) {
             boolean mainDeliveryAction = scan.directionsButton != null
                     || CustomerMessages.isPickupScreen(scan.text)

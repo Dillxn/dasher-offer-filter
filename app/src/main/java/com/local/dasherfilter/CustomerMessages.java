@@ -1076,6 +1076,22 @@ final class CustomerMessages {
         return title && task && own;
     }
 
+    /**
+     * That screen by its heading and its own Close or Chat (0.7.76), whether it lists a task or not: between orders it has
+     * none. The delivery screen, whose cog is called Current dash too, has neither by itself.
+     */
+    static boolean isDashPage(List<String> labels) {
+        if (labels == null) return false;
+        boolean title = false;
+        boolean own = false;
+        for (String raw : labels) {
+            String lower = cleanLower(raw);
+            title |= lower.equals("current dash");
+            own |= lower.equals("close") || lower.equals("chat") || lower.startsWith("pause orders");
+        }
+        return title && own;
+    }
+
     /** The one customer the Current dash screen's tasks are for, as written, else "" (none named, or several). */
     static String currentDashCustomer(List<String> labels, String self) {
         if (!isCurrentDashScreen(labels)) return "";

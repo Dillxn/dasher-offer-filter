@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.76 (the owner, 26 December 2026: "yes it was the cog, and yes that's how the drop off messages should work").
+        release("0.7.76", "The delivered message now goes through Dasher's cog to the customer's chat, after the drop-off.");
         // 0.7.75 (reports of 26 December 2026): 42 s without a look for Confirm pickup.
         release("0.7.75", "After the item check, the app keeps looking for Confirm pickup until it shows.");
         // 0.7.74 (reports of 26 December 2026): an arrived message 6 s after Confirm pickup.

@@ -1,3 +1,12 @@
+## 0.7.76 — The delivered message goes by the cog
+
+Version 0.7.76 (code 268), asked for by the owner on 26 December 2026 ("yes it was the cog, and yes that's how the drop off messages should work"). Not yet seen on a phone.
+
+- After a drop-off, while Dasher waits for offers, the app taps Dasher's cog, then the chat button of the Current dash screen, then the one row naming the customer just delivered to, sends the thank-you and goes back. The chat's title must name them, as for every message; with two rows of that name nothing is sent.
+- Your touch stops it. An offer stops it too: the app leaves the page once the offer is gone and tries again, within 3 minutes of the drop-off.
+- When the next order is already on screen, the message still goes only by the customer's own notification.
+- The report says what the cog opened, or where the way stopped, when it does not work.
+
 ## 0.7.75 — Confirm pickup is looked for until it shows
 
 Version 0.7.75 (code 267), from the reports of the owner's dash of 26 December 2026 (0.7.73). Not yet seen on a phone.

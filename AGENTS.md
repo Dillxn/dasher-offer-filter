@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.76 (26 December 2026): the drop-off message by the cog
+
+- `lookUpDashName` with `session.delivered`: `idleCog` (id `settingsButton`, else the gear's label) from the wait for offers, `onDashPage` (heading plus Close or Chat; no task needed), then the usual chat button and row. `currentTaskRow` never picks a row marked Current task for it.
+- Unproven: what the idle Current dash page says. "drop-off message: the cog opened ..." and "... stuck on ..." in the trace show it.
+
 # 0.7.75 (26 December 2026): looks after the item check
 
 - `lookAfterItemCheck` keeps reading while `itemCheckAt` is set: `dashFlowCheck` reaches `confirmItems` only while the last read is a known route screen; from an unknown one it ticks on without a fresh read.
