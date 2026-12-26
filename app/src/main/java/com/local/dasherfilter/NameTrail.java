@@ -91,6 +91,38 @@ final class NameTrail {
         return named ? out + " (names a customer)" : out.toString();
     }
 
+    /**
+     * How the first labels of a chat are written (0.7.66), when none of them read as a name: X a word with a capital, x
+     * one without, I and i a single letter; no word of it, Dasher's own Customer and Your apart.
+     */
+    static String heading(List<String> labels) {
+        StringBuilder out = new StringBuilder();
+        int shown = 0;
+        for (String label : labels) {
+            if (label == null || label.trim().isEmpty()) continue;
+            if (shown == 8) break;
+            if (shown++ > 0) out.append(" | ");
+            String[] words = label.trim().split("\\s+");
+            if (words.length > STEP_LABEL_WORDS) {
+                out.append("(text)");
+                continue;
+            }
+            for (int i = 0; i < words.length; i++) {
+                if (i > 0) out.append(' ');
+                String word = words[i];
+                String bare = word.replaceAll("[^\\p{L}]", "");
+                if (bare.equalsIgnoreCase("customer") || bare.equalsIgnoreCase("your")) out.append(bare.toLowerCase(Locale.US));
+                else if (bare.isEmpty()) out.append(Character.isDigit(word.codePointAt(0)) ? "#" : "?");
+                else {
+                    boolean capital = Character.isUpperCase(bare.codePointAt(0));
+                    out.append(bare.length() == 1 ? capital ? "I" : "i" : capital ? "X" : "x");
+                }
+                if (word.endsWith(".")) out.append('.');
+            }
+        }
+        return out.toString();
+    }
+
     /** A screen's labels in their order, each by its shape. */
     static String shape(List<String> labels) {
         StringBuilder out = new StringBuilder();

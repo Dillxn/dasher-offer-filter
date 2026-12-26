@@ -336,8 +336,14 @@ final class CustomerMessages {
             "(?i:deliver(?:ing)? to|delivery for|drop[- ]?off for|order for|verify items for|customer|customer name) *:?");
     private static final Pattern POSSESSIVE_NAME = Pattern.compile(
             "\\b(\\p{Lu}[\\p{L}'’-]{1,20})['’]s\\s+(?i:order|orders|delivery|food|items?|groceries|package|drop[- ]?off)\\b");
+    /**
+     * "Sam P", "Mary Ann S."; and as some customers type themselves, "sam p." (0.7.66), only with its period: without
+     * one, "exit b" would be somebody.
+     */
     private static final Pattern INITIAL_NAME = Pattern.compile(
-            "^(\\p{Lu}[\\p{L}'’-]{1,20})(?:\\s+\\p{Lu}[\\p{L}'’-]{1,20})?\\s+\\p{Lu}\\.?$");
+            "^(?=\\p{Lu}[\\p{L}'’-]{1,20}(?:\\s+\\p{Lu}[\\p{L}'’-]{1,20})?\\s+\\p{Lu}\\.?$|\\p{L}[\\p{L}'’-]{1,20}"
+                    + "(?:\\s+(?!(?i:is|at|to|in|on|of|for|by|and|or|the|your|my|not|it|plan)\\s)\\p{L}[\\p{L}'’-]{1,20})?"
+                    + "\\s+\\p{L}\\.$)(\\p{L}[\\p{L}'’-]{1,20})(?:\\s+\\p{L}[\\p{L}'’-]{1,20})?\\s+\\p{L}\\.?$");
     private static final Pattern FIRST_NAME_ONLY = Pattern.compile("^(" + NAME_WORD + ")(?:\\s+\\p{L}[\\p{L}'’-]*\\.?)?$");
 
     private static final Set<String> NOT_CUSTOMER_NAMES = new HashSet<>(Arrays.asList(
@@ -625,7 +631,7 @@ final class CustomerMessages {
 
     /** A first name and a last initial ("Sam P", "Deliver to Sam P."), anywhere in a label. */
     private static final Pattern NAME_WITH_INITIAL = Pattern.compile(
-            "(?<![\\p{L}'’-])(\\p{Lu}[\\p{L}'’-]{1,20})\\s+(\\p{Lu})\\.?(?![\\p{L}'’-])");
+            "(?<![\\p{L}'’-])(\\p{L}[\\p{L}'’-]{1,20})\\s+(\\p{Lu}(?=\\.?(?![\\p{L}'’-]))|\\p{Ll}(?=\\.(?![\\p{L}'’-])))");
 
     /**
      * The last initial a delivery screen shows beside {@code firstName} ("Sam P.", "Deliver to Sam P." → "p"), lower

@@ -265,7 +265,9 @@ final class PersonalText {
      * customer this way (0.6.11's report: the name after "Help", above "Make this delivery count"). The two stores whose
      * names have this shape keep them ({@link #STORES_SHAPED_LIKE_NAMES}).
      */
-    private static final String INITIAL_NAME_WORDS = "(?:\\p{Lu}[\\p{L}'’-]+ ){1,2}\\p{Lu}\\.?";
+    private static final String INITIAL_NAME_WORDS = "(?:(?:\\p{Lu}[\\p{L}'’-]+ ){1,2}\\p{Lu}\\.?"
+            // As some customers type themselves, "sam p." (0.7.66).
+            + "|(?:\\p{L}[\\p{L}'’-]+ ){1,2}\\p{L}\\.)";
     private static final Pattern INITIAL_NAME_LABEL = Pattern.compile(INITIAL_NAME_WORDS);
     /** The same as an item of a log line's labels: "[Help, Sam P, Make this delivery count]". */
     private static final Pattern INITIAL_NAME_ITEM = Pattern.compile(
@@ -796,7 +798,7 @@ final class PersonalText {
 
     /** A label that is a first name and a last initial alone ({@link #INITIAL_NAME_WORDS}), and not a store's name. */
     private static boolean initialName(String text) {
-        return INITIAL_NAME_LABEL.matcher(text).matches() && isName(text)
+        return INITIAL_NAME_LABEL.matcher(text).matches() && !notName(text)
                 && !STORES_SHAPED_LIKE_NAMES.contains(text.toLowerCase(Locale.US));
     }
 

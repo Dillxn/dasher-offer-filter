@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.66 (the owner, 26 December 2026): "I am skeptical it didn't show it"; the name was in small letters.
+        release("0.7.66", "A customer's name written in small letters is read as a name, so their messages go.");
         // 0.7.65 (the owner, 25 December 2026): the promise about missing items went after the shop was done.
         release("0.7.65", "Shop orders: no \"I'll text if anything's out\" once you are shopping, and no \"still waiting\" then.");
         // 0.7.64: Back at the customer's made Dasher ask whether to leave the page (report of 25 December 2026).

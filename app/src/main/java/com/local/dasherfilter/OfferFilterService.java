@@ -5278,6 +5278,8 @@ public final class OfferFilterService extends AccessibilityService {
         long since = Math.max(stepEndedAt, userTapAt);
         DashDecision.Move move = DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
                 leg.equals(directionsLeg), againStage == null && leg.equals(helloAgainLeg)
+                        // The same wrong chat twice (0.7.66): twice more held the directions back another 20 s.
+                        && !(wrongChats >= 2 && wrongChatStep.equals(CustomerMessages.Stage.GREETING + leg))
                         && (!leg.equals(helloAgainUsed) || helloAgains < HELLO_AGAINS_MOST), moveTries,
                 movedAt < 0 ? -1 : now - movedAt);
         switch (move) {
@@ -5996,7 +5998,10 @@ public final class OfferFilterService extends AccessibilityService {
             if (name.isEmpty() || (done != null && now - done < 60 * 60_000L)) return;
             CustomerMessages.Prompt prompt = messageTracker.delivered(now, CustomerMessages.currentLocalHour(),
                     CustomerMessageStore.load(this));
-            if (prompt != null && !prompt.message.isEmpty()) dropSeen = new Dropped(name, prompt, now);
+            if (prompt != null && !prompt.message.isEmpty()) {
+                dropSeen = new Dropped(name, prompt, now);
+                noteLastPage();
+            }
             return;
         }
         if (dropSeen == null) return;
@@ -6013,6 +6018,31 @@ public final class OfferFilterService extends AccessibilityService {
                 : "the next stop shows"), false);
         scanner.removeCallbacks(dropTick);
         scanner.postDelayed(dropTick, DROP_LOOK_MS);
+    }
+
+    /** What can be tapped on Dasher's last page of a drop-off (0.7.66), by class and view id: whether a chat is among it. */
+    private void noteLastPage() {
+        if (!DashSummary.collecting(this)) return;
+        StringBuilder out = new StringBuilder();
+        try {
+            Look look = look();
+            if (look == null || look.dasherRoot == null) return;
+            java.util.ArrayDeque<AccessibilityNodeInfo> next = new java.util.ArrayDeque<>();
+            next.add(look.dasherRoot);
+            for (int seen = 0; !next.isEmpty() && seen < 400 && out.length() < 700; seen++) {
+                AccessibilityNodeInfo node = next.poll();
+                if (node.isVisibleToUser() && hasClickAction(node)) {
+                    out.append(out.length() == 0 ? "" : "; ").append(controlShape(node));
+                }
+                for (int i = 0; i < node.getChildCount(); i++) {
+                    AccessibilityNodeInfo child = node.getChild(i);
+                    if (child != null) next.add(child);
+                }
+            }
+        } catch (RuntimeException gone) {
+            return;
+        }
+        DashTrace.outcome(System.currentTimeMillis(), "drop-off's last page, controls: " + out);
     }
 
     private void dropGiveUp(String why) {
@@ -8458,6 +8488,8 @@ public final class OfferFilterService extends AccessibilityService {
                     if ((session.viaDash || (session.automatic && session.openedChatNav && !title.counts.isEmpty()
                             && title.partFound)) && now - session.lastNavTapAt >= 5_000L) {
                         strand(session, false, now);
+                        DiagnosticLog.log(this, "messages", "the chat's first labels, as written: "
+                                + NameTrail.heading(scan.text));
                         cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
                         return;
                     }
