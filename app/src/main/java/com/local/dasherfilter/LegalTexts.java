@@ -442,7 +442,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 26 December 2026 · for {app} 0.7.70
+            Beta privacy policy, effective 26 December 2026 · for {app} 0.7.72
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -1024,13 +1024,16 @@ final class LegalTexts {
             Automate dash steps or a customer message step acts (sent, not sent, an arrival), covering the dash so \
             far in the same form, at most one every ten minutes, while the dash goes on; its log lines include, in \
             fixed words and rounded distances, why GPS has not yet placed you at the store (never a coordinate or a \
-            place). From 0.7.13 each summary also lists up to 90 of Automate dash steps' latest decisions, so they \
-            can be run again to find a mistake: when (from the dash's start), the kind of screen Dasher showed, \
-            yes-or-no facts (such as at the store, stacked, a customer's name shown or not, a message sent, GPS \
-            shows you parked), how long ago each happened, your distance from the store to the nearest 10 meters, \
-            your speed in whole meters per second, and what was chosen; never a name, a store, a message, screen \
-            text or a coordinate. At most forty a day (twelve before 0.6.96, three before 0.6.56). Turning it off \
-            discards summaries not yet sent and the timing study's data.
+            place). From 0.7.72 it also notes, for two minutes after a drop-off, which of Dasher's controls you \
+            tapped (its kind, Dasher's own code name for it, its place on the screen and Dasher's own words, others \
+            masked) and the class names of Dasher's screens that opened. From 0.7.13 each summary also lists up to \
+            90 of Automate dash steps' latest decisions, so they can be run again to find a mistake: when (from the \
+            dash's start), the kind of screen Dasher showed, yes-or-no facts (such as at the store, stacked, a \
+            customer's name shown or not, a message sent, GPS shows you parked), how long ago each happened, your \
+            distance from the store to the nearest 10 meters, your speed in whole meters per second, and what was \
+            chosen; never a name, a store, a message, screen text or a coordinate. At most forty a day (twelve \
+            before 0.6.96, three before 0.6.56). Turning it off discards summaries not yet sent and the timing \
+            study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \

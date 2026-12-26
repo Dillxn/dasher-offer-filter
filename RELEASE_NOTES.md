@@ -1,3 +1,10 @@
+## 0.7.72 — A quicker first hello
+
+Version 0.7.72 (code 264), from the reports of the owner's dash of 26 December 2026 (0.7.71: hellos of 10.2 and 11.3 s, one after a failed first try). Not yet seen on a phone.
+
+- The first hello, while Dasher hides the customer's name, goes to Dasher's Current dash after 0.7 seconds unless the delivery screen shows a chat control that can be tapped. It waited 2.5 seconds for one out of view, or gave up and began again. The name check in the chat is unchanged.
+- For the 2 minutes after a drop-off, the report notes which kind of control you tap in Dasher and which of its screens opens (class, view id, place; no names or words of yours), to learn the way to a finished customer's chat.
+
 ## 0.7.71 — Nothing while you are in Dasher's help
 
 Version 0.7.71 (code 263), from the reports of the owner's dash of 26 December 2026 (0.7.70). Not yet seen on a phone.

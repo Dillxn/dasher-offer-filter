@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.72 (26 December 2026): the nameless hello's way
+
+- `lookUpDashName`: for a nameless hello only `hasReadyChat` counts as a way, never `chatButtonOffScreen` or a bare `customerRow`.
+- `afterDrop` lines ("after the drop-off: you tapped ...") show how the owner reaches a finished customer's chat by hand.
+
 # 0.7.71 (26 December 2026): your own pages in Dasher
 
 - `yourOwnPage` activities (SelfHelp, OrderSelfUnassign, DRSCPhotoCapture) never count as the delivery's activity, whatever their words read as. `DashSummary.dashStep` masks digits and cuts at 80 characters: figures go to `DashTrace.outcome`.

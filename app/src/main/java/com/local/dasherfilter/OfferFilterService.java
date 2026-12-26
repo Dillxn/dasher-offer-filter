@@ -2301,6 +2301,7 @@ public final class OfferFilterService extends AccessibilityService {
                 noteStepTap(event, click.source, at);
                 noteItemCheck(event, click.source, at);
             }
+            if (click != null && dropOverAt >= 0) noteAfterDrop(event, click.source, at);
         }
         // A click of the user's during a decline hands it back at once, like a touch (before any further tap); one
         // during a peek leaves Dasher up.
@@ -2570,6 +2571,7 @@ public final class OfferFilterService extends AccessibilityService {
             String before = dasherFront;
             dasherFront = shortClass(named.toString());
             dasherFrontAt = at;
+            if (dropOverAt >= 0 && !dasherFront.equals(before)) afterDrop("on " + dasherFront, at);
             // Your own look into the chat, left within 8 s with nothing tapped in it but its way out (0.7.20; the
             // owner: "here it just never sent"): you wrote nothing, so the message is still the app's to send.
             if (ChatControlMemory.chatWindow(before) && !ChatControlMemory.chatWindow(dasherFront) && userChatAt >= 0
@@ -2680,6 +2682,37 @@ public final class OfferFilterService extends AccessibilityService {
         stepTrailVerified = verified;
         DashSummary.dashStep(this, verified ? "screens after item verification noted"
                 : "screens at the drop-off noted", false);
+    }
+
+    /** When the last drop-off was over (0.7.72), or -1; what you tapped in the 2 minutes after it, at most 8 lines. */
+    private volatile long dropOverAt = -1;
+    private int afterDropLines;
+    private static final long AFTER_DROP_MS = 2 * 60_000L;
+
+    /**
+     * Main thread: how you reach a finished customer's chat yourself (0.7.72; the report of 26 December 2026 showed you in
+     * it, and not by what): the control's class, view id and place, and Dasher's own words only.
+     */
+    private void noteAfterDrop(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
+        String shape;
+        try {
+            Rect where = new Rect();
+            if (source != null) source.getBoundsInScreen(where);
+            CharSequence words = event.getContentDescription();
+            if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
+            shape = (source == null ? "a control" : controlShape(source)) + " x" + where.left + " y" + where.top + " h"
+                    + where.height() + (words == null ? "" : " \"" + NameTrail.shape(words.toString()) + "\"");
+        } catch (RuntimeException gone) {
+            shape = "a control";
+        }
+        afterDrop("you tapped " + shape, at);
+    }
+
+    private void afterDrop(String what, long at) {
+        if (dropOverAt < 0 || at - dropOverAt > AFTER_DROP_MS || afterDropLines >= 8
+                || !DashSummary.collecting(this)) return;
+        afterDropLines++;
+        DashTrace.outcome(System.currentTimeMillis(), "after the drop-off: " + what);
     }
 
     /** Main thread: your tap; its control's class, view id and Dasher's own words only. */
@@ -6025,6 +6058,8 @@ public final class OfferFilterService extends AccessibilityService {
         dropDue = dropSeen;
         dropSeen = null;
         dropDue.at = now;
+        afterDropLines = 0;
+        dropOverAt = now;
         DashSummary.dashStep(this, "drop-off over: " + (OfferEvidence.isIdle(labels) ? "waiting for offers"
                 : "the next stop shows"), false);
         scanner.removeCallbacks(dropTick);
@@ -8068,8 +8103,12 @@ public final class OfferFilterService extends AccessibilityService {
             session.dashName = dashNameKnown;
         }
         boolean tasks = CustomerMessages.isCurrentDashScreen(scan.text);
+        // The hello Dasher shows no name for (0.7.72): 16 of the last 17 went by Current dash, after 2.5 s spent on a chat
+        // control out of view that never came, or after a first try given up on.
+        boolean hello = session.nameless && session.recipient.isEmpty() && scan.dashControl != null
+                && session.stage == CustomerMessages.Stage.GREETING;
         boolean pickup = !tasks && scan.chatInput == null && (CustomerMessages.isPickupScreen(scan.text)
-                || (session.dashForced && scan.dashControl != null));
+                || ((session.dashForced || hello) && scan.dashControl != null));
         if (session.dashLookAt < 0) {
             if (!session.automatic || (session.helloRows > 1 && !session.dashRound)
                     || (session.stacked && !session.legChat && session.recipient.isEmpty()) || session.newOrder
@@ -8079,7 +8118,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             // Over directions the send leaves them first; the pickup screen under them decides.
             if (!pickup || directionsShown(withParts(scan))) return false;
-            boolean way = !session.dashForced && hasChatWay(session, scan);
+            boolean way = !session.dashForced && (hello ? hasReadyChat(session, scan) : hasChatWay(session, scan));
             // Its chat control is there and only not ready: that comes first (0.7.38).
             // Unless only its top edge shows (0.7.71): cut off by the screen's end, it never took a tap in any report.
             if (!way && !session.dashForced && scan.chatNotReady != null && !cutOff(scan.chatNotReady)
@@ -8227,6 +8266,11 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Whether the delivery screen itself offers a control this send may open the customer's chat by. */
     private boolean hasChatWay(CustomerMessageSender.Session session, Scan scan) {
+        return scan.chatButtonOffScreen != null || scan.customerRow != null || hasReadyChat(session, scan);
+    }
+
+    /** As {@link #hasChatWay}, by a control that can be tapped where it is. */
+    private boolean hasReadyChat(CustomerMessageSender.Session session, Scan scan) {
         boolean nameless = session.nameless && session.recipient.isEmpty();
         Set<String> names = screenCustomerNames(scan, session);
         for (Scan.NavCandidate c : scan.chatButtons) {
@@ -8235,8 +8279,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (scan.chatAdjacentToCall != null && (!nameless
                 || scan.inCustomerRow(scan.chatAdjacentToCall, session.helloRow))) return true;
-        return scan.chatButtonOffScreen != null || scan.customerRow != null
-                || (nameless && loneChatControl(session, scan, names) != null);
+        return nameless && loneChatControl(session, scan, names) != null;
     }
 
     /**
