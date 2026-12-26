@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.74 (26 December 2026): confirmed pickups
+
+- `Delivery.confirmed` (per pickup leg, set by a tap on Confirm pickup, the app's or the owner's) ends ARRIVED in `arrivedStep` and `again`; it is the trace's fourth waiting flag.
+
 # 0.7.73 (26 December 2026): the not-ready chat control, and the trace
 
 - `lookUpDashName`: a nameless hello does not wait for `chatNotReady`.

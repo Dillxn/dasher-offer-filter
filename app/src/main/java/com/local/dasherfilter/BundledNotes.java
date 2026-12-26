@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.74 (reports of 26 December 2026): an arrived message 6 s after Confirm pickup.
+        release("0.7.74", "No more \"I'm at the store\" once the pickup is confirmed.");
         // 0.7.73 (reports of 26 December 2026): the wait for a chat control that takes no tap.
         release("0.7.73", "The first hello skips one more wait, up to about 2 seconds.");
         // 0.7.72 (reports of 26 December 2026): 2.5 s spent on a chat control out of view.

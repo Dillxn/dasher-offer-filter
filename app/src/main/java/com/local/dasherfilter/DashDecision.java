@@ -324,7 +324,7 @@ final class DashDecision {
                 here = !d.leftPickup && !d.atStore && !d.gpsAtStore && !d.hello.settled();
                 break;
             case ARRIVED:
-                here = !d.leftPickup && d.atStore && !d.arrived.settled();
+                here = !d.leftPickup && d.atStore && !d.confirmed && !d.arrived.settled();
                 break;
             case WAITING_UPDATE:
                 here = !d.leftPickup && d.atStore && !d.handover && !d.waiting.settled();
@@ -443,6 +443,8 @@ final class DashDecision {
         long sinceSent = -1;
         /** Dasher's pickup steps are open or you started them: the order is being handed over, the wait is over. */
         boolean handover;
+        /** Confirm pickup was tapped for this pickup (0.7.74): you have the food, and leave the store. */
+        boolean confirmed;
         long helloAge = -1;
         long onTheWayAge = -1;
         /** The switches: the acknowledgement, the arrived message, On my way, and sending by itself. */
@@ -613,6 +615,8 @@ final class DashDecision {
 
     private static Step arrivedStep(Delivery d) {
         CustomerMessages.Stage stage = CustomerMessages.Stage.ARRIVED;
+        // The food is picked up (0.7.74; "I'm at the store" went 6 s after it, and "on my way" 7 s later).
+        if (d.confirmed) return Step.NOTHING;
         // Whatever the screens said, never "I'm at the store" with GPS far from it (0.7.33).
         if (!d.gpsAtStore && d.metersFromStore > FAR_FROM_STORE_METERS && !d.arrived.started) return Step.NOTHING;
         if (d.arrived.started || d.arrived.settled() || !d.greeting || !d.autoSend) return Step.NOTHING;

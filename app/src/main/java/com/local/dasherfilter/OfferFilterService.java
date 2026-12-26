@@ -2810,6 +2810,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
             itemCheckAt = -1;
             if (starts || ends || verifies) messageTracker.noteHandover();
+            if (confirms) messageTracker.notePickupConfirmed();
             // You opened this item check yourself: it stays yours.
             if (verifies) {
                 sealTries.put(step, SEAL_TRIES);
@@ -3181,6 +3182,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         DiagnosticLog.log(this, "dashflow", what + ": " + (tapped ? "tapped" : "the tap was refused"));
         DashSummary.dashStep(this, what + ": " + (tapped ? "tapped" : "refused"), !tapped);
+        if (tapped && what.startsWith("confirm pickup")) messageTracker.notePickupConfirmed();
         return tapped;
     }
 
@@ -8126,7 +8128,7 @@ public final class OfferFilterService extends AccessibilityService {
             boolean way = !session.dashForced && (hello ? hasReadyChat(session, scan) : hasChatWay(session, scan));
             // Its chat control is there and only not ready: that comes first (0.7.38).
             // Unless only its top edge shows (0.7.71): cut off by the screen's end, it never took a tap in any report.
-            // Not for the hello Dasher names nobody for (0.7.73): in no report since 0.7.43 did it come ready.
+            // Not for the hello Dasher names nobody for (0.7.73): it seldom comes ready, and gets the 0.7 s below.
             if (!way && !hello && !session.dashForced && scan.chatNotReady != null && !cutOff(scan.chatNotReady)
                     && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending

@@ -1,3 +1,10 @@
+## 0.7.74 — No arrived message after the pickup
+
+Version 0.7.74 (code 266), from the reports of the owner's dash of 26 December 2026 (0.7.73). Not yet seen on a phone.
+
+- Once Confirm pickup is tapped, by the app or by you, "I'm at the store" is no longer sent or tried again for that pickup. On a stacked order one went 6 seconds after it, and "on my way" 7 seconds later. The next pickup's own arrived message still goes.
+- Correction to 0.7.73's note: the delivery screen's chat button can come ready. On 0.7.73 it did within the 0.7 seconds the app still gives it, and that hello took 4.6 seconds.
+
 ## 0.7.73 — The hello's last wait, and a fuller log
 
 Version 0.7.73 (code 265), from the reports of the owner's dash of 26 December 2026 (0.7.72). Not yet seen on a phone.

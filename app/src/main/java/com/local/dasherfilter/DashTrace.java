@@ -146,7 +146,7 @@ final class DashTrace {
                 + (d.stage == null ? "-" : d.stage.name().replace('_', '-')) + "_u" + capped(d.stageAge) + "_v"
                 + capped(d.atStoreAge) + "_w" + capped(d.helloAge) + "_x" + capped(d.onTheWayAge) + "_m"
                 + d.metersFromStore + "_s" + d.metersPerSecond + "_" + sent(d.waiting) + "_"
-                + flags(d.waitOn, d.waitedThisVisit, d.handover) + "_l" + capped(d.sinceSent);
+                + flags(d.waitOn, d.waitedThisVisit, d.handover, d.confirmed) + "_l" + capped(d.sinceSent);
     }
 
     private static String sent(DashDecision.Sent one) {
@@ -250,6 +250,7 @@ final class DashTrace {
             d.waitOn = on(p[15], 0);
             d.waitedThisVisit = on(p[15], 1);
             d.handover = on(p[15], 2);
+            d.confirmed = on(p[15], 3);
         }
         return d;
     }

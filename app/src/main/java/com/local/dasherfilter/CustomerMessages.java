@@ -2669,6 +2669,7 @@ final class CustomerMessages {
             d.waitedThisVisit = waitedLeg == pickupLeg;
             d.sinceSent = age(lastSentAt, uptimeMs);
             d.handover = handoverLeg == pickupLeg;
+            d.confirmed = confirmedLeg == pickupLeg;
             d.helloAge = seenAge(Stage.GREETING, uptimeMs);
             d.onTheWayAge = seenAge(Stage.ON_THE_WAY, uptimeMs);
             if (config != null) {
@@ -2717,6 +2718,12 @@ final class CustomerMessages {
         /** When any message last went on this delivery, in memory only; -1 when not known. */
         private long lastSentAt = -1;
         private int handoverLeg = -1;
+        /** The pickup whose Confirm pickup was tapped (0.7.74); -1 for none. */
+        private int confirmedLeg = -1;
+
+        void notePickupConfirmed() {
+            if (active && !leftPickup) confirmedLeg = pickupLeg;
+        }
 
         /** Dasher's pickup steps are open, or you started them: nobody waits for the food any more. */
         void noteHandover() {
@@ -3167,6 +3174,7 @@ final class CustomerMessages {
             pickupLeg = 0;
             waitedLeg = -1;
             handoverLeg = -1;
+            confirmedLeg = -1;
             lastSentAt = -1;
             legSameStore = false;
             lastScreenAtStore = false;
