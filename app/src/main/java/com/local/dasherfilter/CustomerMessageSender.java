@@ -1505,6 +1505,14 @@ final class CustomerMessageSender {
         return overlayCue;
     }
 
+    /** Whether a screen has a delivery's own main action ("Directions", "Arrived at store"), which no chat or list has. */
+    static boolean hasDeliveryAction(List<String> labels) {
+        if (labels != null) for (String raw : labels) {
+            if (raw != null && containsExact(OfferControls.normalize(raw), DELIVERY_ACTION_LABELS)) return true;
+        }
+        return false;
+    }
+
     /** Whether the chat input currently shows our populated message text (vs empty or hint-only). */
     static boolean hasExpectedText(AccessibilityNodeInfo input, String expected) {
         if (input == null || expected == null || expected.isEmpty()) return false;

@@ -1,3 +1,10 @@
+## 0.7.78 — Stacked hellos leave the chat list; Confirm pickup after a late receipt photo
+
+Version 0.7.78 (code 270), from the hourly watch's reports of 26 December 2026. Not yet seen on a phone.
+
+- A stacked order's first hello went, then the app took Dasher's list of chats for the pickup screen: the next customer's hello began there, sat 7.5 seconds and was not sent. The way back now goes on until Dasher has left its chats.
+- After your own item check, taking the receipt photo counted as your tap and left Confirm pickup to you. Confirm pickup is now looked for again when the camera closes, on any order. As before, it is tapped only where Dasher offers it with nothing else asked, and any later tap of yours leaves it to you.
+
 ## 0.7.77 — A failed message's reason stays in the report
 
 Version 0.7.77 (code 269), from the hourly watch's reports of 26 December 2026. Nothing Dasher is tapped for changes.

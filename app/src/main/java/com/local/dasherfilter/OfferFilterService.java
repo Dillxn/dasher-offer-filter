@@ -2807,6 +2807,12 @@ public final class OfferFilterService extends AccessibilityService {
     private long itemsOpenedAt = -1;
     private long startTapAt = -1;
     private static final long ITEMS_NEXT_MS = 30_000L;
+    /**
+     * When, and at which pickup, your own item check ended with its Confirm pickup still to come (0.7.78): a receipt
+     * photo taken after it is not a tap that takes the button back, so it is looked for again once the camera closes.
+     */
+    private long itemsEndedAt = -1;
+    private String itemsEndedLeg = "";
 
     /** Main thread: see {@link PickupConfirm#endsItemCheck}. */
     private void noteItemCheck(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
@@ -2840,6 +2846,7 @@ public final class OfferFilterService extends AccessibilityService {
                 itemsOpenedAt = at;
             }
             if (starts) startTapAt = at;
+            if (starts || verifies || confirms) itemsEndedAt = -1;
             if (!ends || stopped || !messageTracker.isActive() || !DashAutomationStore.enabled(this)) return;
             boolean listed = stepsSeenAt >= 0 && at - stepsSeenAt < 15 * 60_000L;
             // Whatever the list showed before (0.7.62; the owner, 25 December 2026: "after varifying items there is a
@@ -2847,6 +2854,8 @@ public final class OfferFilterService extends AccessibilityService {
             // Still only behind an item check: its list was read, or you opened it.
             if (!listed && (itemsOpenedAt < 0 || at - itemsOpenedAt > 15 * 60_000L)) return;
             itemCheckAt = at;
+            itemsEndedAt = at;
+            itemsEndedLeg = messageTracker.legKey();
             scanner.removeCallbacks(itemCheckTick);
             scanner.postDelayed(itemCheckTick, 1_000L);
             DashSummary.dashStep(this, "your item check ended: Confirm pickup looked for" + (!listed
@@ -2891,6 +2900,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (control != null) {
             itemCheckAt = -1;
+            itemsEndedAt = -1;
             stepsSeenAt = -1;
             confirmShownAt = -1;
             String leg = messageTracker.legKey();
@@ -3055,6 +3065,14 @@ public final class OfferFilterService extends AccessibilityService {
         if (messageTracker.isActive() && !messageTracker.hasLeftPickup()) {
             pickupCameraAt = SystemClock.uptimeMillis();
             messageTracker.noteHandover();
+            if (itemsEndedAt >= 0 && pickupCameraAt - itemsEndedAt < 15 * 60_000L && DashAutomationStore.enabled(this)
+                    && itemsEndedLeg.equals(messageTracker.legKey())) {
+                itemCheckAt = pickupCameraAt;
+                confirmShownAt = -1;
+                scanner.removeCallbacks(itemCheckTick);
+                scanner.postDelayed(itemCheckTick, 1_000L);
+                DashSummary.dashStep(this, "photo after your item check: Confirm pickup looked for", false);
+            }
         }
         if (!atPickupAlone()) return;
         String leg = messageTracker.legKey();
@@ -9229,8 +9247,11 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
 
-        // Current dash (0.7.28) is a screen the send went through, not the delivery's.
-        boolean backOnDelivery = scan.chatInput == null && !inChatOverlay && DasherScene.showsRoute(scan.text)
+        // Current dash (0.7.28) is a screen the send went through, not the delivery's. Nor is Dasher's list of chats
+        // (0.7.78): half drawn, a message it quotes read as the pickup screen, and the next customer's hello began there.
+        boolean stillInChats = session.viaDash && ChatControlMemory.chatWindow(dasherFront)
+                && !CustomerMessageSender.hasDeliveryAction(scan.text);
+        boolean backOnDelivery = scan.chatInput == null && !inChatOverlay && !stillInChats && DasherScene.showsRoute(scan.text)
                 && !onDashPage(session, scan);
         if (backOnDelivery) {
             boolean mainDeliveryAction = scan.directionsButton != null
@@ -9260,7 +9281,7 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
 
-        boolean enoughExits = scan.chatInput == null && !inChatOverlay
+        boolean enoughExits = scan.chatInput == null && !inChatOverlay && !stillInChats
                 && session.screenExits >= Math.max(1, session.navDepth);
         if (enoughExits) {
             // Out of every screen the send opened: no more Back, even on a screen not read as the delivery's (0.6.83

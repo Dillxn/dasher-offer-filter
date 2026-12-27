@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.78 (27 December 2026): return through the chat list; photo after the item check
+
+- `stepMessageReturn`: `stillInChats` (by Current dash, chat window in front, no delivery action on screen) is never "back on the delivery". The report showed "returned to route" 0.8 s after Send with the list still up; that a half-drawn list read as the pickup screen is inferred.
+- `itemsEndedAt`/`itemsEndedLeg`: `cameraClosed` starts `confirmItems` again. Start pickup, Verify items or Confirm pickup ends it.
+- Open: on a stack, a finished customer's thank-you is not sent while the next stop shows; the arrived message became a card once a name was known but not on the screen.
+
 # 0.7.77 (26 December 2026): outcome lines first in DashTrace
 
 - `DashTrace.add` drops the oldest decision line before any "did" line (a third of `MOST` stays for decisions); `section` fits "did" lines before decision lines, in time order.
