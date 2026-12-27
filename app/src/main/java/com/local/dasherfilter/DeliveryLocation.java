@@ -592,6 +592,30 @@ final class DeliveryLocation {
             }
         }
 
+        /**
+         * A stacked delivery's pickup at another store begins (0.7.79): the last store's place, kept from where you stood
+         * in it, is not this one's. {@code address} is this store's, "" when not known; one on {@code labels} is read
+         * by the next {@link #observe}. The customer's place stays.
+         */
+        void nextStore(List<String> labels, String address) {
+            synchronized (lock) {
+                boolean shown = !extractStreetAddress(labels).isEmpty();
+                offerAddress = address == null ? "" : address;
+                // The address on this very screen was taken in already, and the last store's place dropped with it.
+                if (shown && !pickupFromGps) return;
+                pickupLat = Double.NaN;
+                pickupLon = Double.NaN;
+                pickupFromGps = false;
+                pickupAddress = "";
+                pendingPickupGeocode = "";
+                generation++;
+                if (!validCoords(destLat, destLon)) {
+                    destAddress = "";
+                    pendingDestGeocode = "";
+                }
+            }
+        }
+
         /** Clears all in-memory addresses and coordinates and invalidates any in-flight geocoder lookups. */
         void clear() {
             clearDestination(true);

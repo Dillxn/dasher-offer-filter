@@ -1,3 +1,13 @@
+## 0.7.79 — A stacked order's second store has its own place
+
+Version 0.7.79 (code 271), from the hourly watch's reports of 27 December 2026. Not yet seen on a phone.
+
+- On a stacked order from two stores, the app kept the first store's location for the second one. The second store's hello and arrival step never ran, and "on my way" was not sent there because GPS read "400 m past the store". The second store now gets its own location: its address where Dasher or the offer gives one, else where you stand when Dasher shows you at it.
+- A customer who already had the hello gets no second one on the way to the next store.
+- In Dasher's list of chats, a short last message could read as one of the pickup or drop-off steps the app never taps, and the customer's own row was refused for 3.6 seconds until the drop-off message stopped. The quoted message no longer counts; the rest of the row still does.
+- When Dasher refuses a tap on its chat button, a message looks again for a moment before it stops. A drop-off message was lost to one refused tap.
+- Reports say when a delivery ended and what Dasher showed.
+
 ## 0.7.78 — Stacked hellos leave the chat list; Confirm pickup after a late receipt photo
 
 Version 0.7.78 (code 270), from the hourly watch's reports of 26 December 2026. Not yet seen on a phone.

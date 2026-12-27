@@ -20,6 +20,15 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.79 (27 December 2026): the next store's place; refused chat taps
+
+- `DeliveryLocation.nextStore`: called when `pickupLeg` grows to another store. Before, `pickupFromGps` kept the first store's anchor (reports: 0 m, then 480 m, at the second store).
+- `helloed` now also stops a named customer's hello on a later leg; the wrong anchor had been hiding that repeat.
+- `isYourStep` skips `tvLastMessage` (that the quoted text matched `YOUR_STEP` is inferred: 14 refusals of that row, no text kept).
+- `refusedLooks`: a refused chat control is tried again within the send, before `chat_open_refused`.
+- Open, needs the owner: chat titles written "sam p" (no period) or "Sam Peters" under "Your Customer" are not read as a name, so all messages to those customers stop as wrong_chat. Accepting them loosens the title check.
+- Open: after a declined add-on the hello was decided again for a fresh delivery; "delivery over" lines will show whether the tracker was cleared.
+
 # 0.7.78 (27 December 2026): return through the chat list; photo after the item check
 
 - `stepMessageReturn`: `stillInChats` (by Current dash, chat window in front, no delivery action on screen) is never "back on the delivery". The report showed "returned to route" 0.8 s after Send with the list still up; that a half-drawn list read as the pickup screen is inferred.

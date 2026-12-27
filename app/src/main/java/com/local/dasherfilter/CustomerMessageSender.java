@@ -432,6 +432,8 @@ final class CustomerMessageSender {
         /** Screen-scoped nav keys ("<screenSig>|<navKey>") so same-label controls on a new screen are never skipped. */
         final Set<String> tappedScreenNavKeys = new HashSet<>();
         int navTaps;
+        /** Taps on a chat control Dasher refused in this send while nothing was entered (0.7.79). */
+        int refusedLooks;
         int navDepth;
         boolean openedChatNav;
         /** The app's last tap on Dasher's chat control: the screen it was on, its key and shape, and taps made again. */
@@ -1106,6 +1108,9 @@ final class CustomerMessageSender {
     private static boolean isYourStep(AccessibilityNodeInfo node, int depth) {
         if (node == null || isTextInputNode(node)) return false;
         String label = combinedLowerText(node).trim();
+        // The last message quoted in a row of Dasher's chat list (0.7.79): a short one ("Yes thank you") read as a step,
+        // and the customer's own row was refused.
+        if ("tvlastmessage".equals(resourceEntryName(node).toLowerCase(Locale.US))) return false;
         // A control's own few words; a chat row's preview of a message is longer.
         if (!label.isEmpty() && label.length() <= 48 && YOUR_STEP.matcher(label).lookingAt()) return true;
         if (depth >= 2) return false;

@@ -4798,9 +4798,19 @@ public final class OfferFilterService extends AccessibilityService {
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
         boolean wasHeading = messageTracker.headingToStore();
+        int legBefore = messageTracker.pickupLeg();
         messageTracker.expectAccepted(acceptExpectedAt >= 0 && now - acceptExpectedAt < DashDecision.FRESH_OFFER_MS);
         messagePrompt = messageTracker.onRouteScreen(labels, now, CustomerMessages.currentLocalHour(),
                 config, prox);
+        if (messageTracker.pickupLeg() > legBefore && !messageTracker.pickupLegSameStore()) {
+            // Another store (0.7.79): the first one's place, 470 m away, was taken for it. Its hello and its arrival never
+            // ran, and "on my way" was "400 m past the store" at its counter.
+            deliveryLocation.nextStore(labels, CustomerMessages.sameStore(lastOfferStore, messageTracker.storeName())
+                    ? offerAddressKnown() : "");
+            prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
+                    () -> scanner.post(this::refreshMessagePromptForGps));
+            messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(), config, prox);
+        }
         String progress = messageTracker.progressKey();
         if (!progress.equals(progressSeen)) {
             progressSeen = progress;
@@ -5234,6 +5244,8 @@ public final class OfferFilterService extends AccessibilityService {
     private int refusedTaps;
     private long chatRefusedAt = -1;
     private static final int REFUSED_TAPS_MOST = 3;
+    /** How often one send looks again at a chat control that refused its tap, {@link CustomerMessageSender#RECHECK_MS} apart. */
+    private static final int REFUSED_LOOKS_MOST = 6;
 
     /**
      * Whether an automatic message whose chat control refused the tap is decided again (0.7.12; the owner: "dash I
@@ -5636,6 +5648,15 @@ public final class OfferFilterService extends AccessibilityService {
                 && messageTracker.lastDelivery() != null && messageTracker.lastDelivery().acceptedDuring == 0) {
             messageTracker.markAutoHandled(step.stage);
             DashSummary.dashStep(this, "hello: went to every customer already", false);
+            if (step.directions) startDirections(step.stage, now, "the next store, its customer greeted already", false);
+            return;
+        }
+        // Nor does a customer who had it then and is named on the way to the next store (0.7.79).
+        if (step.stage == CustomerMessages.Stage.GREETING && stacked && !recipient.isEmpty()
+                && helloedSeed == messageTracker.deliverySeed()
+                && helloed.contains(recipient.toLowerCase(Locale.US))) {
+            messageTracker.markAutoHandled(step.stage);
+            DashSummary.dashStep(this, "hello: went to this customer already", false);
             if (step.directions) startDirections(step.stage, now, "the next store, its customer greeted already", false);
             return;
         }
@@ -8978,6 +8999,9 @@ public final class OfferFilterService extends AccessibilityService {
                     scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
                 } else if (session.openedChatNav && session.automatic) {
                     // The screen is changing to the chat already: looked at again, not given up.
+                    scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+                } else if (session.automatic && session.refusedLooks++ < REFUSED_LOOKS_MOST) {
+                    // Current dash refused its chat button 0.9 s after it opened, and the thank-you was lost (0.7.79).
                     scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
                 } else {
                     noteChatScreen(scan, look, "refused " + controlShape(directTarget));
@@ -14995,6 +15019,12 @@ public final class OfferFilterService extends AccessibilityService {
             if (messageSend == null || (!messageSend.returning && !messageSend.navigating
                     && OfferEvidence.isDashOver(scan.text))) {
                 scanner.removeCallbacks(messageCadenceTick);
+                // Said in the report (0.7.79): an order's hello began again after a declined add-on, and nothing said why.
+                if (messageTracker.isActive()) {
+                    DashTrace.outcome(System.currentTimeMillis(), "delivery over: Dasher shows "
+                            + (OfferEvidence.isDashOver(scan.text) ? "the dash over" : OfferEvidence.isPreDashHome(scan.text)
+                                    ? "its home" : "the wait for offers"));
+                }
                 messageTracker.clear();
                 deliveryLocation.clear();
                 messagePrompt = null;
