@@ -8564,6 +8564,18 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("unavailable", true);
             return;
         }
+        // "On my way" to a store you are at already (0.7.84; the owner: "it sent an 'on my way' when gps showed i was already
+        // at the restaurant"): the store's address is looked up as the hello begins, so its place is mostly known only now.
+        if (session.automatic && session.stage == CustomerMessages.Stage.GREETING && !session.filledText
+                && !session.newOrder && !session.addOn && !messageTracker.hasLeftPickup()
+                && deliveryLocation.current(this).arrivedAtPickup()) {
+            session.wantsDirections = false;
+            stackHelloPrompt = null;
+            stackHelloDirections = false;
+            strand(session, false, now);
+            cancelMessageSend("at_the_store_already", false);
+            return;
+        }
         if (session.expired(now)) {
             if (!session.titleWaitWhy.isEmpty() && !session.filledText) {
                 cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);

@@ -1,3 +1,10 @@
+## 0.7.84 — No "on my way" from inside the store
+
+Version 0.7.84 (code 276), from the owner on 28 December 2026: "it sent an 'on my way' when gps showed i was already at the restaurant". Not yet seen on a phone.
+
+- The hello was already held back when GPS places you at the store, but the store's address is looked up only as the hello begins: in 17 of the 19 hellos in recent reports, the distance to the store was not known yet when it was decided.
+- GPS is now checked again at each look until the text goes in. If you are at the store, the hello stops and no directions open to it; the arrival step and "I'm at the store" follow.
+
 ## 0.7.83 — The shopping score drawer closes by itself
 
 Version 0.7.83 (code 275), asked for by the owner on 28 December 2026. Not yet seen on a phone.
