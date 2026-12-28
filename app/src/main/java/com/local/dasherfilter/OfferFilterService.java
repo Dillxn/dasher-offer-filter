@@ -5624,6 +5624,16 @@ public final class OfferFilterService extends AccessibilityService {
         if (recipient.isEmpty() && routeShown && !messageTracker.isStacked()) {
             recipient = CustomerMessages.soleCustomerFirstName(shown, config.dasherName);
         }
+        // Dasher's shopping screens name nobody (0.7.88): "I'm at the store" waited for good for the name this pickup's hello
+        // went to, in a chat titled with it. A single order only, and its chat's title is still checked.
+        if (recipient.isEmpty() && step.stage == CustomerMessages.Stage.ARRIVED && !messageTracker.isStacked()
+                && messageTracker.lastDelivery() != null && messageTracker.lastDelivery().acceptedDuring == 0
+                && legHelloTo.size() == 1 && hereLeg.equals(legHelloKey) && shown != null
+                && CustomerMessages.customerNamesOn(shown).isEmpty() && CustomerMessages.hiddenNameRows(shown) <= 1) {
+            String greeted = legHelloTo.iterator().next();
+            recipient = greeted.substring(0, 1).toUpperCase(Locale.US) + greeted.substring(1);
+            DiagnosticLog.log(this, "dashflow", "no name on Dasher's screen: it goes to the one its hello went to");
+        }
         String onScreen = routeShown ? CustomerMessages.soleCustomerFirstName(shown, config.dasherName) : "";
         // On a stacked delivery (0.6.88) a message goes by itself only while Dasher's screen names its customer alone:
         // the screen of another customer's stop, or of several, leaves it to its card.
@@ -6654,7 +6664,13 @@ public final class OfferFilterService extends AccessibilityService {
                 scheduleDashFlow(now);
                 return;
             }
-            if (arrivalTouchedOff && !here.arrivedAtPickup()) endArrivalTouch();
+            // The store's pin not known (0.7.88): the step began by the end of Dasher's directions, and goes on while the
+            // phone has not been driven off, not given up at once for want of a pin.
+            boolean noPin = here != null && !here.pickupKnown && here.hasFix
+                    && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS && !here.drivenFromPickup();
+            boolean stillHere = here.arrivedAtPickup() || (noPin && !stillDriving
+                    && (Float.isNaN(here.speedMps) || here.speedMps <= ARRIVAL_WALK_MPS));
+            if (arrivalTouchedOff && !stillHere) endArrivalTouch();
             if (arrivalTouchedOff) {
                 if (!stillDriving && now - arrivalTouchAt >= CustomerMessages.ARRIVAL_TOUCH_RETRY_MS
                         && arrivalMayStart(now)) {
@@ -6701,6 +6717,9 @@ public final class OfferFilterService extends AccessibilityService {
     /** Your last touch since then; each one starts the {@link CustomerMessages#ARRIVAL_TOUCH_RETRY_MS} again. */
     private volatile long arrivalTouchAt = -1;
     private final Runnable arrivalTouchOver = this::endArrivalTouch;
+
+    /** Walking, in meters per second. */
+    private static final float ARRIVAL_WALK_MPS = 2.5f;
 
     private void endArrivalTouch() {
         scanner.removeCallbacks(arrivalTouchOver);

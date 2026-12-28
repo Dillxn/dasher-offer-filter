@@ -1,3 +1,10 @@
+## 0.7.88 — "I'm at the store" on shop orders, and an arrival that picks up again
+
+Version 0.7.88 (code 280), from the reports of 28 December 2026 (21:29 to 22:21 UTC, 0.7.86). Not yet seen on a phone.
+
+- Dasher's shopping screens name no customer, so one shop order's "I'm at the store" waited for a name until its time ran out. On a single order it now goes to the customer this pickup's hello went to. The chat's own title must still name them.
+- Your touch stopped an arrival step at a store whose address had not been read, and the step was dropped instead of going on. It now goes on once you leave the phone alone for 2.5 seconds, while you have not driven off.
+
 ## 0.7.87 — "I'm at the store" while you walk in
 
 Version 0.7.87 (code 279), from the reports of 28 December 2026 (20:11 to 21:01 UTC, 0.7.86). Not yet seen on a phone.

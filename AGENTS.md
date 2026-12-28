@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.88 (28 December 2026): names on shop orders, arrival with no pin
+
+- `maybeAutoStep`: an ARRIVED step with no name takes `legHelloTo` (single order, same leg, no name on screen).
+- `dashFlowCheck`: `stillHere` also without a pin; `arrivedAtPickup()` is never true there, so a touched-off arrival ended at once.
+
 # 0.7.87 (28 December 2026): the arrived message while walking
 
 - `DashDecision.arrivedStep`: `about`. The shopping score drawer is still unseen: on that shop order neither `showsScore` nor `unknownOk` matched; read "that page says" on the next one.
