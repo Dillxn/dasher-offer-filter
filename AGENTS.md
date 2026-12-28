@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.85 (28 December 2026): viaDashStuck counts from the read's end
+
+- `Session.dashNamedAt`, `tapEndedAt`: `now` is a read's start, and reads took up to 4.4 s right after an accept.
+- Correction to 0.7.82's "Proven on a phone": chat headings in other name styles were not shown proven.
+
 # 0.7.84 (28 December 2026): GPS asked again while a hello is on its way
 
 - `stepMessageSend`: an automatic GREETING with nothing entered stops ("at the store already") once `arrivedAtPickup()`; the next decision is `hello-at-store`. The owner's own case had no report yet; the unknown distance (`m-1`) at the decision is shown by 17 of 19 earlier hellos.

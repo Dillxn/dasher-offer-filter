@@ -479,6 +479,8 @@ final class CustomerMessageSender {
         boolean lastTapIncrementedDepth;
         int backtracks;
         long lastNavTapAt = -1;
+        /** When Current dash's customer was read, by the clock at that read's end (0.7.85): a read can take seconds. */
+        long dashNamedAt = -1;
         boolean expandedOnScreen;
         boolean offScreenRevealTried;
         int scrollsDownOnScreen;

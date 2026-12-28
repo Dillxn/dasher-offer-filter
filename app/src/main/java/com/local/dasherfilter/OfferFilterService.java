@@ -8319,6 +8319,7 @@ public final class OfferFilterService extends AccessibilityService {
                     session.navTaps++;
                     session.navDepth = 1;
                     session.lastNavTapAt = now - CustomerMessageSender.NAV_SETTLE_MS;
+                    session.dashNamedAt = SystemClock.uptimeMillis();
                     session.lastTapScreenKey = "";
                     session.resetScreenExploration();
                     DiagnosticLog.log(this, "dashflow", "Current dash names the customer: on to its chat button");
@@ -8492,7 +8493,9 @@ public final class OfferFilterService extends AccessibilityService {
     private boolean viaDashStuck(CustomerMessageSender.Session session, Scan scan, long now) {
         if (!session.viaDash || session.filledText || scan.chatInput != null || session.nameless) return false;
         boolean tasks = onDashPage(session, scan);
-        long since = now - session.lastNavTapAt;
+        // From the end of the slow read or tap, not its start (0.7.85): a 4.4 s read of Current dash used up the 5 s, and
+        // it was given up with its chat button untapped.
+        long since = now - Math.max(session.lastNavTapAt, Math.max(session.dashNamedAt, session.tapEndedAt));
         if (session.openedChatNav && !tasks && !session.dashListNoted && since >= 600L && !scan.text.isEmpty()) {
             session.dashListNoted = true;
             DiagnosticLog.log(this, "dashflow", "Current dash's chat button opened "

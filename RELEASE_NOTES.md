@@ -1,3 +1,9 @@
+## 0.7.85 — Slow reads no longer use up the hello's time
+
+Version 0.7.85 (code 277), from the reports of 28 December 2026 (06:00 to 06:20 UTC, 0.7.84). Not yet seen on a phone.
+
+- One hello stopped on Dasher's Current dash screen with the customer's name already read: that read took 4.4 seconds, and the app counted it towards the 5 seconds it gives the screen. The time now counts from the end of the read. That hello went out on its second try.
+
 ## 0.7.84 — No "on my way" from inside the store
 
 Version 0.7.84 (code 276), from the owner on 28 December 2026: "it sent an 'on my way' when gps showed i was already at the restaurant". Not yet seen on a phone.

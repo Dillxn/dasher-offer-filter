@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.85 (reports of 28 December 2026: a 4.4 s read of Current dash used up the hello's 5 s).
+        release("0.7.85", "The hello no longer gives up when the phone is slow to read Dasher's Current dash screen.");
         // 0.7.84 (the owner, 28 December 2026: "it sent an 'on my way' when gps showed i was already at the restaurant").
         release("0.7.84", "The hello no longer says you're on your way when GPS shows you're already at the store.");
         // 0.7.83 (the owner, 28 December 2026: "a 'this is your shopping score' drawer with an 'ok' button that can be automated").
