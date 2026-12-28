@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.82 (28 December 2026): a slow chat list
+
+- Open: a hello with the name hidden stopped twice at "says only Customer". Its heading may name the person in another style, or be the store: do not read it as a person until a report's "first labels, as written" line shows which.
+- `viaDashStuck` counts from the list's window too (`dasherFrontAt`).
+- Proven on a phone in 0.7.81: chat headings, seven drop-off messages by themselves, the drop-off message after an offer interrupted it.
+
 # 0.7.81 (28 December 2026): chat headings in any style
 
 - `CustomerMessageSender.headingName`, used in `noteChatName` only for the label right after "Your Customer" and only when `namesInLabel` read nothing. A heading that is not the recipient is left unread, as before, so nothing is sent. Closes 0.7.79's open title question.

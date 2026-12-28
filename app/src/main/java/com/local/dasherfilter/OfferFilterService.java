@@ -8481,6 +8481,10 @@ public final class OfferFilterService extends AccessibilityService {
         // Two rows with that first name: which is this delivery's is not known.
         boolean two = !tasks && !session.threadNamed && rows.size() > 1 && currentTaskRow(session, scan) == null;
         if (since < (two ? 1_000L : 5_000L)) return false;
+        // Dasher's list took 5.7 s to open, and was given up 0.6 s after it showed, its row unread (0.7.82).
+        if (!two && !tasks && dasherFrontAt > session.lastNavTapAt && now - dasherFrontAt < 2_500L && since < 12_000L) {
+            return false;
+        }
         if (session.delivered) DashTrace.outcome(System.currentTimeMillis(), "drop-off message: stuck on " + (tasks
                 ? "Current dash" : dasherFront) + ", rows naming them " + rows.size() + ": " + NameTrail.shape(scan.text));
         DiagnosticLog.log(this, "dashflow", "by Current dash, stuck on " + (tasks ? "its own screen" : dasherFront)
@@ -8700,8 +8704,9 @@ public final class OfferFilterService extends AccessibilityService {
                     if ((session.viaDash || (session.automatic && session.openedChatNav && !title.counts.isEmpty()
                             && title.partFound)) && now - session.lastNavTapAt >= 5_000L) {
                         strand(session, false, now);
-                        DiagnosticLog.log(this, "messages", "the chat's first labels, as written: "
-                                + NameTrail.heading(scan.text));
+                        String written = "the chat's first labels, as written: " + NameTrail.heading(scan.text);
+                        DiagnosticLog.log(this, "messages", written);
+                        DashTrace.outcome(System.currentTimeMillis(), written);
                         cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
                         return;
                     }

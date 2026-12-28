@@ -1,3 +1,10 @@
+## 0.7.82 — A slow chat list is waited for
+
+Version 0.7.82 (code 274), from the hourly watch's 22 reports of 28 December 2026. Not yet seen on a phone.
+
+- Dasher's list of chats took 5.7 seconds to open, and the hello gave up 0.6 seconds after it showed. The app now gives a list that has just opened 2.5 seconds, 12 at most from the tap.
+- A report of a stopped message keeps how the chat's first lines were written (capitals, periods and word counts, never the words).
+
 ## 0.7.81 — A customer's name counts however they write it
 
 Version 0.7.81 (code 273), after the owner asked: "why do we care what style someone writes their name in?" Not yet seen on a phone.
