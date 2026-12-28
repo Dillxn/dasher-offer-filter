@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.80 (report of 27 December 2026: a single order took a second store after Confirm pickup).
+        release("0.7.80", "After Confirm pickup on a single order, the app no longer thinks there is a second store, so on my way and later messages can go.");
         // 0.7.79 (reports of 27 December 2026: a stack's second store, and two drop-off messages Dasher's chat refused).
         release("0.7.79", "On stacked orders, the second store now has its own location, so its arrival and messages can run. Drop-off messages no longer stop at a refused chat tap.");
         // 0.7.78 (reports of 26 December 2026: the second hello of a stack, and Confirm pickup after the receipt photo).

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.80 (28 December 2026): no second pickup on a single order
+
+- `onRouteScreen`: `otherStore` on an unstacked delivery with nothing accepted during it needs `showsArriveControl`. The report showed the leg starting 2 s after Confirm pickup on a 2-stop order; which words read as the other store is not known.
+- 0.7.78's photo after the item check is proven on a phone once.
+
 # 0.7.79 (27 December 2026): the next store's place; refused chat taps
 
 - `DeliveryLocation.nextStore`: called when `pickupLeg` grows to another store. Before, `pickupFromGps` kept the first store's anchor (reports: 0 m, then 480 m, at the second store).

@@ -2162,6 +2162,9 @@ final class CustomerMessages {
                                 // Unknown after a restart: another store until shown otherwise, its arrival by GPS.
                                 || restored && led().sent(Stage.ARRIVED) && showsArriveControl(labels)
                         : !sameStore(screenStore, legStore));
+                // One order has one store (0.7.80): its own screen, redrawn without its button right after Confirm pickup, read
+                // as another store's, and "on my way" and all after it were lost. A pickup really to come offers its arrival.
+                if (otherStore && !stacked && model.acceptedDuring == 0 && !showsArriveControl(labels)) otherStore = false;
                 boolean sameStoreNext = !otherStore && stacked && showsArriveControl(labels);
                 if (otherStore || sameStoreNext) {
                     startPickupLeg(otherStore ? screenStore : legStore, sameStoreNext);

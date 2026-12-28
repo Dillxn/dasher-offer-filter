@@ -1,3 +1,10 @@
+## 0.7.80 — A single order keeps its one store
+
+Version 0.7.80 (code 272), from the hourly watch's report of 27 December 2026, 23:25 UTC. Not yet seen on a phone.
+
+- Two seconds after Confirm pickup on a single order, Dasher drew the order's screen once more without its button. The app took it for another store's pickup: it looked for an arrival that was not there, and "on my way" and the messages after it were never due. On a single order another pickup now starts only when Dasher's screen offers Arrived at store.
+- Seen working: Confirm pickup tapped by itself after a receipt photo taken last (0.7.78).
+
 ## 0.7.79 — A stacked order's second store has its own place
 
 Version 0.7.79 (code 271), from the hourly watch's reports of 27 December 2026. Not yet seen on a phone.
