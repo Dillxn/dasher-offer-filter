@@ -633,7 +633,10 @@ final class DashDecision {
         }
         // Only on Dasher's at-store screen (0.6.88), once it has stood a moment.
         // Dasher's pickup steps show many screens (0.7.18): with GPS at the store, any of its delivery screens will do.
-        if ((!d.screenAtStore && !d.gpsAtStore) || (d.atStoreAge >= 0 && d.atStoreAge < CustomerMessages.ARRIVED_SETTLE_MS)) {
+        // So does one Dasher already showed at the store and GPS near it, walking about (0.7.87): a shop order's message
+        // waited 53 s for its shopper to stand still. Never on a screen to the customer.
+        boolean about = d.atStore && d.nearStore() && !d.screenAtDropoff;
+        if ((!d.screenAtStore && !d.gpsAtStore && !about) || (d.atStoreAge >= 0 && d.atStoreAge < CustomerMessages.ARRIVED_SETTLE_MS)) {
             return Step.NOTHING;
         }
         return new Step(StepKind.MESSAGE, stage, false, "", "");

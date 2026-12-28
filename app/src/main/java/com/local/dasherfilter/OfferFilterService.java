@@ -7479,6 +7479,8 @@ public final class OfferFilterService extends AccessibilityService {
         for (Scan other : dasherElsewhere(look)) {
             out.append(" || window [").append(chatControlMap(other)).append(']');
         }
+        // What the page says, in fixed words (0.7.87): its controls alone never told the shopping score's drawer.
+        DashTrace.outcome(System.currentTimeMillis(), "that page says: " + NameTrail.steps(scan.text));
         String text = out.length() > 2_000 ? out.substring(0, 2_000) : out.toString();
         DashTrace.outcome(System.currentTimeMillis(), text);
         DiagnosticLog.log(this, "messages", text);

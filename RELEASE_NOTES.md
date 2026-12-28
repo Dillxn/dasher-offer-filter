@@ -1,3 +1,10 @@
+## 0.7.87 — "I'm at the store" while you walk in
+
+Version 0.7.87 (code 279), from the reports of 28 December 2026 (20:11 to 21:01 UTC, 0.7.86). Not yet seen on a phone.
+
+- On a shop order "I'm at the store" found no chat button on the "Start shopping" page. Its next try was held for 53 seconds after that page was gone, because GPS showed the shopper moving, 40 to 60 meters from the store's pin. Once Dasher has shown you at the store, GPS within 150 meters is now enough, moving or not; never on a screen to the customer.
+- When no chat button is found, the report now also has the page's words, masked, so the shopping score drawer can be told.
+
 ## 0.7.86 — Two missing answers in the reports
 
 Version 0.7.86 (code 278), from the reports of 28 December 2026 (06:30 to 07:00 UTC, 0.7.84). It changes no step and no message.
