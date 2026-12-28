@@ -5533,6 +5533,7 @@ public final class OfferFilterService extends AccessibilityService {
                 }
             }
             noteGate(gate.why);
+            noteNotPicked(labels, gate.why, now);
             if (gate.verdict == DashDecision.Verdict.WAIT && situation.userActive()) {
                 // Your tap is the finished item check itself (0.7.56): what follows it does not wait for it.
                 if (gate.userOnly && (sealBag(labels, now) || confirmItems(labels, now))) return;
@@ -5558,6 +5559,7 @@ public final class OfferFilterService extends AccessibilityService {
             DiagnosticLog.log(this, "dashflow", "picked up: Dasher shows the delivery to the customer, with Directions");
             DashSummary.dashStep(this, "picked up: Dasher's delivery screen to the customer", false);
         }
+        noteNotPicked(labels, "", now);
         if (gate.verdict == DashDecision.Verdict.GO_OVER_DIRECTIONS) {
             DiagnosticLog.log(this, "dashflow", "parked by GPS with Dasher's directions up: the step's message goes, "
                     + "then the directions again");
@@ -8308,6 +8310,8 @@ public final class OfferFilterService extends AccessibilityService {
                     dashNameKnown = session.dashName;
                     dashNameLeg = messageTracker.legKey();
                 }
+                if (session.viaDash && !session.delivered && !session.recipient.isEmpty() && !session.dashListNoted
+                        && !session.recipient.equalsIgnoreCase(session.dashName)) noteOtherName(session, scan, now);
                 if (session.viaDash && !session.dashName.isEmpty() && (session.recipient.isEmpty()
                         || session.recipient.equalsIgnoreCase(session.dashName))) {
                     // On from here as a send with a name: this screen's chat button, the one row naming them, and a
@@ -8386,6 +8390,51 @@ public final class OfferFilterService extends AccessibilityService {
             only = c.node;
         }
         return only;
+    }
+
+    /**
+     * Current dash does not name the message's customer alone (0.7.86; five tries at one store on 28 December 2026): what
+     * the two readings have to do with each other, for the report. Never a name.
+     */
+    private void noteOtherName(CustomerMessageSender.Session session, Scan scan, long now) {
+        session.dashListNoted = true;
+        String want = session.recipient.toLowerCase(Locale.US);
+        String have = session.dashName.toLowerCase(Locale.US);
+        Set<String> listed = new java.util.HashSet<>();
+        for (String name : CustomerMessages.currentDashCustomers(scan.text, session.self)) {
+            listed.add(name.toLowerCase(Locale.US));
+        }
+        DashDecision.Delivery delivery = messageTracker.lastDelivery();
+        DashTrace.outcome(System.currentTimeMillis(), "Current dash names another than this message's customer: lists "
+                + listed.size() + ", theirs among them " + listed.contains(want) + ", one read "
+                + (have.isEmpty() ? "none" : have.startsWith(want) || want.startsWith(have) ? "alike" : "different")
+                + ", theirs from earlier " + earlierCustomers(now).contains(want) + ", the other from earlier "
+                + earlierCustomers(now).contains(have) + ", theirs greeted " + helloed.contains(want) + ", stacked "
+                + session.stacked + ", accepted during " + (delivery == null ? -1 : delivery.acceptedDuring) + ": "
+                + NameTrail.steps(scan.text));
+    }
+
+    /** The leg whose drop-off screen at the store was noted (0.7.86). */
+    private String notPickedLeg = "";
+    private long notPickedSince = -1;
+
+    /** Dasher's screen to the customer stands after the store and the pickup is not counted as done: why, for the report. */
+    private void noteNotPicked(List<String> labels, String gate, long now) {
+        if (labels == null || !messageTracker.isActive() || messageTracker.hasLeftPickup() || messageTracker.headingToStore()
+                || !CustomerMessages.looksLikeDropoff(labels)) {
+            notPickedSince = -1;
+            return;
+        }
+        if (notPickedSince < 0) notPickedSince = now;
+        String leg = messageTracker.legKey();
+        if (now - notPickedSince < 4_000L || leg.equals(notPickedLeg)) return;
+        notPickedLeg = leg;
+        DashDecision.Delivery delivery = messageTracker.lastDelivery();
+        DashTrace.outcome(System.currentTimeMillis(), "the screen to the customer, not counted as picked up: "
+                + (gate.isEmpty() ? "no wait" : gate) + "; front " + dasherFront + ", its task page "
+                + CustomerMessages.isDropoffTask(labels) + ", drop-off words " + CustomerMessages.isDropoffScreenContext(labels)
+                + ", stacked " + messageTracker.isStacked() + ", accepted during "
+                + (delivery == null ? -1 : delivery.acceptedDuring) + ": " + NameTrail.steps(labels));
     }
 
     /** Dasher's Current dash, for this send: after a drop-off it may list no task (0.7.76). */

@@ -982,6 +982,12 @@ final class CustomerMessages {
     private static final Set<String> CALL_LABEL = Collections.singleton("call");
 
     /** Dasher's screen for the drop-off under way, its map with Call, Directions and Continue (0.7.43); no preview. */
+    /** Call, Message and Directions with no pickup page's words (0.7.86): only for the report. */
+    static boolean looksLikeDropoff(List<String> labels) {
+        return showsExact(labels, CALL_LABEL) && showsExact(labels, Collections.singleton("directions"))
+                && !isPickupScreen(labels) && !isCurrentDashScreen(labels);
+    }
+
     static boolean isDropoffTask(List<String> labels) {
         return labels != null && showsExact(labels, CONTINUE_LABEL) && showsExact(labels, CALL_LABEL)
                 && showsExact(labels, Collections.singleton("directions")) && !isPickupScreen(labels);

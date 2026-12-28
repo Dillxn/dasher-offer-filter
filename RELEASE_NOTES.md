@@ -1,3 +1,10 @@
+## 0.7.86 — Two missing answers in the reports
+
+Version 0.7.86 (code 278), from the reports of 28 December 2026 (06:30 to 07:00 UTC, 0.7.84). It changes no step and no message.
+
+- One "I'm at the store" stopped five times because Dasher's Current dash named someone other than the customer it was for. The report did not say how the two were related; it now does, in fixed words, never a name.
+- After that pickup, Dasher's screen to the customer showed for up to 15 seconds and the app did not count it as picked up, so "on my way" was missed. The report now says why.
+
 ## 0.7.85 — Slow reads no longer use up the hello's time
 
 Version 0.7.85 (code 277), from the reports of 28 December 2026 (06:00 to 06:20 UTC, 0.7.84). Not yet seen on a phone.
