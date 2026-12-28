@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.83 (the owner, 28 December 2026: "a 'this is your shopping score' drawer with an 'ok' button that can be automated").
+        release("0.7.83", "On shop orders, the app now taps OK on Dasher's shopping score drawer.");
         // 0.7.82 (reports of 28 December 2026: two hellos missed in a dash that otherwise went by itself).
         release("0.7.82", "The hello now waits for Dasher's list of chats when it is slow to open.");
         // 0.7.81 (the owner, 28 December 2026: "why do we care what style someone writes their name in?").

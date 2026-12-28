@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.83 (28 December 2026): the shopping score drawer
+
+- `ArrivedSheet.showsScore`/`isOk`, tapped by `closeArrivedNote` at any time before the pickup is left. The pattern is from the owner's words ("this is your shopping score", "ok"); `unknownOk` logs a page with an OK that is not matched. Whether the arrived message then finds the name is to be seen.
+- `headingUnread`: "the line under Your Customer" outcomes answer 0.7.82's open question (store's name or the customer's). If they say it was their name and not the store's, read it for nameless hellos too, the store's name excluded.
+
 # 0.7.82 (28 December 2026): a slow chat list
 
 - Open: a hello with the name hidden stopped twice at "says only Customer". Its heading may name the person in another style, or be the store: do not read it as a person until a report's "first labels, as written" line shows which.

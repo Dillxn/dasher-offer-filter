@@ -3234,6 +3234,7 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** The app's taps on the note after Arrived at store, for this leg, and since when it shows (0.7.63). */
     private String gotItLeg = "";
+    private String okNotedLeg = "";
     private int gotIts;
     private long gotItSince = -1;
     private static final long GOT_IT_SETTLE_MS = 500L;
@@ -3248,8 +3249,15 @@ public final class OfferFilterService extends AccessibilityService {
      * @return true while the note is up and being closed
      */
     private boolean closeArrivedNote(List<String> labels, long now) {
-        if (arrivedTapAt < 0 || now - arrivedTapAt > 90_000L || !messageTracker.isActive() || !dashFlowReady()
-                || messageTracker.hasLeftPickup() || !ArrivedSheet.shows(labels) || offerOnScreen || readShowsQuestion
+        // The shopping score's drawer (0.7.83) comes when Dasher likes, during the pickup.
+        boolean score = ArrivedSheet.showsScore(labels);
+        if (!score && messageTracker.isActive() && !messageTracker.hasLeftPickup() && ArrivedSheet.unknownOk(labels)
+                && !messageTracker.legKey().equals(okNotedLeg)) {
+            okNotedLeg = messageTracker.legKey();
+            DashTrace.outcome(System.currentTimeMillis(), "a page with an OK, not closed: " + NameTrail.steps(labels));
+        }
+        if ((!score && (arrivedTapAt < 0 || now - arrivedTapAt > 90_000L)) || !messageTracker.isActive() || !dashFlowReady()
+                || messageTracker.hasLeftPickup() || (!score && !ArrivedSheet.shows(labels)) || offerOnScreen || readShowsQuestion
                 || decliningOffer != null || !phoneReadable()) {
             gotItSince = -1;
             return false;
@@ -3260,19 +3268,21 @@ public final class OfferFilterService extends AccessibilityService {
             gotIts = 0;
         }
         if (gotIts >= 2) return false;
+        String what = score ? "shopping score: OK" : "note after Arrived at store: Got it";
         if (gotItSince < 0) gotItSince = now;
         // Its button is not to be had: every other step goes on as if the note were not there.
         if (now - gotItSince > 5_000L) {
             gotIts = 2;
-            DashSummary.dashStep(this, "note after Arrived at store: left, its Got it " + pickupControlWhy, true);
+            DashSummary.dashStep(this, what + ": left, it " + pickupControlWhy, true);
             return false;
         }
         long wait = Math.max(gotItSince + GOT_IT_SETTLE_MS, userTapAt < 0 ? 0 : userTapAt + 1_000L) - now;
         AccessibilityNodeInfo control = wait > 0 ? null : pickupControl("Got it", ArrivedSheet::isGotIt, id -> true, false);
+        if (wait <= 0 && score && control == null) control = pickupControl("ok", ArrivedSheet::isOk, id -> true, false);
         if (control != null) {
             gotIts++;
             gotItSince = -1;
-            tapPickupMove(control, "note after Arrived at store: Got it", now);
+            tapPickupMove(control, what, now);
         }
         if (messageSend == null) {
             scanner.removeCallbacks(gotItTick);
@@ -4877,6 +4887,10 @@ public final class OfferFilterService extends AccessibilityService {
      * Dasher hid the name is checked against them (0.6.88): when its chat named someone else, no hello goes without a
      * name again for the rest of the dash, and the summary after the dash says so.
      */
+    /** The line under "Your Customer" in a chat that stopped a hello with no name, for {@link #noteCustomer}; memory only. */
+    private String headingUnread = "";
+    private long headingUnreadSeed = -1;
+
     private void noteCustomer(long now) {
         String customer = messageTracker.customerFirstName();
         if (customer.isEmpty()) return;
@@ -4886,6 +4900,13 @@ public final class OfferFilterService extends AccessibilityService {
                     + "someone else than the customer Dasher names now; no hello goes without a name for the rest of "
                     + "the dash");
             DashSummary.dashStep(this, "hello without a name: its chat named someone else", true);
+        }
+        if (!headingUnread.isEmpty()) {
+            if (headingUnreadSeed == messageTracker.deliverySeed()) {
+                DashTrace.outcome(System.currentTimeMillis(), "the line under Your Customer, now that Dasher names them: "
+                        + (NameTrail.startsWithName(headingUnread, customer) ? "it was their name" : "it was not their name"));
+            }
+            headingUnread = "";
         }
         String key = customer.toLowerCase(Locale.US);
         earlierCustomers.remove(key);
@@ -8707,6 +8728,17 @@ public final class OfferFilterService extends AccessibilityService {
                         String written = "the chat's first labels, as written: " + NameTrail.heading(scan.text);
                         DiagnosticLog.log(this, "messages", written);
                         DashTrace.outcome(System.currentTimeMillis(), written);
+                        // What the line under "Your Customer" is (0.7.83; the owner: "find a way to get more information"):
+                        // checked here against the store, later against the name Dasher shows; only the answers are kept.
+                        String under = NameTrail.underYourCustomer(scan.text);
+                        boolean store = !under.isEmpty() && (CustomerMessages.sameStore(under, messageTracker.storeName())
+                                || CustomerMessages.sameStore(under, lastOfferStore));
+                        DashTrace.outcome(System.currentTimeMillis(), "the line under Your Customer: " + (under.isEmpty()
+                                ? "none" : store ? "the store's name" : "not the store's name"));
+                        if (session.nameless && !under.isEmpty()) {
+                            headingUnread = under;
+                            headingUnreadSeed = messageTracker.deliverySeed();
+                        }
                         cancelMessageSend("wrong_chat (title unconfirmed: " + session.titleWaitWhy + ")", true);
                         return;
                     }

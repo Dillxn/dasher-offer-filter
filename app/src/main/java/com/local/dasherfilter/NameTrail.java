@@ -29,7 +29,7 @@ final class NameTrail {
     private static final Set<String> STEP_WORDS = new HashSet<>(Arrays.asList(("got it ok okay verify verified "
             + "verification complete completed success successful great good all set ready looks photo picture camera take "
             + "retake submit upload slide swipe skip later not now yes no correct check sealed bag bags pickup picked "
-            + "steps step finish finished leave door hand me red card pay thanks rate review try again x").split(" ")));
+            + "steps step finish finished leave door hand me red card pay thanks rate review try again x shopping shopper score").split(" ")));
     /** A label of more words than this is a sentence, perhaps a customer's: never spelled out. */
     private static final int STEP_LABEL_WORDS = 5;
 
@@ -89,6 +89,23 @@ final class NameTrail {
         }
         boolean named = !CustomerMessages.customerNamesOn(java.util.Collections.singletonList(label)).isEmpty();
         return named ? out + " (names a customer)" : out.toString();
+    }
+
+    /** The label right under a chat's "Your Customer", or "" (0.7.83). In memory only. */
+    static String underYourCustomer(List<String> labels) {
+        boolean next = false;
+        for (String label : labels) {
+            if (label == null || label.trim().isEmpty()) continue;
+            if (next) return label.trim();
+            next = label.trim().toLowerCase(Locale.US).matches("your customer[.:]?");
+        }
+        return "";
+    }
+
+    /** Whether that label starts with {@code name}, as a whole word. */
+    static boolean startsWithName(String line, String name) {
+        String[] words = line == null ? new String[0] : line.trim().toLowerCase(Locale.US).split("[^\\p{L}\\p{M}'\u2019-]+");
+        return words.length > 0 && name != null && !name.isEmpty() && words[0].equals(name.trim().toLowerCase(Locale.US));
     }
 
     /**

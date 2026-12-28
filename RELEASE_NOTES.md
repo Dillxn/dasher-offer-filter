@@ -1,3 +1,13 @@
+## 0.7.83 — The shopping score drawer closes by itself
+
+Version 0.7.83 (code 275), asked for by the owner on 28 December 2026. Not yet seen on a phone.
+
+- On a shop order Dasher lays a drawer with your shopping score over its screen. With Automate dash steps on, the app now taps its OK. It hid the store's screen, where "I'm at the store" finds the customer.
+- Only a page that names the shopping score and has one OK. Never while an offer or a question is up, or within a second of your own tap.
+- The reports had only masked words of it, so its wording is the owner's. A page with an OK the app does not know is now noted in the report, its words masked.
+- The Terms say so.
+- When a hello stops because its chat only says "Customer", the phone now checks the line under "Your Customer" itself: against the store's name at once, and against the customer's name when Dasher shows it. The report gets only the two answers, never the line.
+
 ## 0.7.82 — A slow chat list is waited for
 
 Version 0.7.82 (code 274), from the hourly watch's 22 reports of 28 December 2026. Not yet seen on a phone.

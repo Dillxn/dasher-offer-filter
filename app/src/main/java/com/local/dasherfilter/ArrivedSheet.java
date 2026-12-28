@@ -20,6 +20,36 @@ final class ArrivedSheet {
         return plain(label).equals("got it");
     }
 
+    private static final java.util.regex.Pattern SCORE =
+            java.util.regex.Pattern.compile("\\bshopp(?:ing|er|er's)(?:\\s+\\p{L}+)?\\s+score\\b");
+
+    static boolean isOk(CharSequence label) {
+        String plain = plain(label);
+        return plain.equals("ok") || plain.equals("okay") || plain.equals("got it");
+    }
+
+    /**
+     * Dasher's drawer with your shopping score on a shop order (0.7.83; the owner: "a 'this is your shopping score' drawer
+     * with an 'ok' button that can be automated"). It says so, and has an OK that only closes it.
+     */
+    static boolean showsScore(List<String> labels) {
+        if (labels == null) return false;
+        boolean score = false;
+        boolean ok = false;
+        for (String label : labels) {
+            ok |= isOk(label);
+            score |= SCORE.matcher(plain(label)).find();
+        }
+        return score && ok;
+    }
+
+    /** A page with an OK this class does not know: its words, masked, go in the report. */
+    static boolean unknownOk(List<String> labels) {
+        if (labels == null || shows(labels) || showsScore(labels)) return false;
+        for (String label : labels) if (isOk(label)) return true;
+        return false;
+    }
+
     static boolean shows(List<String> labels) {
         if (labels == null || labels.size() > 8) return false;
         int gotIt = 0;
