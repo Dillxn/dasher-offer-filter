@@ -1,3 +1,11 @@
+## 0.7.81 — A customer's name counts however they write it
+
+Version 0.7.81 (code 273), after the owner asked: "why do we care what style someone writes their name in?" Not yet seen on a phone.
+
+- A chat's title was read as a name only when written like "Sam P." or "sam p.". Two customers on 27 December 2026, one titled like "sam p" and one like "Sam Peters", got none of their messages.
+- The line right under Dasher's "Your Customer" is now read whatever its style: capitals or none, a period or none, a full last name, an emoji after it.
+- It must still be the right person: the first name must be the whole first name of the delivery's customer, and the last initial must agree when the delivery screen shows one. No matching name, no message.
+
 ## 0.7.80 — A single order keeps its one store
 
 Version 0.7.80 (code 272), from the hourly watch's report of 27 December 2026, 23:25 UTC. Not yet seen on a phone.

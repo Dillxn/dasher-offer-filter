@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.81 (the owner, 28 December 2026: "why do we care what style someone writes their name in?").
+        release("0.7.81", "Messages now go to customers however they write their name in the chat, as long as it is the right person.");
         // 0.7.80 (report of 27 December 2026: a single order took a second store after Confirm pickup).
         release("0.7.80", "After Confirm pickup on a single order, the app no longer thinks there is a second store, so on my way and later messages can go.");
         // 0.7.79 (reports of 27 December 2026: a stack's second store, and two drop-off messages Dasher's chat refused).

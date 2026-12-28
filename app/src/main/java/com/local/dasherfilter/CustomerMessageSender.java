@@ -849,6 +849,24 @@ final class CustomerMessageSender {
     }
 
     /**
+     * The recipient named in a chat's heading, the label right under Dasher's "Your Customer", however they write their
+     * name (0.7.81; the owner: "why do we care what style someone writes their name in?"): "sam", "SAM P", "sam p",
+     * "Sam Peters", "Sam 😊". Its first word must be the recipient's first name, whole; the last word's first letter is
+     * kept as the last initial, to hold against the one the delivery screen shows. Null when it is not them.
+     */
+    static ChatName headingName(String raw, String recipient) {
+        String r = recipient == null ? "" : recipient.trim().toLowerCase(Locale.US);
+        if (raw == null || r.length() < 2 || raw.trim().length() > 40) return null;
+        String[] words = raw.trim().toLowerCase(Locale.US).split("[^\\p{L}\\p{M}'\u2019-]+");
+        List<String> kept = new ArrayList<>();
+        for (String word : words) if (!word.isEmpty()) kept.add(word);
+        if (kept.isEmpty() || kept.size() > 4 || !kept.get(0).equals(r)) return null;
+        String last = kept.size() == 1 ? "" : kept.get(kept.size() - 1);
+        return new ChatName(r, last.isEmpty() || !Character.isLetter(last.charAt(0)) ? "" : last.substring(0, 1),
+                false, 0, 0);
+    }
+
+    /**
      * Another customer the app knows of ({@code others}, lower case) whom a short label starts by naming, however the
      * rest is written ("Ann", "Ann Peters", "Ann & Bob P", "Chat with Ann"), else "" (0.7.60; the owner, of a message to
      * the customer just delivered to: "the name was visible, app could have checked before sending"). {@link

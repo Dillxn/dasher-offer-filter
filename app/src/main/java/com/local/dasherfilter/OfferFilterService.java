@@ -17551,6 +17551,8 @@ public final class OfferFilterService extends AccessibilityService {
         /** Every "Customer" row on the delivery screen, top to bottom (0.6.95: a stacked delivery shows one each). */
         final List<Rect> customerRows = new ArrayList<>();
         private String lastLabelLower = "";
+        /** The label before this one is a chat's "Your Customer": this one is whose chat it is. */
+        private boolean underYourCustomer;
         private final Rect lastLabelBounds = new Rect();
         private int nonChatLabels;
         private final ArrayList<Frame> openFrames = new ArrayList<>();
@@ -17996,6 +17998,13 @@ public final class OfferFilterService extends AccessibilityService {
             }
             List<CustomerMessageSender.ChatName> found = CustomerMessageSender.namesInLabel(label, chatCustomerName,
                     node.isClickable() || hasClickAction(node));
+            boolean heading = underYourCustomer;
+            underYourCustomer = label.trim().toLowerCase(Locale.US).matches("your customer[.:]?");
+            if (heading && found.isEmpty()) {
+                // The chat's heading, however the customer writes their name (0.7.81).
+                CustomerMessageSender.ChatName title = CustomerMessageSender.headingName(label, chatCustomerName);
+                if (title != null) found = java.util.Collections.singletonList(title);
+            }
             // Another customer known to the app, however Dasher writes them there (0.7.60).
             String other = found.isEmpty()
                     ? CustomerMessageSender.otherCustomerIn(label, chatCustomerName, chatOthers) : "";
