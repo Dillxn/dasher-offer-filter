@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.89 (reports of 28 December 2026: "on my way" missed on a two-customer order; 0.7.87 held for over an hour).
+        release("0.7.89", "\"On my way\" now goes on orders with several customers, and updates install between orders again.");
         // 0.7.88 (reports of 28 December 2026: a shop order's arrived message never went; an arrival dropped after a touch).
         release("0.7.88", "\"I'm at the store\" now goes on shop orders, where Dasher's screens hide the name.");
         // 0.7.87 (reports of 28 December 2026: a shop order's arrived message waited 53 s for its shopper to stand still).

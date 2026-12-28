@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.89 (28 December 2026): the stacked drop-off's screen, the update's one look
+
+- `Tracker.pickupDone`: `stop`. Found by 0.7.86's "not counted as picked up" line; the same screen as the add-on's miss at 06:50 UTC.
+- `betweenOrdersLook` repeats every 4 s while `offersWait` stands and `betweenOrders()` is false.
+
 # 0.7.88 (28 December 2026): names on shop orders, arrival with no pin
 
 - `maybeAutoStep`: an ARRIVED step with no name takes `legHelloTo` (single order, same leg, no name on screen).

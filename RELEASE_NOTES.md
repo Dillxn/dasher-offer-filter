@@ -1,3 +1,10 @@
+## 0.7.89 — "On my way" with several customers, and updates between orders
+
+Version 0.7.89 (code 281), from the reports of 28 December 2026 (22:31 to 23:09 UTC, 0.7.86). Not yet seen on a phone.
+
+- With several customers, Dasher's screen to the first one has Call, Message and Directions but no Continue, and the app did not count the order as picked up. "On my way" was missed that way twice. Once the pickup is confirmed, that screen now counts.
+- An update waiting for a moment between orders was looked at once, 4 seconds into the wait for offers, while the drop-off's thank-you was being sent, and then not again. 0.7.87 waited over an hour, until the dash ended. It is now looked at again until the app's own steps are done.
+
 ## 0.7.88 — "I'm at the store" on shop orders, and an arrival that picks up again
 
 Version 0.7.88 (code 280), from the reports of 28 December 2026 (21:29 to 22:21 UTC, 0.7.86). Not yet seen on a phone.

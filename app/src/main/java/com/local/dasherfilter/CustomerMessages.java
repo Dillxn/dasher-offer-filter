@@ -982,7 +982,7 @@ final class CustomerMessages {
     private static final Set<String> CALL_LABEL = Collections.singleton("call");
 
     /** Dasher's screen for the drop-off under way, its map with Call, Directions and Continue (0.7.43); no preview. */
-    /** Call, Message and Directions with no pickup page's words (0.7.86): only for the report. */
+    /** Call, Message and Directions with no pickup page's words (0.7.86). */
     static boolean looksLikeDropoff(List<String> labels) {
         return showsExact(labels, CALL_LABEL) && showsExact(labels, Collections.singleton("directions"))
                 && !isPickupScreen(labels) && !isCurrentDashScreen(labels);
@@ -2930,12 +2930,17 @@ final class CustomerMessages {
          * whose arrived message was due at this store. Whether it was taken in now.
          */
         boolean pickupDone(List<String> labels, long uptimeMs) {
+            // With several orders that screen has no Continue (0.7.89: twice on 28 December 2026 "on my way" never went):
+            // the pickup confirmed, it is the drop-off itself and no look ahead at it.
+            boolean stop = labels != null && (isDropoffTask(labels) || (confirmedLeg == pickupLeg
+                    && looksLikeDropoff(labels) && showsExact(labels, Collections.singleton("message"))
+                    && !soleCustomerFirstName(labels, "").isEmpty()));
             boolean shown = active && arrivedAtStore && !leftPickup && labels != null
                     && (detectedStage == Stage.GREETING || detectedStage == Stage.WAITING_UPDATE)
-                    && (isDropoffTask(labels) || isDropoffScreenContext(labels)) && showsExact(labels, DIRECTIONS_LABEL)
-                    && (showsAny(labels, null, DELIVER_TO_PREFIX) || isDropoffTask(labels))
+                    && (stop || isDropoffScreenContext(labels)) && showsExact(labels, DIRECTIONS_LABEL)
+                    && (showsAny(labels, null, DELIVER_TO_PREFIX) || stop)
                     && !CustomerMessageSender.isChatOrInboxScreen(labels)
-                    && ((!stacked && model.acceptedDuring == 0) || isDropoffTask(labels) || led().started(Stage.ARRIVED)
+                    && ((!stacked && model.acceptedDuring == 0) || stop || led().started(Stage.ARRIVED)
                             || led().sent(Stage.ARRIVED));
             if (!shown) {
                 pickupDoneSince = -1;

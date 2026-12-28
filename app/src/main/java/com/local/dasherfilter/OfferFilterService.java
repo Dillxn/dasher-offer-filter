@@ -1832,9 +1832,14 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /** A wait for offers that stands a few seconds: a held update installs, or the server is asked for one. */
-    private final Runnable betweenOrdersTick = () -> {
-        if (!stopped && betweenOrders()) Updater.betweenOrders(this);
-    };
+    private final Runnable betweenOrdersTick = this::betweenOrdersLook;
+
+    /** Again while a step of the app's own is under way (0.7.89): the drop-off's thank-you took the one look there was. */
+    private void betweenOrdersLook() {
+        if (stopped || !offersWait) return;
+        if (betweenOrders()) Updater.betweenOrders(this);
+        else scanner.postDelayed(betweenOrdersTick, 4_000);
+    }
 
     private void noteOffersWait(boolean waits) {
         if (offersWait == waits) return;
