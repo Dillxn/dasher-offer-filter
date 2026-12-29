@@ -2,7 +2,7 @@
 
 Version 0.7.92 (code 284), from the reports of 29 December 2026 (16:44 to 19:16 UTC, 0.7.86). Not yet seen on a phone.
 
-- When the next order was accepted within seconds of a drop-off, the delivered message was dropped: 9 times in three days. The app held that Dasher's list no longer had that customer's chat, but at 17:12 UTC it did. The message now goes right after the next customer's own message and before directions open, so that hello is not held back. It is not sent when the next customer has the same first name, and the chat's title must still name the customer.
+- When the next order was accepted within seconds of a drop-off, the delivered message was dropped: 8 times from 26 to 29 December. The app held that Dasher's list no longer had that customer's chat, but at 17:12 UTC it did. The message now goes right after the next customer's own message and before directions open, so that hello is not held back. It is not sent when the next customer has the same first name, and the chat's title must still name the customer.
 - An update that failed to install waited for your tap for good: 0.7.88 failed once, and the phone was still on 0.7.86 most of a day later. The same version is now tried once more by itself, an hour later at the earliest and only when an update may install. Not after you cancel it or Android blocks it. The privacy policy names what is kept for this.
 
 ## 0.7.91 — Seal bag no longer sits on the item check
