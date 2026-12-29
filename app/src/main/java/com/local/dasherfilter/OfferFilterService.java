@@ -4643,6 +4643,12 @@ public final class OfferFilterService extends AccessibilityService {
         });
     }
 
+    /** The dash is over: a hello that went astray holds the nameless ones back for that dash alone (0.7.90). */
+    static void dashOver() {
+        OfferFilterService service = active;
+        if (service != null) service.scanner.post(() -> service.namelessOffUntil = -1);
+    }
+
     static void clearCustomerMessages() {
         OfferFilterService service = active;
         if (service == null) return;
@@ -4904,7 +4910,7 @@ public final class OfferFilterService extends AccessibilityService {
             DiagnosticLog.log(this, "dashflow", "the hello sent while Dasher hid the name went into a chat naming "
                     + "someone else than the customer Dasher names now; no hello goes without a name for the rest of "
                     + "the dash");
-            DashSummary.dashStep(this, "hello without a name: its chat named someone else", true);
+            DashSummary.dashStep(this, "hello without a name: its chat named someone else; held back for this dash", true);
         }
         if (!headingUnread.isEmpty()) {
             if (headingUnreadSeed == messageTracker.deliverySeed()) {
@@ -8766,7 +8772,9 @@ public final class OfferFilterService extends AccessibilityService {
                     session.titleVerifiedAt = now;
                     session.titleWindowId = scan.chatInput.getWindowId();
                     // One of several customers (0.7.39): Dasher naming the other first is no mistaken chat.
-                    if (session.nameless && session.helloRows <= 1 && !session.oneStore) messageTracker.noteNamelessChat(title.person);
+                    // Nor on any order of several (0.7.90): its false mistake left the next dash's hellos unsent.
+                    if (session.nameless && session.helloRows <= 1 && !session.oneStore
+                            && !messageTracker.isStacked()) messageTracker.noteNamelessChat(title.person);
                     session.chatPerson = session.nameless ? title.person : "";
                     // The first message greets by name (0.7.26, the owner: "we can use name in first message if
                     // necessary, to combine greeting with name"): the one this chat's checked title shows, so it is

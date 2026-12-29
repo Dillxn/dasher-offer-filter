@@ -85,6 +85,9 @@ final class Updater {
     private static final String RELAUNCH_FROM = "relaunch_from_code";
     /** The version name of the update handed to Android, until it is in or failed. */
     private static final String INSTALLING_VERSION = "installing_version";
+    /** The version Android last did not install, and Android's code for why (0.7.90). */
+    private static final String FAILED_VERSION = "failed_version";
+    private static final String FAILED_CODE = "failed_code";
     /** Android's confirmation of that update was posted as a notification (so Settings may point to it). */
     private static final String CONFIRM_NOTICE = "confirm_notice_posted";
     /** The version name of an update Android blocked (STATUS_FAILURE_BLOCKED); "" when its name was not known. */
@@ -698,7 +701,9 @@ final class Updater {
                 + " \u00b7 held " + (held == null ? "none" : held)
                 + " \u00b7 last answer " + ago(prefs.getLong(CHECKED_AT, 0), now)
                 + " \u00b7 last try " + ago(prefs.getLong(ATTEMPT_AT, 0), now)
-                + (prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) ? " \u00b7 waits for your tap" : "");
+                + (prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) ? " \u00b7 waits for your tap" : "")
+                + (prefs.contains(FAILED_CODE) ? " \u00b7 " + prefs.getString(FAILED_VERSION, "?")
+                        + " not installed, Android's code " + prefs.getInt(FAILED_CODE, 0) : "");
     }
 
     private static String ago(long at, long now) {
@@ -796,6 +801,15 @@ final class Updater {
         JSONObject release = checked.json;
         SharedPreferences prefs = prefs(context);
         if (!enabled(context) && !manual) return;
+        // One version's failure is not the next one's (0.7.90): 0.7.88 did not install, and 0.7.89 waited for a tap all
+        // through the next dash. A newer version gets its own one try; one Android blocked still waits for you.
+        String failed = prefs.getString(FAILED_VERSION, null);
+        if (!manual && prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) && failed != null
+                && prefs.getString(BLOCKED_VERSION, null) == null
+                && !failed.equals(release.optString("versionName"))) {
+            prefs.edit().remove(MANUAL_RETRY_REQUIRED).apply();
+            DiagnosticLog.log(context, "update", failed + " did not install; a newer version is tried once by itself");
+        }
         if (!manual && prefs.getBoolean(MANUAL_RETRY_REQUIRED, false)) {
             String blocked = prefs.getString(BLOCKED_VERSION, null);
             if (blocked != null && (blocked.isEmpty() || blocked.equals(release.optString("versionName")))) {
@@ -1045,6 +1059,8 @@ final class Updater {
                 .remove(RELAUNCH_FROM)
                 .remove(INSTALLING_VERSION)
                 .remove(CONFIRM_NOTICE)
+                .putString(FAILED_VERSION, version)
+                .putInt(FAILED_CODE, code)
                 .putBoolean(MANUAL_RETRY_REQUIRED, true);
         // Blocked (a policy, a verifier, Samsung's Auto Blocker): not offered again until the user retries it.
         if (blocked) edit.putString(BLOCKED_VERSION, version == null ? "" : version).remove(HELD_VERSION);
@@ -1069,6 +1085,8 @@ final class Updater {
                 .remove(SESSION_AT)
                 .remove(COMMITTED_AT)
                 .remove(MANUAL_RETRY_REQUIRED)
+                .remove(FAILED_VERSION)
+                .remove(FAILED_CODE)
                 .remove(HELD_VERSION)
                 .remove(INSTALLING_VERSION)
                 .remove(CONFIRM_NOTICE)

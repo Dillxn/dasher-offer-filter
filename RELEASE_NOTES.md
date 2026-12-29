@@ -1,3 +1,10 @@
+## 0.7.90 — Hellos after an order with several customers, and updates after a failed one
+
+Version 0.7.90 (code 282), from the reports of 29 December 2026 (00:24 to 01:14 UTC, 0.7.86). Not yet seen on a phone.
+
+- Three hellos were not sent. On an earlier order with two customers, Dasher named the other customer first, and the app took that for a hello in the wrong chat. It then sent no hello without a name for 8 hours, past the end of that dash. An order with several customers no longer counts as that mistake, and a real one holds hellos back for that dash only. Each chat's title is checked as before.
+- After an update failed to install, every later version waited for your tap too. A newer version is now tried once by itself, unless Android blocked the last one. Reports now show the failed version and Android's code for why.
+
 ## 0.7.89 — "On my way" with several customers, and updates between orders
 
 Version 0.7.89 (code 281), from the reports of 28 December 2026 (22:31 to 23:09 UTC, 0.7.86). Not yet seen on a phone.

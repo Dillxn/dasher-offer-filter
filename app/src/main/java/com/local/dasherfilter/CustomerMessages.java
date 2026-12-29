@@ -3049,7 +3049,8 @@ final class CustomerMessages {
          */
         boolean takeNamelessChatMismatch() {
             if (namelessChatName.isEmpty() || customerFirstName.isEmpty()) return false;
-            boolean mismatch = !namelessChatName.equalsIgnoreCase(customerFirstName);
+            // An add-on taken since makes it an order of several: Dasher may name the other customer first (0.7.90).
+            boolean mismatch = !stacked && !namelessChatName.equalsIgnoreCase(customerFirstName);
             namelessChatName = "";
             return mismatch;
         }

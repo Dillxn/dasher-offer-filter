@@ -446,7 +446,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 26 December 2026 · for {app} 0.7.72
+            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.90
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -784,8 +784,9 @@ final class LegalTexts {
             history; it never proves acceptance or restores tap authority. Clear history removes it.
             - The state of updates: the version last advertised; when updates were last checked; a verified update \
             still waiting (its version name) and why it waits (a dash, Android's confirmation, or an installation \
-            Android blocked); the newest version an "allow updates" notice was shown for; and the downloaded update \
-            itself, until it installs, a newer one replaces it or it is no longer needed.
+            Android blocked); the version Android last did not install and Android's code for why (from 0.7.90; \
+            also in a report's line on updates); the newest version an "allow updates" notice was shown for; and \
+            the downloaded update itself, until it installs, a newer one replaces it or it is no longer needed.
             - Setup progress on this phone: which of Android's pages setup opened, and why (to turn a switch on, or \
             off and on); which switch you were turning on when you left for Android's settings or App info (acted \
             on only within ten minutes); whether Android blocked a switch tried from setup, and whether restricted \

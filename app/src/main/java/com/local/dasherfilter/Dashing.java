@@ -113,6 +113,7 @@ final class Dashing {
         // Once per dash (its end screen is read many times): the opt-in summary after each dash (cheap when off).
         if (wasOpen) {
             DashSummary.dashEnded(context, started, now);
+            OfferFilterService.dashOver();
             Updater.dashOver(context);
         }
     }
