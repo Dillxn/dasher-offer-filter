@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.95 (29 December 2026): updates by themselves, or a prompt
+
+- The owner: "updates used to automatically prompt me. would love it if we could automate update process somehow." This replaces the 8-hour wait and the quiet notices in the "Update checks" rule below: `UpdateHold.ceilingReached` ends the hold at Dasher's home (`Dashing.homeShown`) or after `QUIET_MS` with the same notice; `CEILING_MS` is for a new notice only.
+- `UpdateNotices.needsTap`: once per version, never while `UpdateReadyRow.dashOn`, never after your own cancel (`FAILED_ASKED`). Android lets no app raise a channel's importance, hence the new channel id.
+- A manual install asks Android for no second question unless that version failed before. Silent updates need targetSdk 35 on Android 17; the next Android will want 36, so raise it before the owner's phone gets there, or every update will ask.
+- Why 0.7.88 failed is still unknown: read "Android's code" in a report's Updates line.
+
 # 0.7.94 (29 December 2026): the Audio Bible on connect
 
 - The owner: "we need to resume the one they actually were listening to most recently (not necessarily the last one chronologically in the list)". `Playlist` is pure: the 68 videos as of that day (id, title, length), which one YouTube plays, where to start. YouTube's media session names no video id, so the title decides; a known title with another length is an advertisement.

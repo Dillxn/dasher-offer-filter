@@ -87,6 +87,14 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/CardTap" />
+        <!-- Only a tap on the notice of an update that did not install starts this: it opens Offer Filter and is gone. -->
+        <activity
+            android:name=".UpdateTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/CardTap" />
         <service
             android:name=".UpdateJobService"
             android:exported="true"

@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 29 December 2026 · for {app} 0.7.94
+            Beta terms, effective 29 December 2026 · for {app} 0.7.95
 
             ## What {app} is
 
@@ -380,8 +380,11 @@ final class LegalTexts {
             by itself during a dash waits until the dash ends or, from 0.7.53, until Dasher shows its wait for \
             offers with no offer or order under way, unless the update asks you to accept its notice again; the app \
             closes for some seconds as it installs, and an offer that comes just then may not be read, filtered or \
-            declined; if nothing of a dash is seen for 8 hours while Dasher is not in front and the screen is off, \
-            it installs then, after checking the update again.
+            declined; it also installs, after checking the update again, once Dasher shows its home screen from \
+            before a dash, or once nothing of a dash is seen for 30 minutes while Dasher is not in front (before \
+            0.7.95, and still for an update that asks you to accept its notice again, 8 hours with the screen off). \
+            From 0.7.95 an update that does not install by itself shows one notification, and your tap on it, on \
+            Install now or on Updates installs the update; Android may still ask you to confirm.
             - Use Feedback & help in Settings to send general feedback or choose a recent offer; Send feedback on \
             an offer's ticket opens the same screen with that offer selected. Feedback and offer reports are \
             accountless and are sent only when you tap Send. Masked diagnostics go only with Share anonymous \
@@ -454,7 +457,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.94
+            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.95
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -791,11 +794,13 @@ final class LegalTexts {
             since-boot clock with its boot number, so a changed clock cannot release an update held for a dash \
             early: an update the app finds by itself waits for the dash to end, from 0.7.53 for Dasher's wait for \
             offers with no order under way, or for 8 hours with nothing of a dash seen, Dasher not in front and the \
-            screen off), when it ended and whether Dasher showed it paused; and the current route's pay, miles, \
-            time, stops and observed item count/applicability, until Dasher shows the wait for offers, the dash's \
-            end or its home screen, or you tap Forget on the homepage. A route is never used more than three hours \
-            after it was observed; it is deleted the next time the app looks at it after that. For the screen hold, \
-            when something of the dash was last seen is also kept in memory only.
+            screen off; from 0.7.95 also for Dasher's home screen from before a dash, or for 30 minutes with \
+            nothing of a dash seen and Dasher not in front, unless the update asks you to accept its notice again), \
+            when it ended and whether Dasher showed it paused; and the current route's pay, miles, time, stops and \
+            observed item count/applicability, until Dasher shows the wait for offers, the dash's end or its home \
+            screen, or you tap Forget on the homepage. A route is never used more than three hours after it was \
+            observed; it is deleted the next time the app looks at it after that. For the screen hold, when \
+            something of the dash was last seen is also kept in memory only.
             - One temporary record that prevents automatic taps on a possibly taken-over or automatically accepted \
             offer after a restart: numeric pay, miles, minutes, stops, observed item count/applicability, \
             countdown, and device uptime/boot number. It can suppress taps for at most two minutes; the app \
@@ -808,9 +813,10 @@ final class LegalTexts {
             - The state of updates: the version last advertised; when updates were last checked; a verified update \
             still waiting (its version name) and why it waits (a dash, Android's confirmation, or an installation \
             Android blocked); the version Android last did not install and Android's code for why (from 0.7.90; \
-            also in a report's line on updates), when that was, and whether it was tried once more (from 0.7.92); \
-            the newest version an "allow updates" notice was shown for; and the downloaded update itself, until it \
-            installs, a newer one replaces it or it is no longer needed.
+            also in a report's line on updates), when that was, whether it was tried once more (from 0.7.92), \
+            whether Android had asked you to confirm it and the version a notification last asked you to install \
+            (from 0.7.95); the newest version an "allow updates" notice was shown for; and the downloaded update \
+            itself, until it installs, a newer one replaces it or it is no longer needed.
             - Setup progress on this phone: which of Android's pages setup opened, and why (to turn a switch on, or \
             off and on); which switch you were turning on when you left for Android's settings or App info (acted \
             on only within ten minutes); whether Android blocked a switch tried from setup, and whether restricted \

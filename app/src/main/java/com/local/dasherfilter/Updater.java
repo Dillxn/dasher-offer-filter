@@ -91,6 +91,8 @@ final class Updater {
     /** When it failed, and the version already tried once more by itself (0.7.92). */
     private static final String FAILED_AT = "failed_at";
     private static final String RETRIED_VERSION = "retried_version";
+    /** Android had shown its confirmation for the update that failed, so its "aborted" may be your cancel (0.7.95). */
+    private static final String FAILED_ASKED = "failed_asked";
     private static final long FAILED_RETRY_MS = 60 * 60_000L;
     /** Android's confirmation of that update was posted as a notification (so Settings may point to it). */
     private static final String CONFIRM_NOTICE = "confirm_notice_posted";
@@ -817,7 +819,7 @@ final class Updater {
         // The same version once more, an hour on (0.7.92): 0.7.88's one failure kept five versions off the phone for most of
         // a day. Never one you cancelled, Android blocked, or that can never install here.
         if (!manual && prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) && failed != null
-                && failed.equals(release.optString("versionName")) && mayRetry(prefs.getInt(FAILED_CODE, 0))
+                && failed.equals(release.optString("versionName")) && mayRetry(prefs)
                 && !failed.equals(prefs.getString(RETRIED_VERSION, null)) && prefs.getLong(FAILED_AT, 0) > 0
                 && Math.abs(System.currentTimeMillis() - prefs.getLong(FAILED_AT, 0)) >= FAILED_RETRY_MS) {
             if (context.getPackageManager().canRequestPackageInstalls() && heldBack(context, false) == null) {
@@ -836,6 +838,9 @@ final class Updater {
             }
             hold(context, checked);
             settle(context, trigger, INSTALL_FAILED, checked);
+            if (!prefs.getBoolean(FAILED_ASKED, false)) {
+                UpdateNotices.needsTap(context, release.optString("versionName"));
+            }
             return;
         }
         if (manual) prefs.edit().remove(MANUAL_RETRY_REQUIRED).remove(BLOCKED_VERSION).apply();
@@ -878,7 +883,9 @@ final class Updater {
         params.setAppPackageName(context.getPackageName());
         params.setAppLabel(AppName.NAME);
         params.setSize(file.length());
-        params.setRequireUserAction(manual
+        // Your tap on Install now is the go-ahead (0.7.95): Android asks again only for a version that failed before, as its
+        // own question is then the way past what stopped it.
+        params.setRequireUserAction(manual && release.optString("versionName").equals(failed)
                 ? PackageInstaller.SessionParams.USER_ACTION_REQUIRED
                 : PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
@@ -916,7 +923,7 @@ final class Updater {
             + "Updates in Settings.";
 
     /**
-     * Shows Android's install confirmation: directly when the app is open, otherwise as a quiet notification (when
+     * Shows Android's install confirmation: directly when the app is open, otherwise as a notification (when
      * notifications are allowed and the current notice is accepted). Until confirmed it is still an update held back,
      * so the homepage's "Update ready · Install now" offers it again (its tap shows the confirmation again), and
      * Settings points to the notification only when one was posted.
@@ -949,7 +956,7 @@ final class Updater {
     }
 
     /**
-     * Android's confirmation as a quiet notification; whether it was posted (notifications may be off). Never before
+     * Android's confirmation as a notification; whether it was posted (notifications may be off). Never before
      * the current first-run notice is accepted: the paused reminder is the one thing posted until then (as for
      * {@link UpdateNotices#installsBlocked}). The confirmation still waits, held, so once the notice is accepted the
      * homepage's "Update ready · Install now" shows it again.
@@ -993,6 +1000,7 @@ final class Updater {
      */
     static void installStarted(Context context, boolean onScreen) {
         long now = System.currentTimeMillis();
+        UpdateNotices.cancelTap(context);
         // Handed to Android: no longer an update held back (until Android asks the user to confirm it).
         SharedPreferences.Editor edit = prefs(context).edit().putLong(COMMITTED_AT, now).remove(HELD_VERSION)
                 .remove(CONFIRM_NOTICE);
@@ -1062,7 +1070,10 @@ final class Updater {
     }
 
     /** A failure that may pass by itself: not your cancel, a block, or a package this phone cannot take. */
-    private static boolean mayRetry(int code) {
+    private static boolean mayRetry(SharedPreferences prefs) {
+        int code = prefs.getInt(FAILED_CODE, 0);
+        // Android's verifier also says "aborted"; with no confirmation ever shown it was not you.
+        if (code == PackageInstaller.STATUS_FAILURE_ABORTED) return !prefs.getBoolean(FAILED_ASKED, true);
         return code == PackageInstaller.STATUS_FAILURE || code == PackageInstaller.STATUS_FAILURE_STORAGE
                 || code == PackageInstaller.STATUS_FAILURE_TIMEOUT;
     }
@@ -1072,6 +1083,7 @@ final class Updater {
         SharedPreferences prefs = prefs(context);
         boolean blocked = code == PackageInstaller.STATUS_FAILURE_BLOCKED;
         String version = prefs.getString(INSTALLING_VERSION, null);
+        boolean asked = prefs.contains(HELD_VERSION);
         SharedPreferences.Editor edit = prefs.edit()
                 .remove(SESSION)
                 .remove(SESSION_AT)
@@ -1082,6 +1094,8 @@ final class Updater {
                 .remove(CONFIRM_NOTICE)
                 .putString(FAILED_VERSION, version)
                 .putInt(FAILED_CODE, code)
+                // Handing over clears the held version; only a confirmation puts it back.
+                .putBoolean(FAILED_ASKED, asked)
                 .putLong(FAILED_AT, System.currentTimeMillis())
                 .putBoolean(MANUAL_RETRY_REQUIRED, true);
         // Blocked (a policy, a verifier, Samsung's Auto Blocker): not offered again until the user retries it.
@@ -1090,6 +1104,7 @@ final class Updater {
         // Android's code and words go to the log; Settings says it in plain words.
         DiagnosticLog.log(context, "update", "Android installation failed (" + code + "): " + detail);
         status(context, blocked ? INSTALL_BLOCKED : INSTALL_FAILED);
+        if (!asked) UpdateNotices.needsTap(context, version);
     }
 
     /** What Settings says after Android did not install an update. */
@@ -1110,6 +1125,7 @@ final class Updater {
                 .remove(FAILED_VERSION)
                 .remove(FAILED_CODE)
                 .remove(FAILED_AT)
+                .remove(FAILED_ASKED)
                 .remove(RETRIED_VERSION)
                 .remove(HELD_VERSION)
                 .remove(INSTALLING_VERSION)
@@ -1128,6 +1144,7 @@ final class Updater {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager != null) manager.cancel(CONFIRMATION_NOTICE_ID);
         UpdateNotices.cancelBlocked(context);
+        UpdateNotices.cancelTap(context);
     }
 
     private Updater() {}

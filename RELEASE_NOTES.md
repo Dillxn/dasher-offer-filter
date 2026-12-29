@@ -1,3 +1,13 @@
+## 0.7.95 — Updates install by themselves again, or ask
+
+Version 0.7.95 (code 287), asked for by the owner on 29 December 2026: "updates used to automatically prompt me". Not yet seen on a phone.
+
+- An update waited for a dash's end that the app often never saw: a dash that just went quiet held it for 8 hours, and only with the screen off; Dasher's own home screen, with its Dash button, did not end the wait either. Now that home screen ends it, and so do 30 quiet minutes with Dasher not in front. An update whose first-run notice is new still waits the 8 hours.
+- An update that did not install said so only in Settings and on the homepage. It now shows one notification per version, outside a dash, that pops up without sound; a tap installs it. Android's own question and the one to allow updates use the same new channel, Updates that need a tap.
+- Install now and Updates no longer make Android ask a second time, except for a version that already failed. Android may still ask.
+- An install Android aborted by itself, with no question shown, is tried once more an hour later too. One you cancelled is not.
+- The checks of an update (feed, checksum, package, version, signature) are unchanged. Terms and Privacy say the new waits; the first-run notice is unchanged. LegalTextsTest follows: its version pins, its sentence on the 8 hours (now 30 minutes), and one more pin for the 30 minutes.
+
 ## 0.7.94 — The Audio Bible when you connect something to listen on
 
 Version 0.7.94 (code 286), asked for by the owner on 29 December 2026. Not yet seen on a phone.

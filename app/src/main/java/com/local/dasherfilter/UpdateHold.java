@@ -21,6 +21,12 @@ final class UpdateHold {
     /** How long nothing of a dash may be seen before an unended dash stops holding an automatic update back. */
     static final long CEILING_MS = 8 * 60 * 60_000L;
 
+    /**
+     * The same for an update that shows the notice you accepted (0.7.95): the half hour after which a quiet dash counts as
+     * over everywhere else ({@link Dashing#on}). It filters again within seconds, so a dash still on loses little.
+     */
+    static final long QUIET_MS = Dashing.WINDOW_MS;
+
     /** Whether an automatic installation waits for the dash now. */
     static boolean holds(Context context) {
         return Dashing.awaitingEnd(context) && !betweenOrders(context) && ceilingReached(context) == null;
@@ -38,18 +44,22 @@ final class UpdateHold {
     }
 
     /**
-     * Why an unended dash no longer holds an automatic update back ("nothing of a dash seen for 9 h, …"), or null
+     * Why an unended dash no longer holds an automatic update back ("nothing of a dash seen for 45 min, …"), or null
      * while it still does. Every condition must hold; anything unknown keeps the hold.
      */
     static String ceilingReached(Context context) {
+        if (ActiveRouteStore.load(context) != null || OfferNotificationService.hasActiveOffer()) return null;
+        // Dasher's home with its Dash button, read since the dash was last seen: that dash is over (0.7.95).
+        if (Dashing.homeShown()) return "Dasher shows its home before a dash";
+        boolean same = Updater.sameNotice();
         long quiet = Dashing.quietFor(context);
         // Never seen while a dash is open, or a clock moved back: no basis for a ceiling.
-        if (quiet < CEILING_MS) return null;
-        if (Dashing.on(context) || ActiveRouteStore.load(context) != null) return null;
-        if (OfferNotificationService.hasActiveOffer() || OfferFilterService.isDasherForeground()) return null;
-        if (screenMayBeOn(context)) return null;
-        return "nothing of a dash seen for " + quiet / 3_600_000L + " h (no offer, waiting or delivery screen), "
-                + "Dasher not in front, screen off";
+        if (quiet < (same ? QUIET_MS : CEILING_MS)) return null;
+        if (Dashing.on(context) || OfferFilterService.isDasherForeground()) return null;
+        // With the screen on, only the connected screen reader can say that Dasher is not in front.
+        if (screenMayBeOn(context) && !(same && OfferFilterService.isConnected())) return null;
+        return "nothing of a dash seen for " + quiet / 60_000L + " min (no offer, waiting or delivery screen), "
+                + "Dasher not in front";
     }
 
     /** The screen is on, or Android cannot say: either keeps the hold. */

@@ -45,7 +45,7 @@ public final class LegalTextsTest {
      */
     static final String TERMS_EFFECTIVE = "29 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.7.94";
+    static final String TERMS_VERSION = "0.7.95";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -100,7 +100,7 @@ public final class LegalTextsTest {
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
     static final String PRIVACY_EFFECTIVE = "29 December 2026";
-    static final String PRIVACY_VERSION = "0.7.94";
+    static final String PRIVACY_VERSION = "0.7.95";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {
@@ -209,7 +209,7 @@ public final class LegalTextsTest {
                 "it keeps your unlocked screen from timing out, whatever app is in front",
                 "It never wakes or unlocks the phone; the power button still turns the screen off. This uses more "
                         + "battery.",
-                "if nothing of a dash is seen for 8 hours while Dasher is not in front and the screen is off",
+                "once nothing of a dash is seen for 30 minutes while Dasher is not in front",
                 // Autopilot never changes the minimums (0.6.62).
                 "It never asks more than your minimums, and it never changes them.",
                 "From 0.5.1 to 0.6.20 Autopilot also raised saved minimums, at most 10% at a time, with Let my "
@@ -538,6 +538,8 @@ public final class LegalTextsTest {
         assertEquals(20, ScreenAwake.LOW_BATTERY_PERCENT);
         assertTrue(terms.contains("the battery is at 20% or less and not charging"));
         assertEquals(8 * 60 * 60_000L, UpdateHold.CEILING_MS);
+        assertEquals(30 * 60_000L, UpdateHold.QUIET_MS);
+        assertTrue(terms.contains("nothing of a dash is seen for 30 minutes"));
         assertTrue(privacy.contains("for up to two minutes"));
         assertEquals(120_000, AutoAccept.SUPPRESS_MS);
         assertEquals(10 * 60_000L, RestrictedSettingsGuide.RETURN_WITHIN_MS);
