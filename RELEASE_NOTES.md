@@ -1,3 +1,9 @@
+## 0.7.91 — Seal bag no longer sits on the item check
+
+Version 0.7.91 (code 283), from the reports of 29 December 2026 (04:16 to 04:46 UTC, 0.7.86). Not yet seen on a phone.
+
+- Once, Seal bag tapped Verify items and then sat for seven seconds until you tapped Can't verify items. Its last look at that page came while the page was still being drawn and missed the button, and Dasher's screen did not change again to bring another look. It now looks again every second until the next button shows.
+
 ## 0.7.90 — Hellos after an order with several customers, and updates after a failed one
 
 Version 0.7.90 (code 282), from the reports of 29 December 2026 (00:24 to 01:14 UTC, 0.7.86). Not yet seen on a phone.

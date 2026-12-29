@@ -2968,6 +2968,31 @@ public final class OfferFilterService extends AccessibilityService {
     private String listYoursLeg = "";
     private String sealSaidLeg = "";
 
+    /**
+     * Its next page not known from the last read (0.7.91): Dasher is read again, once a second until the step ends. A read
+     * taken while the page was still drawn missed its Can't verify button, nothing changed after it, and no other
+     * read came for the six seconds until the owner tapped it.
+     */
+    private final Runnable sealLook = this::lookForSealPage;
+    private static final long SEAL_LOOK_MS = 1_000L;
+
+    private void lookForSealPage() {
+        if (stopped || scannerFaulted || sealStep <= 0) return;
+        long now = SystemClock.uptimeMillis();
+        SealBag.Page wanted = sealStep == 1 ? SealBag.Page.ITEMS : SealBag.Page.REASONS;
+        if (sealPage != wanted && messageSend == null && dashFlowReady() && messageTracker.isActive() && phoneReadable()
+                && now - readBeganAt >= 900L) {
+            scanNow(now, "seal bag");
+            if (sealStep > 0) dashFlowSoon(SystemClock.uptimeMillis());
+        }
+        sealLookAgain();
+    }
+
+    private void sealLookAgain() {
+        scanner.removeCallbacks(sealLook);
+        if (sealStep > 0) scanner.postDelayed(sealLook, SEAL_LOOK_MS);
+    }
+
     private void sealEnds(String why, boolean yours) {
         if (yours) sealTries.put(sealId, SEAL_TRIES);
         sealStep = 0;
@@ -3055,6 +3080,7 @@ public final class OfferFilterService extends AccessibilityService {
         sealAt = now;
         if (!tapPickupMove(control, "seal bag 1: Verify items", now)) return false;
         sealStep = 1;
+        sealLookAgain();
         dashFlowSoon(now);
         return true;
     }

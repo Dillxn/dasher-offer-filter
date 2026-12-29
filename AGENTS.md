@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.91 (29 December 2026): Seal bag reads again
+
+- `sealLook`: while `sealStep` > 0 and the page is not the wanted one, a read a second; the steps' ticks only ever looked at the last read's labels.
+
 # 0.7.90 (29 December 2026): the nameless hello's false alarm, a failed update
 
 - `namelessOffUntil` was set by `takeNamelessChatMismatch` on a stacked order (22:37 UTC) and lasted 8 h: hellos of 00:26, 00:34, 00:54 had no route. Neither is noted on a stacked order now, and `dashOver()` ends the hold.
