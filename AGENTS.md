@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.94 (29 December 2026): the Audio Bible on connect
+
+- The owner: "we need to resume the one they actually were listening to most recently (not necessarily the last one chronologically in the list)". `Playlist` is pure: the 68 videos as of that day (id, title, length), which one YouTube plays, where to start. YouTube's media session names no video id, so the title decides; a known title with another length is an advertisement.
+- `PlaylistPlayer` (main thread) follows YouTube's session through notification access and keeps one place (`PlaylistStore`); the service opens YouTube and goes back (`openPlaylist`, `backFromPlaylist`), only it may start an app from the background. The way back has no FLAG_ACTIVITY_NO_USER_ACTION, so that YouTube may enter picture-in-picture.
+- No notice (67) for it: off by default, and its own confirmation says what it reads. Do the same only for a feature that starts off and does nothing before its confirmation.
+- Unproven on a phone: that YouTube gives title, length and position; that its link honours `t` with `list` (else `seekTo`, "began before the place kept"); that it plays on behind Dasher. Read the [playlist] lines first.
+
 # 0.7.93 (29 December 2026): the thank-you after a hand-over
 
 - `DropOff.handedSheet`: "Handed order to customer", then a sheet of one sentence, Confirm and Cancel, then the wait for offers; no Complete delivery page and no photo. The sentence was masked in the report, so the owner's tap on that button within 15 s counts too. Unproven on a phone: read "drop-off over" after "X order to customer".

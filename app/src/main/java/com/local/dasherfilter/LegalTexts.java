@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 28 December 2026 · for {app} 0.7.83
+            Beta terms, effective 29 December 2026 · for {app} 0.7.94
 
             ## What {app} is
 
@@ -220,6 +220,13 @@ final class LegalTexts {
             screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
             Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
             to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
+            - Play the Audio Bible on connect (from 0.7.94) is optional, starts off and asks you to confirm in \
+            Settings, under JesusLovesYou.xyz features. While it is on and you connect something to listen on (an \
+            aux cord, headphones, Bluetooth or USB audio), the app opens the YouTube app and plays one NKJV Audio \
+            Bible playlist from the place you last heard in it, as far as the app could follow it. It leaves a call \
+            or other audio alone, and waits up to 10 minutes for an offer, a dash step or the lock screen. Over \
+            Dasher or a map it goes back to that app once YouTube plays; for those seconds YouTube covers it. \
+            YouTube is not part of {app}, and its own terms, advertisements and data use apply.
             - Time-aware scoring (from 0.6.46) is optional and starts off, in How offers are judged. It compares \
             the value of retained standalone offers near the current local time with offers overall, using your \
             current minimums for every comparison. It can raise or lower a standalone score by at most 25%, and \
@@ -430,7 +437,8 @@ final class LegalTexts {
             ## Changes
 
             These terms may change. When they change in substance, the app shows its notice again before it reads \
-            or acts on anything more.
+            or acts on anything more. From 0.7.94, a new optional feature that starts off is instead explained in \
+            its own confirmation, and does nothing until you turn it on there.
 
             ## Contact
 
@@ -446,7 +454,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.92
+            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.94
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -579,6 +587,13 @@ final class LegalTexts {
             (Google Maps, Google Maps Go or Waze). After an update installed while {app}'s screen was open, it \
             checks which app is in front the same way (window information and that app's identifier, never its \
             text), to reopen {app} only over its own screen or the home screen.
+            - What YouTube plays (from 0.7.94), only while **Play the Audio Bible on connect** is on (off by \
+            default, with its own confirmation in Settings): through Android's media sessions, which notification \
+            access allows, the title, channel, length, position and play or pause state YouTube gives for what it \
+            is playing, to recognize the videos of one NKJV Audio Bible playlist by a list inside the app. Anything \
+            else YouTube plays is compared with that list in memory and not kept. When a listening device connects, \
+            it also checks whether any other app is playing, never what. Android tells it which audio devices are \
+            connected: their kind and name are used in memory only, to tell a new connection from a dropped one.
             - When a finger lands on the screen, as a time only. While it declines an offer (and for a few seconds \
             after), while it checks an offer before an automatic Accept, while it waits the seconds you set on the \
             Auto-decline slider before declining an offer (from 0.7.25; from 0.6.35, 10 seconds with a switch), and \
@@ -659,6 +674,9 @@ final class LegalTexts {
             these controls. No driving/filter/acceptance behavior changes. Review before sharing; numeric \
             combinations can still be identifying in context.
 
+            """;
+
+    private static final String PRIVACY_TEXT_2 = """
             ## What it keeps on the phone
 
             - Your rules (pay per stop, per mile, per hour and max stops) and when your current minimums took \
@@ -707,6 +725,11 @@ final class LegalTexts {
             older than the newest, is replaced first, so offers the app could not read do not push the readable \
             ones out; only when there is none does the oldest decision go. Aggregate outcome counts are kept \
             separately until you clear history or uninstall.
+            - For **Play the Audio Bible on connect** (from 0.7.94): the switch, and one place in the playlist, the \
+            video heard last and how far into it. The next place replaces it; turning the switch off or Clear \
+            history leaves it, and uninstalling removes it. While the switch is on, the logs note in fixed words \
+            what it did, with the number of the playlist's video and the minute, and masked diagnostics can include \
+            those lines.
             - Your skip list (from 0.6.10): the names of the stores you add from an offer's details, until you \
             remove them in Settings → Skipped stores or uninstall; Clear history leaves it, as it leaves your rules \
             other than your minimums, which from 0.6.54 it sets back to the typical ones. The stores read on recent \
@@ -786,7 +809,8 @@ final class LegalTexts {
             still waiting (its version name) and why it waits (a dash, Android's confirmation, or an installation \
             Android blocked); the version Android last did not install and Android's code for why (from 0.7.90; \
             also in a report's line on updates), when that was, and whether it was tried once more (from 0.7.92); \
-            the newest version an "allow updates" notice was shown for; and the downloaded update itself, until it installs, a newer one replaces it or it is no longer needed.
+            the newest version an "allow updates" notice was shown for; and the downloaded update itself, until it \
+            installs, a newer one replaces it or it is no longer needed.
             - Setup progress on this phone: which of Android's pages setup opened, and why (to turn a switch on, or \
             off and on); which switch you were turning on when you left for Android's settings or App info (acted \
             on only within ten minutes); whether Android blocked a switch tried from setup, and whether restricted \
@@ -885,9 +909,6 @@ final class LegalTexts {
 
             Android backup is turned off for this app, so none of this goes into your phone's cloud backup.
 
-            """;
-
-    private static final String PRIVACY_TEXT_2 = """
             ## Autopilot and your acceptance rate
 
             Autopilot is on by default (from 0.6.2, and turned on once then for earlier installs) until you turn it \
@@ -968,6 +989,9 @@ final class LegalTexts {
             minimums and, if not, why (no amounts). Undo records of your minimums are not sent. The offer timing \
             study continues to exclude minimum amounts and learner evidence.
 
+            """;
+
+    private static final String PRIVACY_TEXT_3 = """
             ## What leaves the phone, and when
 
             **Feedback & help** in Settings is the single reporting screen. Under **About**, choose General \
@@ -1120,6 +1144,10 @@ final class LegalTexts {
             hand a search phrase to the map provider. A Back to map tap opens your navigation app the way its own \
             icon does. The receiving app or website handles the request under its own privacy practices; these \
             actions do not upload your offer history or establish your arrival.
+            - The Audio Bible playlist (from 0.7.94), only while **Play the Audio Bible on connect** is on: when \
+            you connect something to listen on, the app opens the YouTube app with a link to the playlist's video \
+            and the second to start at. YouTube handles it, and what you watch, under its own terms and privacy \
+            policy. {app} itself makes no request for it.
             - The setup guide, only when you tap it in Feedback & help (Help in Settings before 0.6.86): your \
             browser opens the install and setup page on offerfilter.org, and that website receives the ordinary \
             information any web request carries.
@@ -1176,6 +1204,8 @@ final class LegalTexts {
             report offered after a stop keeps its disclosed scope above.
             - **Share anonymous diagnostics** is off unless you turn it on, and you can turn it off at any time: \
             summaries not yet sent and the timing study's data go with it.
+            - **Play the Audio Bible on connect** is off unless you turn it on in Settings; off, the app reads \
+            nothing of what YouTube or any other app plays.
             - **Send an anonymous daily count** is on unless you turn it off in Settings; off, the app sends no \
             count. Counts already made stay in the service's daily totals, which cannot tell which phone sent them, \
             until those are deleted after 400 days.
@@ -1208,10 +1238,11 @@ final class LegalTexts {
             ## Changes
 
             When this text changes in substance, the app shows its notice again before it reads anything more or \
-            sends feedback or its daily count.
+            sends feedback or its daily count. From 0.7.94, a new optional feature that starts off is instead \
+            explained in its own confirmation, and reads nothing for it until you turn it on there.
             """;
 
-    private static final String PRIVACY_TEXT = String.join("", PRIVACY_TEXT_1, PRIVACY_TEXT_2);
+    private static final String PRIVACY_TEXT = String.join("", PRIVACY_TEXT_1, PRIVACY_TEXT_2, PRIVACY_TEXT_3);
 
     private static final String LICENSE_TEXT = """
             MIT License

@@ -21,6 +21,8 @@
              silently fall back to the browser instead of the map app. -->
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.waze" />
+        <!-- The Audio Bible playlist opens in the YouTube app, and Settings says when it is not installed. -->
+        <package android:name="com.google.android.youtube" />
         <!-- Peek: after a peek at a background offer, the app that was in front is opened again by its launcher entry,
              and a home screen is known by its home entry. Only that one app's entries are looked up; no permission. -->
         <intent>

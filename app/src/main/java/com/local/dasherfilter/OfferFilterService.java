@@ -486,6 +486,7 @@ public final class OfferFilterService extends AccessibilityService {
     private final BroadcastReceiver screenState = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                if (playlist != null) playlist.unlocked();
                 if (!stopped) scanner.postAtFrontOfQueue(() -> {
                     if (scannerFaulted) return;
                     // The read just below is the fresh one a held peek resumes from: no second read of Dasher.
@@ -523,6 +524,8 @@ public final class OfferFilterService extends AccessibilityService {
     }
     private boolean screenStateWatched;
     private ScreenAwake screenAwake;
+    /** The Audio Bible playlist at a listening device's connection (0.7.94); main thread. */
+    private PlaylistPlayer playlist;
 
     /**
      * Dasher's own windows, by ID, as reads found them (written on the scanner thread, any thread may read): the log's
@@ -2056,6 +2059,8 @@ public final class OfferFilterService extends AccessibilityService {
         screenAwake.start();
         watchScreenState();
         watchCameras();
+        if (playlist == null) playlist = new PlaylistPlayer(this, playlistHost);
+        playlist.sync();
         // Nothing is scheduled before the current notice is accepted (Updater.schedule says no then).
         Updater.schedule(this);
         // What the retired GitHub connection and its report queues left goes once, off this thread.
@@ -3877,6 +3882,7 @@ public final class OfferFilterService extends AccessibilityService {
         listenForFixes(false);
         main.removeCallbacks(scannerRestart);
         if (screenAwake != null) screenAwake.stop();
+        if (playlist != null) playlist.stop();
         if (active == this) {
             active = null;
             // No commit of Autopilot's is asked of a stopped screen reader (Autopilot then waits for the next one); its
@@ -12168,6 +12174,91 @@ public final class OfferFilterService extends AccessibilityService {
             return "the app in front has no launcher entry to go back to";
         }
         return null;
+    }
+
+    // ---- The Audio Bible playlist (0.7.94) ----
+
+    /** Any thread: its switch changed, the notice was accepted, or notification access connected. */
+    static void playlistChanged() {
+        OfferFilterService service = active;
+        if (service == null) return;
+        service.onMain(() -> {
+            if (!service.stopped && service.playlist != null) service.playlist.sync();
+        });
+    }
+
+    private final PlaylistPlayer.Host playlistHost = new PlaylistPlayer.Host() {
+        @Override public void open(Intent youtube, PlaylistPlayer.Answer answer) {
+            onScanner(() -> {
+                Peek.Front[] front = new Peek.Front[1];
+                String refused;
+                try {
+                    refused = openPlaylist(youtube, front);
+                } catch (RuntimeException unreadable) {
+                    refused = "the screen could not be read or YouTube opened ("
+                            + unreadable.getClass().getSimpleName() + ")";
+                }
+                String why = refused;
+                onMain(() -> answer.opened(why, front[0]));
+            });
+        }
+
+        @Override public void back(Peek.Front front) {
+            onScanner(() -> {
+                try {
+                    backFromPlaylist(front);
+                } catch (RuntimeException refused) {
+                    DiagnosticLog.log(OfferFilterService.this, "playlist", "could not go back ("
+                            + refused.getClass().getSimpleName() + ")");
+                }
+            });
+        }
+    };
+
+    /**
+     * Scanner thread: YouTube opened, unless something on screen is in the way: the lock, an offer or its question, a
+     * message or dash step under way, a peek, the camera, a keyboard, a split screen or a system screen. Over Dasher or
+     * a map, that app is what to go back to.
+     *
+     * @return why not, or null once opened
+     */
+    private String openPlaylist(Intent youtube, Peek.Front[] over) {
+        if (stopped || scannerFaulted) return "screen reading is stopped";
+        String why = phoneRefusal();
+        if (why == null) why = deviceRefusal();
+        if (why != null) return why;
+        if (hot(SystemClock.uptimeMillis())) return "an offer or a dash step is under way";
+        if (peek.active()) return "a peek is under way";
+        Look look = look();
+        syncOverlay();
+        if (look == null) return "the windows could not be read";
+        if (look.split || look.dasherBeside) return "the screen is split";
+        for (AccessibilityWindowInfo window : look.windows) {
+            if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return "the keyboard is up";
+        }
+        Peek.Front front = front(look);
+        if (front == null) return "the app in front is unknown";
+        if (Peek.GUESTS.contains(front.pkg)) return "a system screen is in front";
+        startActivity(youtube);
+        if (front.launcher != null && (isDasherPackage(front.pkg) || front.navigation())) over[0] = front;
+        return null;
+    }
+
+    /**
+     * Scanner thread: Dasher or the map YouTube was opened over, in front again, only while YouTube still is. Started
+     * as the user's own action, so that YouTube may go on in picture-in-picture.
+     */
+    private void backFromPlaylist(Peek.Front front) {
+        if (stopped || scannerFaulted || peek.active() || phoneRefusal() != null) return;
+        Look look = look();
+        syncOverlay();
+        Peek.Front now = look == null ? null : front(look);
+        if (now == null || !PlaylistPlayer.YOUTUBE.equals(now.pkg)) return;
+        Intent back = DasherLaunch.launcher(this, front.pkg);
+        if (back == null) return;
+        if (isDasherPackage(front.pkg)) watchLaunch("playlist");
+        startActivity(DasherLaunch.asItsIconOpensIt(this, back));
+        DiagnosticLog.log(this, "playlist", "back to " + (front.navigation() ? "the map" : "Dasher"));
     }
 
     /**

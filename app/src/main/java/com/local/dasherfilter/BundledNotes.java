@@ -659,6 +659,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.94 (the owner, 29 December 2026: "automatically plays or resumes this playlist in the official youtube app
+        // whenever an audio listening device such as an aux cord are connected").
+        release("0.7.94", "New in Settings, off unless you turn it on: Play the Audio Bible on connect. Plug in an aux cord "
+                + "or connect Bluetooth and YouTube goes on where you last were in the NKJV Audio Bible playlist.");
         // 0.7.93 (report of 29 December 2026, 19:28 UTC: no thank-you after an order handed to the customer).
         release("0.7.93", "The delivered message now also goes when you hand the order to the customer.");
         // 0.7.92 (reports of 29 December 2026: thank-yous dropped when the next order came within seconds; 0.7.88's one

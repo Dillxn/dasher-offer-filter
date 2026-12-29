@@ -392,6 +392,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
     private Switch dashAutomationToggle;
     private Switch dashAutoSendToggle;
     private Switch dashSealToggle;
+    private Switch playlistToggle;
     /** The version line at Settings' end: where updates stand, and a tap checks (0.6.86; the Updates row before). */
     private Button updatesRow;
     /** Feedback, its line saying what waits or what was last sent. */
@@ -529,6 +530,7 @@ public final class MainActivity extends Activity implements Updater.Busy {
         // A re-accepting reader just read what changed in the notice's box: the What is new card stays away.
         boolean toldWhatChanged = !BundledNotes.noticeChanges(NoticePage.acceptedBefore(this)).isEmpty();
         Consent.accept(this);
+        OfferFilterService.playlistChanged();
         if (toldWhatChanged) WhatsNewCard.toldByNotice(this);
         showNotice(false);
         forgetAnswers();
@@ -1878,6 +1880,20 @@ public final class MainActivity extends Activity implements Updater.Busy {
     static final String MESSAGES_GROUP = "Customer messages";
     static final String HISTORY_GROUP = "Offers & history";
     static final String HELP_GROUP = "Help & privacy";
+    static final String JESUS_GROUP = "JesusLovesYou.xyz features";
+    static final String PLAYLIST_SWITCH = "Play the Audio Bible on connect";
+    static final String PLAYLIST_LINE = "Plays or resumes the NKJV Audio Bible playlist in YouTube when you plug in or "
+            + "connect something to listen on";
+    static final String PLAYLIST_TITLE = "Play the Audio Bible on connect?";
+    static final String PLAYLIST_MESSAGE = "When you plug in an aux cord or headphones, or connect Bluetooth or USB audio, "
+            + AppName.NAME + " opens YouTube and plays the NKJV Audio Bible playlist from where you last were in it.\n\n"
+            + "\u2022 To know that place it reads what YouTube says it is playing (the title, channel, length and "
+            + "position), through the notification access you gave, and whether other apps are playing. It keeps only "
+            + "the playlist's video you heard last and how far in, on this phone. Listening from before you turn "
+            + "this on is not known.\n"
+            + "\u2022 It leaves a call or other audio alone, and waits for an offer, a dash step or the lock screen.\n"
+            + "\u2022 Over Dasher or a map it goes back there once YouTube plays. To keep hearing it then, YouTube needs "
+            + "picture-in-picture or Premium.";
     static final String HISTORY_PAGE = "History & places";
     static final String AREAS_SWITCH = "Offer map";
     static final String AREAS_LINE = "Where offers came in, in squares of about 2 km";
@@ -2019,6 +2035,37 @@ public final class MainActivity extends Activity implements Updater.Busy {
         skippedRow = ui.listRow(offers, SKIPPED_STORES, this::showSkippedStores);
         showSkippedCount();
         historyRow = ui.listRow(offers, HISTORY_PAGE, () -> showSettingsPage(historyPage));
+
+        // The Audio Bible at a listening device's connection (0.7.94): off until its own confirmation.
+        LinearLayout jesus = section(body, JESUS_GROUP, false);
+        playlistToggle = ui.toggle(jesus, PLAYLIST_SWITCH, PlaylistStore.enabled(this));
+        playlistToggle.setText(ui.twoLines(PLAYLIST_SWITCH, playlistLine()));
+        playlistToggle.setOnCheckedChangeListener((view, on) -> {
+            if (on == PlaylistStore.enabled(this)) return;
+            if (!on) {
+                PlaylistStore.setEnabled(this, false);
+                DiagnosticLog.log(this, "playlist", "turned off in Settings");
+                OfferFilterService.playlistChanged();
+                refreshSettings();
+                return;
+            }
+            playlistToggle.setChecked(false);
+            if (getPackageManager().getLaunchIntentForPackage(PlaylistPlayer.YOUTUBE) == null) {
+                Toast.makeText(this, "The YouTube app is not installed.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            OwnWindowTouches.show(new AlertDialog.Builder(this)
+                    .setTitle(PLAYLIST_TITLE)
+                    .setMessage(PLAYLIST_MESSAGE)
+                    .setNegativeButton("Not now", null)
+                    .setPositiveButton("Turn on", (dialog, which) -> {
+                        PlaylistStore.setEnabled(this, true);
+                        playlistToggle.setChecked(true);
+                        DiagnosticLog.log(this, "playlist", "explicitly turned on in Settings");
+                        OfferFilterService.playlistChanged();
+                        refreshSettings();
+                    }));
+        });
 
         LinearLayout help = section(body, HELP_GROUP, false);
         // The feedback form, with the website's install and setup guide at its top (BETA-22; 0.6.86).
@@ -2487,8 +2534,15 @@ public final class MainActivity extends Activity implements Updater.Busy {
     }
 
     /** Settings' rows: what needs a fix, each group's line, and where the accountless updater stands. */
+    /** The Audio Bible switch's second line: what it does, or while on, where it goes on from. */
+    private String playlistLine() {
+        Playlist.Place place = PlaylistStore.enabled(this) ? PlaylistStore.place(this) : null;
+        return place == null ? PLAYLIST_LINE : "Next: " + Playlist.words(Playlist.start(place));
+    }
+
     private void refreshSettings() {
         if (declineSlider != null) declineSlider.show(declineStop());
+        if (playlistToggle != null) playlistToggle.setText(ui.twoLines(PLAYLIST_SWITCH, playlistLine()));
         alertsOff.update(alertsAllowed.get());
         doorDashAlerts.update(!FilterStore.doorDashChannelAlerts(this));
         battery.update(!batteryRestricted.get());

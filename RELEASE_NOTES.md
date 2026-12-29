@@ -1,3 +1,13 @@
+## 0.7.94 — The Audio Bible when you connect something to listen on
+
+Version 0.7.94 (code 286), asked for by the owner on 29 December 2026. Not yet seen on a phone.
+
+- Settings has a new group, JesusLovesYou.xyz features, with one switch, off by default: Play the Audio Bible on connect. When an aux cord, headphones, Bluetooth or USB audio connects, YouTube plays the NKJV Audio Bible playlist from where you last were in it, or from Genesis when nothing of it was heard yet.
+- The place is the playlist's video heard last, however it was started, and how far into it, not the furthest one in the list. Another video counts once it has played 10 seconds, a finished one leads to the next, and advertisements are left out by their length. Listening from before the switch was on, or on another device, is not known. Settings shows the next place under the switch.
+- A call or other audio playing is left alone. An offer, a dash step, a peek, the keyboard or the lock screen is waited for, 10 minutes at most. It acts once a connection, so your own pause stays.
+- Over Dasher or a map, that app comes back once YouTube plays. YouTube then goes on only with Premium or picture-in-picture.
+- The Terms and Privacy say all this. The first-run notice is unchanged: the switch has its own confirmation, and nothing is read for it before. Both texts now say that is how a new feature that starts off is explained. LegalTextsTest's version and date pins follow.
+
 ## 0.7.93 — The delivered message when you hand the order over
 
 Version 0.7.93 (code 285), from the reports of 29 December 2026 (19:28 to 20:05 UTC, 0.7.86 and 0.7.92). Not yet seen on a phone.
