@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.92 (reports of 29 December 2026: thank-yous dropped when the next order came within seconds; 0.7.88's one
+        // failed install kept the phone on 0.7.86).
+        release("0.7.92", "The delivered message now goes even when the next order comes right away, and a failed update is tried once more by itself.");
         // 0.7.91 (reports of 29 December 2026: Seal bag sat after Verify items until the owner went on).
         release("0.7.91", "Seal bag no longer sits on the item check waiting for its next button.");
         // 0.7.90 (reports of 29 December 2026: three hellos held back by a false alarm; updates waiting for a tap).

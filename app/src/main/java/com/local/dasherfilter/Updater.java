@@ -88,6 +88,10 @@ final class Updater {
     /** The version Android last did not install, and Android's code for why (0.7.90). */
     private static final String FAILED_VERSION = "failed_version";
     private static final String FAILED_CODE = "failed_code";
+    /** When it failed, and the version already tried once more by itself (0.7.92). */
+    private static final String FAILED_AT = "failed_at";
+    private static final String RETRIED_VERSION = "retried_version";
+    private static final long FAILED_RETRY_MS = 60 * 60_000L;
     /** Android's confirmation of that update was posted as a notification (so Settings may point to it). */
     private static final String CONFIRM_NOTICE = "confirm_notice_posted";
     /** The version name of an update Android blocked (STATUS_FAILURE_BLOCKED); "" when its name was not known. */
@@ -810,6 +814,17 @@ final class Updater {
             prefs.edit().remove(MANUAL_RETRY_REQUIRED).apply();
             DiagnosticLog.log(context, "update", failed + " did not install; a newer version is tried once by itself");
         }
+        // The same version once more, an hour on (0.7.92): 0.7.88's one failure kept five versions off the phone for most of
+        // a day. Never one you cancelled, Android blocked, or that can never install here.
+        if (!manual && prefs.getBoolean(MANUAL_RETRY_REQUIRED, false) && failed != null
+                && failed.equals(release.optString("versionName")) && mayRetry(prefs.getInt(FAILED_CODE, 0))
+                && !failed.equals(prefs.getString(RETRIED_VERSION, null)) && prefs.getLong(FAILED_AT, 0) > 0
+                && Math.abs(System.currentTimeMillis() - prefs.getLong(FAILED_AT, 0)) >= FAILED_RETRY_MS) {
+            if (context.getPackageManager().canRequestPackageInstalls() && heldBack(context, false) == null) {
+                prefs.edit().remove(MANUAL_RETRY_REQUIRED).putString(RETRIED_VERSION, failed).apply();
+                DiagnosticLog.log(context, "update", failed + " did not install; tried once more by itself");
+            }
+        }
         if (!manual && prefs.getBoolean(MANUAL_RETRY_REQUIRED, false)) {
             String blocked = prefs.getString(BLOCKED_VERSION, null);
             if (blocked != null && (blocked.isEmpty() || blocked.equals(release.optString("versionName")))) {
@@ -1046,6 +1061,12 @@ final class Updater {
         }
     }
 
+    /** A failure that may pass by itself: not your cancel, a block, or a package this phone cannot take. */
+    private static boolean mayRetry(int code) {
+        return code == PackageInstaller.STATUS_FAILURE || code == PackageInstaller.STATUS_FAILURE_STORAGE
+                || code == PackageInstaller.STATUS_FAILURE_TIMEOUT;
+    }
+
     static void installationFailed(Context context, int code, String detail) {
         pendingConfirmation = null;
         SharedPreferences prefs = prefs(context);
@@ -1061,6 +1082,7 @@ final class Updater {
                 .remove(CONFIRM_NOTICE)
                 .putString(FAILED_VERSION, version)
                 .putInt(FAILED_CODE, code)
+                .putLong(FAILED_AT, System.currentTimeMillis())
                 .putBoolean(MANUAL_RETRY_REQUIRED, true);
         // Blocked (a policy, a verifier, Samsung's Auto Blocker): not offered again until the user retries it.
         if (blocked) edit.putString(BLOCKED_VERSION, version == null ? "" : version).remove(HELD_VERSION);
@@ -1087,6 +1109,8 @@ final class Updater {
                 .remove(MANUAL_RETRY_REQUIRED)
                 .remove(FAILED_VERSION)
                 .remove(FAILED_CODE)
+                .remove(FAILED_AT)
+                .remove(RETRIED_VERSION)
                 .remove(HELD_VERSION)
                 .remove(INSTALLING_VERSION)
                 .remove(CONFIRM_NOTICE)

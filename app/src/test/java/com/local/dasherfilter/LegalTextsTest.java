@@ -100,7 +100,7 @@ public final class LegalTextsTest {
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
     static final String PRIVACY_EFFECTIVE = "29 December 2026";
-    static final String PRIVACY_VERSION = "0.7.90";
+    static final String PRIVACY_VERSION = "0.7.92";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {

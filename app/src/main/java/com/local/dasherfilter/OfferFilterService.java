@@ -5602,7 +5602,7 @@ public final class OfferFilterService extends AccessibilityService {
                     + "then the directions again");
         }
         // The customer just delivered to comes before the next one's message and directions (0.7.63).
-        if (dropDue != null && gate.verdict == DashDecision.Verdict.GO && startDropMessage(labels, false, now)) return;
+        if (dropDue != null && gate.verdict == DashDecision.Verdict.GO && startDropMessage(labels, false, false, now)) return;
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         messageTracker.setAutomating(true);
         CustomerMessages.AutoStep step = messageTracker.autoStep(now, CustomerMessages.currentLocalHour(), config,
@@ -6260,14 +6260,14 @@ public final class OfferFilterService extends AccessibilityService {
         if (messageSend != null || shown == null || messageTracker.isActive() || !OfferEvidence.isIdle(shown)) return;
         if (!DashDecision.thanksGate(dashSituation(shown, now), true).goes()) return;
         DasherPlace place = placeNow();
-        if (place != null && place.dasherActive) startDropMessage(shown, true, now);
+        if (place != null && place.dasherActive) startDropMessage(shown, true, false, now);
     }
 
     /**
      * By their last message's notification, else from Dasher's wait for offers by its cog: Current dash, its chat button
      * and the row naming them (0.7.76). Their name in the chat's title decides, as for every message.
      */
-    private boolean startDropMessage(List<String> shown, boolean idle, long now) {
+    private boolean startDropMessage(List<String> shown, boolean idle, boolean betweenSteps, long now) {
         Dropped due = dropDue;
         if (due == null || messageSend != null) return false;
         PendingIntent open = chatOpens.get(due.name.toLowerCase(Locale.US));
@@ -6275,21 +6275,18 @@ public final class OfferFilterService extends AccessibilityService {
             dropGiveUp("Dasher lists no chat of a finished delivery");
             return false;
         }
-        // On to another order with no notification of theirs (0.7.71): Dasher's list holds only the chats of the orders
-        // under way, and looking there held the next customer's hello back 6 s.
-        if (open == null && !idle) {
-            dropGiveUp("no way to their chat from the next order");
-            return false;
-        }
+        // On to another order with no notification of theirs: never before the next customer's message, which it held back
+        // 6 s (0.7.71). It goes right after that one, before the directions ({@link #dropBeforeDirections}, 0.7.92).
+        if (open == null && !idle && !betweenSteps) return false;
         due.tries++;
         dropBacks = 0;
-        startSend(due.prompt, due.name, "", CustomerMessageStore.load(this), now, true, false);
+        startSend(due.prompt, due.name, "", CustomerMessageStore.load(this), now, true, betweenSteps);
         CustomerMessageSender.Session session = messageSend;
         if (session == null) return false;
         session.delivered = true;
         session.dashForced = true;
         DashSummary.dashStep(this, "drop-off message: starts " + (open != null ? "by their message's notification"
-                : idle ? "from the wait for offers" : "from the next stop"), false);
+                : idle ? "from the wait for offers" : "after the next order's message"), false);
         if (open != null) {
             try {
                 ownChatTapAt = now;
@@ -6310,6 +6307,33 @@ public final class OfferFilterService extends AccessibilityService {
             }
         }
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+        return true;
+    }
+
+    /**
+     * The next order came within seconds of the drop-off (0.7.92; 9 thank-yous in three days never went): its message has
+     * gone and its directions are next, so the thank-you to the customer before goes first, by Current dash. Dasher's list
+     * still had their chat then (29 December 2026, 17:12 UTC). Never when someone of this order has the same first name.
+     * Whether this step is over: the thank-you, or the directions, began.
+     */
+    private boolean dropBeforeDirections(CustomerMessageSender.Session session, Scan scan, long now) {
+        Dropped due = dropDue;
+        if (due == null || !session.automatic || session.delivered || session.newOrder || session.arriving
+                || session.exitedNavigation || !session.wantsDirections || !dropsOn()
+                || now - due.at > DROP_WITHIN_MS || scan.dashControl == null || !DasherScene.showsRoute(scan.text)) {
+            return false;
+        }
+        String name = due.name.toLowerCase(Locale.US);
+        if (name.equals(session.recipientKey()) || name.equals(session.chatPerson) || name.equals(session.chooserPerson)
+                || session.greeted.contains(name) || legHelloTo.contains(name) || messageTracker.customers().contains(name)
+                || CustomerMessages.customerNamesOn(scan.text).contains(name)) {
+            dropGiveUp("the next order's customer has the same first name");
+            return false;
+        }
+        completeMessageSend("returned_to_route");
+        if (messageSend == null && !startDropMessage(scan.text, false, true, now)) {
+            startDirections(session.stage, now, "after the message", false);
+        }
         return true;
     }
 
@@ -9446,6 +9470,7 @@ public final class OfferFilterService extends AccessibilityService {
             // the send opened): never Back from here, which would back out of the delivery (the owner: "the app wants
             // to back out and I have to fight it").
             if (mainDeliveryAction || session.screenExits >= session.navDepth || scan.chatBackButton == null) {
+                if (dropBeforeDirections(session, scan, now)) return;
                 if (session.exitedNavigation || session.wantsDirections) {
                     // Directions next: resumed when the send left them (since 0.6.83), opened after the picked-up
                     // message with dash flow automation on (0.6.84), and tapped again if Dasher drops back.
@@ -9971,6 +9996,10 @@ public final class OfferFilterService extends AccessibilityService {
             syncOverlay();
             return;
         }
+        // The thank-you after the next order's message (0.7.92) not sent from that order's own screen: its directions open.
+        if (session.delivered && session.wantsDirections && session.navDepth == 0 && !session.openedChatNav
+                && !reason.startsWith("user") && !reason.startsWith("offer") && !reason.startsWith("left_dasher")
+                && !reason.startsWith("screen_off")) thenDirections = true;
         if (session.automatic && !session.newOrder && !session.delivered) {
             messageTracker.markAutoGaveUp(session.stage);
             boolean yours = reason.startsWith("user") || reason.startsWith("offer") || reason.startsWith("left_dasher")

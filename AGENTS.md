@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.92 (29 December 2026): the thank-you after the next order's hello, one update retry
+
+- `dropBeforeDirections`: corrects 0.7.71's "Dasher's list holds only the chats of the orders under way" (the owner opened the finished customer's row there 25 s after the drop-off, the next order showing). Never before the next customer's message. Unproven: that the row is there each time; read "starts after the next order's message" and "stuck on".
+- `FAILED_AT`/`RETRIED_VERSION`: one retry of the same version, codes 1, 6 and 8 only.
+- Reports of 0.7.86 up to 29 December 19:16 UTC say nothing of 0.7.87 to 0.7.91: none of them was on the phone. A shop order's "Start shopping" page still shows no chat and no Current dash control; read "that page says" once a newer version runs.
+
 # 0.7.91 (29 December 2026): Seal bag reads again
 
 - `sealLook`: while `sealStep` > 0 and the page is not the wanted one, a read a second; the steps' ticks only ever looked at the last read's labels.
