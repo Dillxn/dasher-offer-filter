@@ -2725,6 +2725,9 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Main thread: your tap; its control's class, view id and Dasher's own words only. */
     private void noteStepTap(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
+        CharSequence said = event.getContentDescription();
+        if (said == null && !event.getText().isEmpty()) said = event.getText().get(0);
+        if (said != null && DropOff.handedOver(said.toString())) handedTapAt = at;
         if (!DashSummary.collecting(this)) return;
         String id = "";
         try {
@@ -6153,6 +6156,9 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     private Dropped dropSeen;
+    /** Your last tap on Dasher's Handed order to customer (0.7.93), or -1: its sheet comes within a second. */
+    private volatile long handedTapAt = -1;
+    private static final long HANDED_SHEET_MS = 15_000L;
     private Dropped dropDue;
     /** Who has had it (lower case), and when: once each. */
     private final java.util.Map<String, Long> dropDone = new java.util.HashMap<>();
@@ -6175,7 +6181,9 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Scanner thread, each read: Dasher's last page of a drop-off, then whatever says that it is over. */
     private void noteDropOff(List<String> labels, long now) {
-        if (DropOff.finishing(labels)) {
+        long handed = handedTapAt;
+        if (DropOff.finishing(labels)
+                || DropOff.handedSheet(labels, handed >= 0 && now - handed < HANDED_SHEET_MS)) {
             if (!messageTracker.isActive() || !messageTracker.hasLeftPickup() || !dropsOn()) return;
             String name = messageTracker.customerFirstName();
             if (dropSeen != null && dropSeen.name.equalsIgnoreCase(name)) {
@@ -6311,7 +6319,7 @@ public final class OfferFilterService extends AccessibilityService {
     }
 
     /**
-     * The next order came within seconds of the drop-off (0.7.92; 9 thank-yous in three days never went): its message has
+     * The next order came within seconds of the drop-off (0.7.92; 8 thank-yous in four days never went): its message has
      * gone and its directions are next, so the thank-you to the customer before goes first, by Current dash. Dasher's list
      * still had their chat then (29 December 2026, 17:12 UTC). Never when someone of this order has the same first name.
      * Whether this step is over: the thank-you, or the directions, began.

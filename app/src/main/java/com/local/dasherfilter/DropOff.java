@@ -34,6 +34,35 @@ final class DropOff {
         return complete || (photo && success);
     }
 
+    /** Dasher's own button for an order given to the customer in person. */
+    static boolean handedOver(String label) {
+        return plain(label).equals("handed order to customer");
+    }
+
+    /**
+     * An order handed over in person ends on neither page above (0.7.93; 29 December 2026, 19:27 UTC): Dasher's sheet asks
+     * to confirm it, with Confirm, Cancel and one sentence. That sentence, or your tap on {@link #handedOver} just before,
+     * says which sheet it is: a Confirm and Cancel alone could be any question.
+     */
+    static boolean handedSheet(List<String> labels, boolean justTapped) {
+        if (labels == null) return false;
+        boolean confirm = false;
+        boolean cancel = false;
+        boolean says = false;
+        int others = 0;
+        for (String label : labels) {
+            String plain = plain(label);
+            if (plain.isEmpty()) continue;
+            if (plain.equals("confirm")) confirm = true;
+            else if (plain.equals("cancel")) cancel = true;
+            else {
+                others++;
+                says |= plain.startsWith("confirm you handed order");
+            }
+        }
+        return confirm && cancel && (says || (justTapped && others <= 2));
+    }
+
     /**
      * What Dasher shows once {@code name}'s delivery is completed: its wait for offers, the next customer's delivery, or
      * the next pickup. A screen still naming them, or naming no one, says nothing.

@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.93 (29 December 2026): the thank-you after a hand-over
+
+- `DropOff.handedSheet`: "Handed order to customer", then a sheet of one sentence, Confirm and Cancel, then the wait for offers; no Complete delivery page and no photo. The sentence was masked in the report, so the owner's tap on that button within 15 s counts too. Unproven on a phone: read "drop-off over" after "X order to customer".
+
 # 0.7.92 (29 December 2026): the thank-you after the next order's hello, one update retry
 
 - `dropBeforeDirections`: corrects 0.7.71's "Dasher's list holds only the chats of the orders under way" (the owner opened the finished customer's row there 25 s after the drop-off, the next order showing). Never before the next customer's message. Unproven: that the row is there each time; read "starts after the next order's message" and "stuck on".

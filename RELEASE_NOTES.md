@@ -1,3 +1,9 @@
+## 0.7.93 — The delivered message when you hand the order over
+
+Version 0.7.93 (code 285), from the reports of 29 December 2026 (19:28 to 20:05 UTC, 0.7.86 and 0.7.92). Not yet seen on a phone.
+
+- No delivered message went after an order handed to the customer. The app knew a drop-off's end only by its photo or Dasher's Complete delivery page, and a hand-over can have neither: you tap Handed order to customer, then Confirm. That question from Dasher now counts as the drop-off's last page. As before, the message goes only once Dasher shows the wait for offers or the next stop, and only in a chat that names the customer.
+
 ## 0.7.92 — The delivered message when the next order comes right away
 
 Version 0.7.92 (code 284), from the reports of 29 December 2026 (16:44 to 19:16 UTC, 0.7.86). Not yet seen on a phone.
