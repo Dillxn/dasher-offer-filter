@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.96 (reports of 29 December 2026, 22:12 to 23:43 UTC, 0.7.95: what two slow steps wait for).
+        release("0.7.96", "Reports now say why a delivered message waited and which page stopped Seal bag.");
         // 0.7.95 (the owner, 29 December 2026: "updates used to automatically prompt me. would love it if we could automate
         // update process somehow").
         release("0.7.95", "Updates install by themselves sooner after a dash. One that can't now shows a notification, and one tap installs it.");

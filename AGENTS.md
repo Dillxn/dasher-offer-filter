@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.96 (30 December 2026): what two slow steps wait for
+
+- 0.7.93's `handedSheet` is proven: 23:42 UTC, "Handed order to customer", Confirm, then the message.
+- `dropWaits`: the drop-off's message began 22 to 28 s late at 22:47 and 23:42 UTC with no tap of the owner's between; a sheet over Dasher's screen is a guess. Read "drop-off message waits" before changing the gate.
+- "seal bag stopped on" names the page: at 22:32 UTC nothing known came after Verify items; perhaps Dasher's other item check (EducationActivity, "... the order" / "the order ... correct"). Its answer says something of the order: the owner's tap.
+
 # 0.7.95 (29 December 2026): updates by themselves, or a prompt
 
 - The owner: "updates used to automatically prompt me. would love it if we could automate update process somehow." This replaces the 8-hour wait and the quiet notices in the "Update checks" rule below: `UpdateHold.ceilingReached` ends the hold at Dasher's home (`Dashing.homeShown`) or after `QUIET_MS` with the same notice; `CEILING_MS` is for a new notice only.

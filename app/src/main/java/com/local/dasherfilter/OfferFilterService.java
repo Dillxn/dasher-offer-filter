@@ -3031,9 +3031,12 @@ public final class OfferFilterService extends AccessibilityService {
                 return false;
             }
             if (now - sealAt > SEAL_PAGE_MS) {
+                // Before the step's own line, and with the decisions (0.7.96): the report had ended before it.
+                String on = "seal bag stopped on " + (dasherFront.isEmpty() ? "?" : dasherFront) + ": "
+                        + NameTrail.steps(labels == null ? new ArrayList<>() : labels);
+                DiagnosticLog.log(this, "dashflow", on);
+                if (DashSummary.collecting(this)) DashTrace.outcome(System.currentTimeMillis(), on);
                 sealEnds("stopped at step " + (sealStep + 1) + ", its page or button never came", false);
-                DiagnosticLog.log(this, "dashflow", "seal bag stopped on: "
-                        + NameTrail.steps(labels == null ? new ArrayList<>() : labels));
                 return false;
             }
             SealBag.Page wanted = sealStep == 1 ? SealBag.Page.ITEMS : SealBag.Page.REASONS;
@@ -6153,6 +6156,8 @@ public final class OfferFilterService extends AccessibilityService {
         final CustomerMessages.Prompt prompt;
         long at;
         int tries;
+        String waits = "";
+        int waitLines;
 
         Dropped(String name, CustomerMessages.Prompt prompt, long at) {
             this.name = name;
@@ -6271,10 +6276,33 @@ public final class OfferFilterService extends AccessibilityService {
         }
         scanner.postDelayed(dropTick, DROP_LOOK_MS);
         List<String> shown = sceneLabels;
-        if (messageSend != null || shown == null || messageTracker.isActive() || !OfferEvidence.isIdle(shown)) return;
-        if (!DashDecision.thanksGate(dashSituation(shown, now), true).goes()) return;
+        if (messageSend != null) return;
+        if (shown == null || messageTracker.isActive() || !OfferEvidence.isIdle(shown)) {
+            dropWaits(due, shown == null ? "nothing read" : messageTracker.isActive() ? "an order is under way"
+                    : "not the wait for offers: " + NameTrail.steps(shown));
+            return;
+        }
+        DashDecision.Gate gate = DashDecision.thanksGate(dashSituation(shown, now), true);
+        if (!gate.goes()) {
+            dropWaits(due, gate.why);
+            return;
+        }
         DasherPlace place = placeNow();
         if (place != null && place.dasherActive) startDropMessage(shown, true, false, now);
+        else dropWaits(due, "Dasher is not in front");
+    }
+
+    /**
+     * What a drop-off's message waits for, each reason once as it changes (0.7.96): four of some forty began 20 to 28 s
+     * after the drop-off, and no report said why.
+     */
+    private void dropWaits(Dropped due, String why) {
+        if (why.equals(due.waits) || due.waitLines >= 6) return;
+        due.waits = why;
+        due.waitLines++;
+        String line = "drop-off message waits: " + why;
+        DiagnosticLog.log(this, "dashflow", line);
+        if (DashSummary.collecting(this)) DashTrace.outcome(System.currentTimeMillis(), line);
     }
 
     /**

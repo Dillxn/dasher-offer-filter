@@ -1,3 +1,12 @@
+## 0.7.96 — Reports say what two slow steps waited for
+
+Version 0.7.96 (code 288), from the reports of 29 December 2026 (22:12 to 23:43 UTC, 0.7.95). Not yet seen on a phone.
+
+- Seen working in those reports: the delivered message after an order handed to the customer (0.7.93).
+- Two delivered messages began 22 and 28 seconds after the drop-off instead of about one, and nothing said why. The report now names what each one waits for.
+- Once, Seal bag tapped Verify items and no page it knows came within 8 seconds. The report now names Dasher's page there, its words masked as before.
+- No step taps, waits or sends differently.
+
 ## 0.7.95 — Updates install by themselves again, or ask
 
 Version 0.7.95 (code 287), asked for by the owner on 29 December 2026: "updates used to automatically prompt me". Not yet seen on a phone.
