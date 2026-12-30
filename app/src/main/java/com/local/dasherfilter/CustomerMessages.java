@@ -3199,9 +3199,23 @@ final class CustomerMessages {
             skipNote("same-order", "still on the way to the store: an arrival and pickup taken in wrongly, undone");
         }
 
+        /** Dasher showed this drop-off's last page and then another order's way to a store (0.7.99). */
+        private boolean dropOver;
+
+        /**
+         * A single order's drop-off is over and Dasher heads to a store: that is the next order, whether or not its accept
+         * was counted or its screen names anyone. Whether it was taken in.
+         */
+        boolean noteDropOver() {
+            if (!active || !leftPickup || stacked || model.acceptedDuring > 0 || !newOrderName.isEmpty()
+                    || detectedStage != Stage.DROP_OFF) return false;
+            dropOver = true;
+            return true;
+        }
+
         boolean completedDropOff() {
             return detectedStage == Stage.DROP_OFF
-                    && (led().sent(Stage.DROP_OFF) || led().dismissed(Stage.DROP_OFF));
+                    && (dropOver || led().sent(Stage.DROP_OFF) || led().dismissed(Stage.DROP_OFF));
         }
 
         void clear() {
@@ -3209,6 +3223,7 @@ final class CustomerMessages {
             seed = 0;
             salt = 0;
             restored = false;
+            dropOver = false;
             freshAcceptAt = -1;
             nextStop = false;
             stepNoted.clear();

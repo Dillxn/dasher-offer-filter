@@ -6248,6 +6248,20 @@ public final class OfferFilterService extends AccessibilityService {
         dropOverAt = now;
         DashSummary.dashStep(this, "drop-off over: " + (OfferEvidence.isIdle(labels) ? "waiting for offers"
                 : "the next stop shows"), false);
+        // An order taken on that drop-off's last page (0.7.99; the dash of 30 December 2026, 09:25 UTC): its accept is not
+        // counted, and its pickup screen named no one, so it stayed the order just delivered: no hello and no directions,
+        // and the thank-you, which goes between them, never went either.
+        if (!OfferEvidence.isIdle(labels) && CustomerMessages.isPickupScreen(labels)
+                && !CustomerMessages.isAtStoreScreen(labels) && messageTracker.noteDropOver()) {
+            DashSummary.dashStep(this, "the next order starts from its pickup screen", false);
+            // Its offer, seen over that last page, is the one taken: the store's address comes from it, if this is its store.
+            String store = CustomerMessages.extractStoreName(labels, "", "");
+            if (offerSeenAt >= 0 && now - offerSeenAt < 60_000L && !store.isEmpty()
+                    && CustomerMessages.sameStore(lastOfferStore, store)) {
+                freshOfferAt = offerSeenAt;
+                acceptExpectedAt = offerSeenAt;
+            }
+        }
         scanner.removeCallbacks(dropTick);
         scanner.postDelayed(dropTick, DROP_LOOK_MS);
     }
@@ -8399,8 +8413,10 @@ public final class OfferFilterService extends AccessibilityService {
             if (!way) {
                 // A screen still drawing may show its Customer row in a moment.
                 if (session.noWaySince < 0) session.noWaySince = now;
-                if (!session.dashForced && now - session.noWaySince < 700L) {
-                    scheduleMessageSendTick(300L);
+                // Not long for the hello Dasher names nobody for (0.7.99): nearly every one went by Current dash.
+                long drawn = hello ? 250L : 700L;
+                if (!session.dashForced && now - session.noWaySince < drawn) {
+                    scheduleMessageSendTick(hello ? drawn : 300L);
                     return true;
                 }
             }

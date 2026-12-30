@@ -659,6 +659,8 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.7.99 (the reports of 30 December 2026, 08:06 to 09:29 UTC).
+        release("0.7.99", "An order you accept while finishing a drop-off now gets its hello and directions.");
         // 0.7.98 (the reports of 30 December 2026, 01:09 to 02:11 UTC).
         release("0.7.98", "Three customer messages missed on a dash are fixed: at the store, on the way, and delivered.");
         // 0.7.97 (the owner, 30 December 2026: "it got panera bread store name wrong as like Pickup or something").

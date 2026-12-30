@@ -1,3 +1,11 @@
+## 0.7.99 — The order accepted while finishing a drop-off
+
+Version 0.7.99 (code 291), from the reports of 30 December 2026 (08:06 to 09:29 UTC, 0.7.98). Not yet seen on a phone.
+
+- An order accepted on the last page of a drop-off was taken for the order just delivered when its pickup screen named no one: no hello, no directions, and no delivered message to the customer before. Once that drop-off is over and Dasher heads to a store, it is now a new order. Only after a single order; several at once are followed as before.
+- The hello to a customer Dasher does not name starts about half a second sooner.
+- Seen working in those reports: "On my way" after Confirm pickup (0.7.98). The delivery screen was taken in about 3 seconds after the tap, 4 to 7 before.
+
 ## 0.7.98 — Three missed messages
 
 Version 0.7.98 (code 290), from the reports of 30 December 2026 (01:09 to 02:11 UTC, 0.7.97). Not yet seen on a phone.
