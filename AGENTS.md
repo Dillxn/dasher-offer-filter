@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.0 (30 December 2026): no "on my way" before the pickup
+
+- `maybeAutoStep`: an automatic ON_THE_WAY never starts while `stillHeadingToStore(shown)`. The tracker stuck on a delivered order (see 0.7.99) had `leftPickup` set when the next customer's name was read. Do not remove this guard because 0.7.99 fixed that case.
+- "drop-off message waits: not the wait for offers: this dash ... continue X" is Dasher's earnings sheet after a delivery; the owner closes it. "Continue" there may resume a paused dash: never tap it.
+
 # 0.7.99 (30 December 2026): an order accepted on a drop-off's last page
 
 - That accept is never counted (`DELIVERY_UNDER_WAY`), so `onOfferAccepted` does not run, and a pickup screen with neither a name nor a "Customer" row left the tracker on the delivered order. `noteDropOff` now calls `Tracker.noteDropOver`, which makes `completedDropOff` true, and the same read starts the new order. Single orders only: `startNew` forgets who was greeted. Unproven: read "the next order starts from its pickup screen", then a hello and "starts after the next order's message".

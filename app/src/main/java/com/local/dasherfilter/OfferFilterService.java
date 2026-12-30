@@ -4730,6 +4730,8 @@ public final class OfferFilterService extends AccessibilityService {
     /** The last tap on Confirm pickup, the app's or yours (0.7.98), or -1. */
     private volatile long confirmTapAt = -1;
     private String progressSeen = "";
+    /** The leg whose "on my way" was held back on the drive to a store, noted once (0.8.0). */
+    private String earlyWayLeg = "";
 
     private boolean freshOffer(long now) {
         return freshOfferAt >= 0 && now >= freshOfferAt && now - freshOfferAt < DashDecision.FRESH_OFFER_MS;
@@ -5673,6 +5675,18 @@ public final class OfferFilterService extends AccessibilityService {
         String recipient = step.prompt.recipient;
         List<String> shown = sceneLabels;
         String hereLeg = messageTracker.legKey();
+        // Never "on my way" from Dasher's card for the drive to a store (0.8.0; the dash of 30 December 2026, 09:29 UTC):
+        // the tracker, still on the order before, sent it to the next customer 6 minutes before their pickup.
+        if (step.stage == CustomerMessages.Stage.ON_THE_WAY && shown != null
+                && CustomerMessages.stillHeadingToStore(shown)) {
+            if (!hereLeg.equals(earlyWayLeg)) {
+                earlyWayLeg = hereLeg;
+                DiagnosticLog.log(this, "dashflow", "on my way held back: Dasher still shows the drive to a store");
+                DashSummary.dashStep(this, "on my way: held back, Dasher still shows the drive to a store", false);
+            }
+            scheduleDashFlow(now);
+            return;
+        }
         if (step.stage == CustomerMessages.Stage.ARRIVED && !recipient.isEmpty() && hereLeg.equals(hereToldLeg)
                 && hereTold.contains(recipient.toLowerCase(Locale.US))) {
             messageTracker.markAutoHandled(step.stage);

@@ -1,3 +1,10 @@
+## 0.8.0 — No "on my way" before the pickup
+
+Version 0.8.0 (code 292), from the report of 30 December 2026 (09:39 UTC, 0.7.98). Not yet seen on a phone.
+
+- The order 0.7.99 is about, taken for the order just delivered, also got the wrong message: "On my way" went to its customer about 6 minutes before the pickup. 0.7.99 starts such an order afresh, so it should not come to that. Whatever the app believes, it now never sends "On my way" by itself while Dasher shows the drive to a store.
+- Explained by the same dash: a delivered message 20 to 30 seconds late waits for you to close Dasher's earnings page for that delivery. Nothing changed there.
+
 ## 0.7.99 — The order accepted while finishing a drop-off
 
 Version 0.7.99 (code 291), from the reports of 30 December 2026 (08:06 to 09:29 UTC, 0.7.98). Not yet seen on a phone.
