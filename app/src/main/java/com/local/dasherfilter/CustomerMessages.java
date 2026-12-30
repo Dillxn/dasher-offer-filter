@@ -2981,7 +2981,9 @@ final class CustomerMessages {
                 return false;
             }
             if (pickupDoneSince < 0) pickupDoneSince = uptimeMs;
-            if (uptimeMs - pickupDoneSince < PICKUP_DONE_MS) return false;
+            // After Confirm pickup that screen is no look ahead (0.7.98): only as long as a half-drawn one needs.
+            boolean sure = stop && confirmedLeg == pickupLeg;
+            if (uptimeMs - pickupDoneSince < (sure ? PICKUP_CONFIRMED_MS : PICKUP_DONE_MS)) return false;
             pickupDoneSince = -1;
             leftPickup = true;
             detectedStage = Stage.ON_THE_WAY;
@@ -2991,6 +2993,12 @@ final class CustomerMessages {
         }
 
         private static final long PICKUP_DONE_MS = 2_000L;
+        private static final long PICKUP_CONFIRMED_MS = 600L;
+
+        /** Whether this pickup's Confirm pickup was tapped, and it is still to be counted as done (0.7.98). */
+        boolean awaitsPickedUp() {
+            return active && arrivedAtStore && !leftPickup && confirmedLeg == pickupLeg;
+        }
         private static final Set<String> DIRECTIONS_LABEL = Collections.singleton("directions");
         private static final List<String> DELIVER_TO_PREFIX = Collections.singletonList("deliver to ");
 

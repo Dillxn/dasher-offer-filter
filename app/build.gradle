@@ -32,8 +32,8 @@ android {
         applicationId 'com.local.dasherfilter'
         minSdk 35
         targetSdk 35
-        versionCode 289
-        versionName '0.7.97'
+        versionCode 290
+        versionName '0.7.98'
         manifestPlaceholders = [notice: noticeVersion]
     }
     compileOptions {

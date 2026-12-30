@@ -2852,7 +2852,10 @@ public final class OfferFilterService extends AccessibilityService {
             }
             itemCheckAt = -1;
             if (starts || ends || verifies) messageTracker.noteHandover();
-            if (confirms) messageTracker.notePickupConfirmed();
+            if (confirms) {
+                messageTracker.notePickupConfirmed();
+                confirmTapAt = at;
+            }
             // You opened this item check yourself: it stays yours.
             if (verifies) {
                 sealTries.put(step, SEAL_TRIES);
@@ -3270,7 +3273,10 @@ public final class OfferFilterService extends AccessibilityService {
         }
         DiagnosticLog.log(this, "dashflow", what + ": " + (tapped ? "tapped" : "the tap was refused"));
         DashSummary.dashStep(this, what + ": " + (tapped ? "tapped" : "refused"), !tapped);
-        if (tapped && what.startsWith("confirm pickup")) messageTracker.notePickupConfirmed();
+        if (tapped && what.startsWith("confirm pickup")) {
+            messageTracker.notePickupConfirmed();
+            confirmTapAt = SystemClock.uptimeMillis();
+        }
         return tapped;
     }
 
@@ -4721,6 +4727,8 @@ public final class OfferFilterService extends AccessibilityService {
     private long acceptExpectedAt = -1;
     /** When the read that last found the order further along began, and where it stood. */
     private long progressAt = -1;
+    /** The last tap on Confirm pickup, the app's or yours (0.7.98), or -1. */
+    private volatile long confirmTapAt = -1;
     private String progressSeen = "";
 
     private boolean freshOffer(long now) {
@@ -5584,6 +5592,21 @@ public final class OfferFilterService extends AccessibilityService {
             noteGate(gate.why);
             noteNotPicked(labels, gate.why, now);
             if (gate.verdict == DashDecision.Verdict.WAIT && situation.userActive()) {
+                // Your last tap was Confirm pickup itself (0.7.98): Dasher's screen to the customer answers it. The wait
+                // after a tap and then the look at that screen came to 5.7 s each time, and once your own Directions
+                // came first and "on my way" never went. Any later tap of yours is waited for as before.
+                if (gate.userOnly && messageTracker.awaitsPickedUp() && confirmTapAt >= 0
+                        && userTapAt <= confirmTapAt + 100L && CustomerMessages.looksLikeDropoff(labels)) {
+                    if (messageTracker.pickupDone(labels, now)) {
+                        DiagnosticLog.log(this, "dashflow", "picked up: Dasher shows the delivery to the customer right after "
+                                + "Confirm pickup");
+                        DashSummary.dashStep(this, "picked up: Dasher's delivery screen to the customer", false);
+                        progressSeen = messageTracker.progressKey();
+                        progressAt = now;
+                    }
+                    dashFlowSoon(now);
+                    return;
+                }
                 // Your tap is the finished item check itself (0.7.56): what follows it does not wait for it.
                 if (gate.userOnly && (sealBag(labels, now) || confirmItems(labels, now))) return;
                 // The moment the wait after your tap ends, not at the next timed look (0.7.34).
@@ -6362,7 +6385,8 @@ public final class OfferFilterService extends AccessibilityService {
         Dropped due = dropDue;
         if (due == null || !session.automatic || session.delivered || session.newOrder || session.arriving
                 || session.exitedNavigation || !session.wantsDirections || !dropsOn()
-                || now - due.at > DROP_WITHIN_MS || scan.dashControl == null || !DasherScene.showsRoute(scan.text)) {
+                || now - due.at > DROP_WITHIN_MS || (scan.dashControl == null && deliveryCog(scan) == null)
+                || !DasherScene.showsRoute(scan.text)) {
             return false;
         }
         String name = due.name.toLowerCase(Locale.US);
@@ -8342,8 +8366,9 @@ public final class OfferFilterService extends AccessibilityService {
         boolean tasks = onDashPage(session, scan);
         // Between orders (0.7.76; the owner: "yes it was the cog, and yes that's how the drop off messages should work"),
         // the cog of Dasher's wait for offers opens the same screen.
-        AccessibilityNodeInfo idleCog = session.delivered && !tasks && OfferEvidence.isIdle(scan.text)
-                ? idleCog(scan) : null;
+        // On the next customer's own screen (0.7.98) it is labelled Settings, in the place Current dash has at a store.
+        AccessibilityNodeInfo idleCog = !session.delivered || tasks ? null : OfferEvidence.isIdle(scan.text)
+                ? idleCog(scan) : scan.dashControl == null ? deliveryCog(scan) : null;
         // The hello Dasher shows no name for (0.7.72): 16 of the last 17 went by Current dash, after 2.5 s spent on a chat
         // control out of view that never came, or after a first try given up on.
         boolean hello = session.nameless && session.recipient.isEmpty() && scan.dashControl != null
@@ -8462,7 +8487,9 @@ public final class OfferFilterService extends AccessibilityService {
                 DashTrace.outcome(System.currentTimeMillis(), "drop-off message: the cog opened "
                         + (dasherFront.isEmpty() ? "?" : dasherFront) + ": " + NameTrail.shape(scan.text));
             }
-            if (session.dashName.isEmpty() && !late) {
+            // A name known from before says nothing of the page (0.7.98): "I'm at the store" gave up 0.7 s after the tap,
+            // with Current dash still opening, and left it up.
+            if ((session.dashName.isEmpty() || (session.viaDash && !tasks)) && !late) {
                 scheduleMessageSendTick(300L);
                 return true;
             }
@@ -8579,6 +8606,15 @@ public final class OfferFilterService extends AccessibilityService {
         } catch (RuntimeException gone) {
             return null;
         }
+    }
+
+    /**
+     * The cog of Dasher's delivery screen to a customer, for a finished customer's message only (0.7.98), or null. What it
+     * opens there is inferred; a page that is not Current dash is left by Back after {@link #DASH_LOOK_MS}.
+     */
+    private static AccessibilityNodeInfo deliveryCog(Scan scan) {
+        if (scan.settings == null || !CustomerMessages.looksLikeDropoff(scan.text)) return null;
+        return hasClickAction(scan.settings) ? scan.settings : clickTarget(scan.settings);
     }
 
     /** Whether the delivery screen itself offers a control this send may open the customer's chat by. */
@@ -17749,6 +17785,8 @@ public final class OfferFilterService extends AccessibilityService {
         AccessibilityNodeInfo gear;
         /** The node labelled {@link CustomerMessages#CURRENT_DASH}: the delivery screen's cog (0.7.27), else null. */
         AccessibilityNodeInfo dashControl;
+        /** The node labelled exactly "Settings", else null: {@link #deliveryCog}. */
+        AccessibilityNodeInfo settings;
         /** Prioritized clickable candidate for screen-scoped chat navigation. */
         /** A label naming a person, or Dasher's word "Customer" (then ""), and its node (0.7.39). */
         static final class NameNode {
@@ -18478,6 +18516,7 @@ public final class OfferFilterService extends AccessibilityService {
                 if (!text.contains(label)) text.add(label);
                 if (gear == null && GEAR_LABEL.equalsIgnoreCase(label)) gear = node;
                 if (directionsLabel == null && "directions".equalsIgnoreCase(label)) directionsLabel = node;
+                if (settings == null && "settings".equalsIgnoreCase(label)) settings = node;
                 if (dashControl == null && CustomerMessages.CURRENT_DASH.equalsIgnoreCase(label)) dashControl = node;
             }
             if (collectChatControls && label.length() <= OfferEvidence.MAX_LABEL_LENGTH) {

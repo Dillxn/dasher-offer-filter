@@ -1,3 +1,11 @@
+## 0.7.98 — Three missed messages
+
+Version 0.7.98 (code 290), from the reports of 30 December 2026 (01:09 to 02:11 UTC, 0.7.97). Not yet seen on a phone.
+
+- "I'm at the store" gave up 0.7 seconds after the app opened Current dash, before that page was drawn, because it already knew the customer's name. It now waits for the page.
+- "On my way" came too late once: after your Confirm pickup the app waited out your tap, then watched the delivery screen for 2 seconds more, and your own Directions came first. Now that screen counts after 0.6 seconds when Confirm pickup was your last tap.
+- The delivered message on a stacked order found no way to the finished customer's chat from the next customer's screen. It now tries that screen's Settings button, which should open Current dash. That is inferred: if another page opens, the app goes back and the message is left out as before.
+
 ## 0.7.97 — A pickup shelf is not the store
 
 Version 0.7.97 (code 289), from the owner on 30 December 2026: "it got panera bread store name wrong as like Pickup or something". Not yet seen on a phone.
