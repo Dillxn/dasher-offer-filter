@@ -20,6 +20,14 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.2 (30 December 2026): words left in the box, the door by the store, unread addresses
+
+- `keepInBox` / `sendFromBox` (`Session.inBox`): supersedes 0.7.10's "a chat already in front is left to you" for one case: words already pasted into the checked chat, ARRIVED, WAITING_UPDATE or ON_THE_WAY, one named customer. It never pastes, sends only on `holdsExactly`, once a stage and leg; Skip, an edit or leaving the chat ends it.
+- Five touch stops fell in the second after the paste. Whether each was a finger is NOT known: read "a touch stopped the ..." (kind, ms after the app's own action) before changing `OwnTaps`.
+- `Delivery.atDoor` replaces `screenAtDropoff` for "on my way" and `move`: within `BY_STORE_METERS` of the store and not near the customer, drop-off words are not the door.
+- `pickupStreetAddress`: by place under "Pickup from". Inferred; read "its address written as".
+- "directions closed after N s: ..." says what closed them. Seal bag and Confirm pickup are unchanged: since 0.7.87 the owner beat the seal bag by 0.3 s once, and no Confirm pickup was missed.
+
 # 0.8.1 (30 December 2026): directions closed on the drive
 
 - `DashDecision.move`, `drivingOn`: supersedes 0.7.18's "Directions seen up in a leg are never reopened by `move`" for one case only: the delivery screen shows its Directions and a fix at most `ARRIVAL_FIX_MS` old says `DRIVING_MPS` or more, not at the store nor near the customer. Standing still, they stay as the owner left them. Read "directions closed on the drive: opened again", and whether a tap that leaves them follows.

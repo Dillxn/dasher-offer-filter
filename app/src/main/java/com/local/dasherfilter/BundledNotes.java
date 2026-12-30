@@ -659,6 +659,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.8.2 (the owner, 30 December 2026: "what about the not fixed yet?").
+        release("0.8.2", "A message your touch stopped with its words already in the box is sent once you leave the phone "
+                + "alone. \"On my way\" and directions no longer stay away right after a pickup, and more store addresses "
+                + "are read, so more arrivals are noticed.");
         // 0.8.1 (the owner, 30 December 2026: "find any automated steps I ended up having to manually press anyway").
         release("0.8.1", "Directions open again by themselves if they close while you drive, and are left a little sooner "
                 + "at the customer's.");

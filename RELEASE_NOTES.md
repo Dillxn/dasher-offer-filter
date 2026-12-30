@@ -1,3 +1,13 @@
+## 0.8.2 — More of the steps you still pressed yourself
+
+Version 0.8.2 (code 294), from the owner on 30 December 2026: "what about the not fixed yet? do you need more data? are the logs sufficient?" and "feel free to enhance logging as you need it", over the reports of 27 to 30 December (0.7.78 to 0.8.0). Not yet seen on a phone.
+
+- A message left in the box: five times a touch stopped a message within about a second of its words going in, and it stayed there; in four of them you then sent it yourself. The app now sends it about 2.5 seconds after your last touch, still in that chat, with the title checked again, only if the box holds exactly those words, and once.
+- Right after a pickup, Dasher's screen to the customer already showed drop-off words 40 m from the store. The app took it for the customer's door and left out "On my way" and the directions. Within 100 m of the store, and not near the customer by GPS, it no longer does.
+- Arrived at store: three times the store's address was not read, so GPS had no place to compare with. The two lines under "Pickup from" are now taken by their place when the street is written in a way the app does not know. That this is how those three were written is inferred.
+- New in reports, to find the rest: what kind of touch stopped a step and how soon after the app's own action; what closed Dasher's directions; what the arrival was waiting for and how an unread address is written; what preceded a seal bag check that did not begin.
+- Terms and Privacy for 0.8.2. Same notice. Kept suite corrected: LegalTextsTest (their versions and Privacy's date).
+
 ## 0.8.1 — Steps you still pressed yourself
 
 Version 0.8.1 (code 293), from the owner on 30 December 2026: "find any automated steps I ended up having to manually press anyway", over the reports of 27 to 30 December (0.7.78 to 0.8.0). Not yet seen on a phone.

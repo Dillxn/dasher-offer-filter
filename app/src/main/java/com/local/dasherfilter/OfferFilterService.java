@@ -1473,7 +1473,7 @@ public final class OfferFilterService extends AccessibilityService {
         @Override public void run() {
             boolean wanted = !stopped && (decliningOffer != null || peekWatched || autoAcceptWatched
                     || SystemClock.uptimeMillis() < lateCompletionUntil || gearWatched || declineWaitWatched
-                    || messageSendWatched || heldWatched || arrivalTouchedOff || strandedAt >= 0);
+                    || messageSendWatched || heldWatched || arrivalTouchedOff || strandedAt >= 0 || boxSession != null);
             if (wanted) touchWatch.start();
             else touchWatch.stop();
             boolean up = touchWatch.isWatching();
@@ -2745,6 +2745,7 @@ public final class OfferFilterService extends AccessibilityService {
         if (words == null && !event.getText().isEmpty()) words = event.getText().get(0);
         String tap = (id.isEmpty() ? "(no id)" : "#" + id)
                 + (words == null ? "" : " \"" + NameTrail.step(words.toString()) + "\"");
+        lastTapWords = tap;
         scanner.post(() -> {
             if (stopped || !messageTracker.isActive()) return;
             if (at > stepTrailUntil && messageTracker.hasLeftPickup() && !directionsFront) stepTrailFrom(at, false);
@@ -3080,6 +3081,10 @@ public final class OfferFilterService extends AccessibilityService {
             if (!leg.equals(sealSaidLeg)) {
                 sealSaidLeg = leg;
                 DashSummary.dashStep(this, "seal bag: not begun, your Start pickup was not seen", false);
+                DashTrace.outcome(System.currentTimeMillis(), "seal bag not begun: Start pickup "
+                        + (startTapAt < 0 ? "never seen" : (now - startTapAt) / 1000 + " s before") + ", photo "
+                        + (pickupCameraAt < 0 ? "none" : (now - pickupCameraAt) / 1000 + " s before") + ", your last tap "
+                        + (userTapAt < 0 ? "none" : (now - userTapAt) / 1000 + " s before"));
             }
             return false;
         }
@@ -4863,6 +4868,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Before this read pins the store by where you stand.
         String pinBefore = deliveryLocation.pickupPin();
+        String shapeBefore = deliveryLocation.pickupShape();
         DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
@@ -4903,6 +4909,10 @@ public final class OfferFilterService extends AccessibilityService {
                     + "; precise location " + DeliveryLocation.hasPrecisePermission(this) + ", all the time "
                     + DeliveryLocation.hasReadyLocation(this));
             DashSummary.dashStep(this, "arrival: yours, before GPS; store pin " + pinBefore, true);
+            // Its figures (0.8.2): the log's own line above was mostly gone before the report was made.
+            DashTrace.outcome(System.currentTimeMillis(), "arrival yours: waiting for " + (arrivalWaitWhy.isEmpty()
+                    ? "nothing yet" : arrivalWaitWhy) + "; gate " + (gateLogged.isEmpty() ? "none" : gateLogged)
+                    + (shapeBefore.isEmpty() ? "" : "; its address written as: " + shapeBefore));
         }
         noteCustomer(now);
         notePickupLeg();
@@ -5547,12 +5557,38 @@ public final class OfferFilterService extends AccessibilityService {
      */
     private void noteDirectionsStayed(long now) {
         if (!messageCardHeldForDriving()) {
+            if (directionsUpSince >= 0 && now - directionsUpSince >= 3_000L && messageTracker.isActive()) {
+                noteDirectionsClosed(now);
+            }
             directionsUpSince = -1;
             return;
         }
         if (directionsUpSince < 0) directionsUpSince = now;
         if (now - directionsUpSince >= 3_000L) directionsLeg = messageTracker.legKey();
     }
+
+    /** What closed Dasher's directions (0.8.2): your tap, the app's own, or neither, and where you were. */
+    private void noteDirectionsClosed(long now) {
+        if (!DashSummary.collecting(this)) return;
+        OwnTaps.Tap own = ownTaps.last();
+        long sinceOwn = own == null || own.underWay() ? Long.MAX_VALUE : now - own.ended;
+        long sinceTap = userTapAt < 0 ? Long.MAX_VALUE : now - userTapAt;
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        List<String> shown = screen.area != null ? sceneLabels : null;
+        DashTrace.outcome(System.currentTimeMillis(), "directions closed after " + (now - directionsUpSince) / 1000 + " s: "
+                + (Math.min(sinceOwn, sinceTap) > 5_000L ? "no tap in Dasher seen" : sinceTap <= sinceOwn
+                ? "your tap on " + lastTapWords + " " + sinceTap + " ms before" : "the app's own action " + sinceOwn + " ms before")
+                + "; now " + (shown == null ? "Dasher is not in front" : offerOnScreen ? "an offer"
+                : CustomerMessages.isCurrentDashScreen(shown) ? "Current dash" : DasherScene.showsRoute(shown)
+                ? "the delivery screen" : "another screen") + " on " + (dasherFront.isEmpty() ? "?" : dasherFront)
+                + (here == null || !here.hasFix ? "; no GPS" : "; " + (here.pickupKnown
+                ? Math.round(here.metersFromPickup / 10) * 10 + " m from the store" : "store not placed") + ", "
+                + (here.destinationKnown ? Math.round(here.metersToDestination / 10) * 10 + " m from the customer"
+                : "customer not placed") + ", " + (Float.isNaN(here.speedMps) ? "?" : Math.round(here.speedMps)) + " m/s"));
+    }
+
+    /** Your last tap in Dasher during a delivery, in Dasher's own words and ids only (0.8.2). */
+    private volatile String lastTapWords = "?";
 
     private long ownChatBackAt = -1;
     private int ownChatBacks;
@@ -5568,6 +5604,7 @@ public final class OfferFilterService extends AccessibilityService {
         }
         long opened = dasherFrontAt;
         if (ownChatTapAt < 0 || opened < ownChatTapAt - 300 || opened - ownChatTapAt > 5_000L || hasHeld()
+                || boxSession != null
                 || userTapAt > ownChatTapAt || offerOnScreen || readShowsQuestion || decliningOffer != null
                 || !phoneReadable() || screen.area == null || ownChatBacks >= 2
                 || now - Math.max(stepEndedAt, opened) < 3_000L
@@ -7301,6 +7338,84 @@ public final class OfferFilterService extends AccessibilityService {
         heldPhoneBack(now);
     }
 
+    /**
+     * A message your touch stopped with its words already in the checked chat's box (0.8.2): it sat there until you sent it
+     * from its card. Once the phone is left alone {@link #TOUCH_QUIET_MS}, still in that chat, it is sent as it stands:
+     * the chat's title is checked afresh, the box must hold those words and no others, and it is tried once.
+     */
+    private volatile CustomerMessageSender.Session boxSession;
+    private volatile long boxTouchAt = -1;
+    private long boxAt = -1;
+    private String boxSeed = "";
+    private String boxUsed = "";
+    private final Runnable boxTick = this::sendFromBox;
+    private static final long BOX_HELD_MS = 30_000L;
+
+    private void keepInBox(CustomerMessageSender.Session session, long now) {
+        if (!session.automatic || !session.filledText || !session.titleVerified || session.tappedSend || session.inBox
+                || session.arriving || session.newOrder || session.delivered || session.thanks || session.nameless
+                || session.dashRound || session.legChat || session.recipient.isEmpty()
+                || session.stage == CustomerMessages.Stage.GREETING || !dashFlowReady()) return;
+        String key = session.stage + ":" + messageTracker.deliverySeed() + messageTracker.legKey();
+        if (key.equals(boxUsed)) return;
+        boxUsed = key;
+        boxSeed = messageTracker.deliverySeed() + messageTracker.legKey();
+        boxAt = now;
+        boxTouchAt = now;
+        boxSession = session;
+        main.post(syncWatch);
+        scanner.removeCallbacks(boxTick);
+        scanner.postDelayed(boxTick, TOUCH_QUIET_MS);
+    }
+
+    private void dropFromBox(String why) {
+        CustomerMessageSender.Session session = boxSession;
+        boxSession = null;
+        scanner.removeCallbacks(boxTick);
+        main.post(syncWatch);
+        if (session != null && !why.isEmpty()) {
+            DashSummary.dashStep(this, dashStepName(session) + ", words in the box: " + why, false);
+        }
+    }
+
+    private void sendFromBox() {
+        CustomerMessageSender.Session was = boxSession;
+        if (was == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (stopped || scannerFaulted || !dashFlowReady() || !CustomerMessageStore.tracking(this) || messageSend != null) {
+            dropFromBox("");
+            return;
+        }
+        CustomerMessageStore.Config config = CustomerMessageStore.load(this);
+        if (now - boxAt > BOX_HELD_MS || !config.autoSend || !boxSeed.equals(messageTracker.deliverySeed()
+                + messageTracker.legKey()) || messageTracker.sentStage(was.stage) || !messageTracker.stillCurrent(was.stage)
+                || !was.recipient.equalsIgnoreCase(messageTracker.customerFirstName())) {
+            dropFromBox("left to you, its moment passed");
+            return;
+        }
+        if (!chatInFront(now)) {
+            dropFromBox("left to you, you left the chat");
+            return;
+        }
+        long quiet = now - Math.max(boxTouchAt, userTapAt);
+        if (quiet < TOUCH_QUIET_MS || !phoneReadable() || offerOnScreen || readShowsQuestion || decliningOffer != null) {
+            scanner.removeCallbacks(boxTick);
+            scanner.postDelayed(boxTick, Math.max(300L, TOUCH_QUIET_MS - quiet));
+            return;
+        }
+        dropFromBox("the phone is left alone, sent as it stands");
+        startSend(new CustomerMessages.Prompt(was.stage, "", "", was.text, 0, 1, false, was.recipient), was.recipient,
+                was.recipientInitial, config, now, true, was.wantsDirections);
+        messageSend.inBox = true;
+        messageSend.lastNavTapAt = now;
+        // The way out of the chat it had opened stays its own.
+        messageSend.navDepth = was.navDepth;
+        messageSend.openedChatNav = was.openedChatNav;
+        messageSend.exitedNavigation = was.exitedNavigation;
+        scanNow(now, "customer message send");
+        if (messageSend != null && !messageSendTickScheduled) scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+    }
+
     private void holdDirections(CustomerMessages.Stage stage, long now) {
         heldDirections = stage;
         heldSince = now;
@@ -7544,6 +7659,7 @@ public final class OfferFilterService extends AccessibilityService {
             if (stopped) return;
             long now = SystemClock.uptimeMillis();
             messageTracker.dismiss(prompt == null ? null : prompt.stage);
+            if (boxSession != null) dropFromBox("");
             messagePrompt = null;
             if (prompt != null) {
                 DiagnosticLog.log(this, "messages", "customer message skipped: stage=" + prompt.stage.name());
@@ -9074,6 +9190,20 @@ public final class OfferFilterService extends AccessibilityService {
 
         // Step 1: Chat input visible -> focus if needed, then enter exact user-approved text via ACTION_PASTE
         // (transient clipboard is cleared immediately on Send or cancel, never left behind as a fallback).
+        if (session.inBox && !session.tappedSend && !chatInFront(now)) {
+            cancelMessageSend("user_left_the_chat", false);
+            return;
+        }
+        if (session.inBox && !session.tappedSend && !chatComposerReady) {
+            // Nothing is looked for or opened: the chat is here, its box not read yet.
+            scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+            return;
+        }
+        if (session.inBox && !session.tappedSend && chatComposerReady && session.titleVerified
+                && !CustomerMessageSender.holdsExactly(scan.chatInput, session.text)) {
+            cancelMessageSend("user_words_in_the_box", false);
+            return;
+        }
         if (chatComposerReady && !session.filledText && session.titleVerified) {
             if (CustomerMessageSender.hasExpectedText(scan.chatInput, session.text)) {
                 session.filledText = true;
@@ -10081,6 +10211,8 @@ public final class OfferFilterService extends AccessibilityService {
             completeMessageSend("return_" + reason);
             return;
         }
+        // Its words are in the box already: no retry may enter them again (0.8.2).
+        if (session.inBox) session.filledText = true;
         stepEndedAt = SystemClock.uptimeMillis();
         clearTransientClipboard(session);
         long now = SystemClock.uptimeMillis();
@@ -10124,6 +10256,7 @@ public final class OfferFilterService extends AccessibilityService {
                 return;
             }
         }
+        if (reason.startsWith("user")) keepInBox(session, now);
         if (retryRefused(session, reason, now)) {
             scheduleMessageCadence(now);
             dashFlowSoon(now);
@@ -10760,17 +10893,31 @@ public final class OfferFilterService extends AccessibilityService {
         }
         // Any touch of the user's (after a brief grace for releasing our own Send button) stops an in-flight send at once.
         if (messageSendWatched && touchAt >= messageSendBeganAt + CustomerMessageSender.TOUCH_GRACE_MS && echo == null) {
-            scanner.postAtFrontOfQueue(() -> cancelMessageSend("user_touch", false));
+            OwnTaps.Tap own = ownTaps.last();
+            String kind = touchWatch == null ? "" : touchWatch.lastKind;
+            long sinceOwn = own == null || own.underWay() ? -1 : touchAt - own.ended;
+            long sinceTap = userTapAt < 0 ? -1 : touchAt - userTapAt;
+            scanner.postAtFrontOfQueue(() -> {
+                CustomerMessageSender.Session stopping = messageSend;
+                cancelMessageSend("user_touch", false);
+                if (stopping != null) {
+                    DashTrace.outcome(System.currentTimeMillis(), "a touch stopped the " + dashStepName(stopping) + ": "
+                            + kind + "; " + (sinceOwn < 0 ? "no own action before it" : sinceOwn + " ms after the app's own last action")
+                            + "; your last tap in Dasher " + (sinceTap < 0 ? "none" : sinceTap + " ms before")
+                            + "; keyboard " + (keyboardListed() ? "up" : "down"));
+                }
+            });
         }
         // A step held while the screen was off waits for the user to leave the screen alone (0.6.88).
         if (heldWatched && echo == null) heldLastTouchAt = Math.max(heldLastTouchAt, touchAt);
+        if (boxSession != null && echo == null) boxTouchAt = Math.max(boxTouchAt, touchAt);
         if (strandedAt >= 0 && echo == null) strandedTouchAt = Math.max(strandedTouchAt, touchAt);
         if (arrivalTouchedOff && echo == null) arrivalTouchAt = Math.max(arrivalTouchAt, touchAt);
         boolean peeking = peekWatched;
         // Up for Dasher's gear, a decline's wait, a customer message send or a held step alone: nothing of a decline's
         // to judge.
         if ((gearWatched || declineWaitWatched || messageSendWatched || heldWatched || arrivalTouchedOff
-                || strandedAt >= 0) && !peeking
+                || strandedAt >= 0 || boxSession != null) && !peeking
                 && decliningOffer == null && !autoAcceptWatched && SystemClock.uptimeMillis() >= lateCompletionUntil) {
             return;
         }

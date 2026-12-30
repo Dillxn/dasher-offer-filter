@@ -344,6 +344,7 @@ final class DashDecision {
                 ? Again.WAIT_HOLDING_DIRECTIONS : Again.WAIT;
     }
     static final int NEAR_STORE_METERS = 150;
+    static final int BY_STORE_METERS = 100;
     static final long ARRIVED_BY_GPS_WITHIN_MS = 10 * 60_000L;
 
     /** What moves a delivery on when no step is due. */
@@ -376,7 +377,7 @@ final class DashDecision {
         if (directionsSeen && offersDirections && drivingOn(d)) {
             return tries >= STALL_TRIES || (triedAgo >= 0 && triedAgo < STUCK_AGAIN_MS) ? Move.NONE : Move.DIRECTIONS;
         }
-        if (d.screenAtDropoff || d.stage == CustomerMessages.Stage.DROP_OFF) return Move.YOURS;
+        if (d.atDoor() || d.stage == CustomerMessages.Stage.DROP_OFF) return Move.YOURS;
         if (d.atStore && !d.leftPickup) {
             return d.arrived.started || d.arrived.settled() ? Move.YOURS : Move.NONE;
         }
@@ -476,7 +477,15 @@ final class DashDecision {
         int metersFromStore = -1;
         int metersPerSecond = -1;
 
-        /** Whether "On my way" is past its moment (0.6.97). */
+        /**
+         * Dasher's drop-off screen, and GPS does not still have you by the store (0.8.2): right after the pickup it showed
+         * drop-off words 40 m from the store, and "on my way" and the directions were both left out for it.
+         */
+        boolean atDoor() {
+            return screenAtDropoff && !(leftPickup && !gpsNearCustomer && metersFromStore >= 0
+                    && metersFromStore <= BY_STORE_METERS);
+        }
+
         /**
          * Within {@link #NEAR_STORE_METERS} of the store, whether standing or walking (0.7.22): a step at the counter
          * faster than parked left the arrived message out for good.
@@ -485,13 +494,14 @@ final class DashDecision {
             return metersFromStore >= 0 && metersFromStore <= NEAR_STORE_METERS;
         }
 
+        /** Whether "On my way" is past its moment (0.6.97). */
         boolean onTheWayPassed() {
             if (nextDrop) {
                 return gpsNearCustomer || stageAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
-                        || screenAtDropoff;
+                        || atDoor();
             }
             return gpsNearCustomer || gpsDriven || onTheWayAge > CustomerMessages.ON_THE_WAY_WITHIN_MS || driveSeen
-                    || screenAtDropoff;
+                    || atDoor();
         }
 
         /** Whether a message is due that may go over Dasher's directions while you are parked (0.7.1). */
@@ -690,9 +700,9 @@ final class DashDecision {
         if (d.onTheWayPassed()) {
             // Already driving to the customer, or at their door: nothing (0.6.94). Only late by the clock, still near
             // the store: the directions alone.
-            if (d.driveSeen || d.screenAtDropoff || d.gpsNearCustomer || d.gpsDriven) {
+            if (d.driveSeen || d.atDoor() || d.gpsNearCustomer || d.gpsDriven) {
                 return Step.skip(StepKind.LEFT_OUT, stage, "otw-passed", "on my way: not sent, past its moment ("
-                        + (d.screenAtDropoff ? "Dasher shows the drop-off" : d.driveSeen ? "Dasher's directions to the "
+                        + (d.atDoor() ? "Dasher shows the drop-off" : d.driveSeen ? "Dasher's directions to the "
                         + "customer were up" : d.gpsNearCustomer ? "GPS near the customer" : "GPS 400 m past the store")
                         + ")");
             }

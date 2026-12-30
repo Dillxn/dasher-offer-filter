@@ -32,6 +32,8 @@ final class TouchWatch {
     private final AccessibilityService service;
     private final Listener listener;
     private View view;
+    /** How Android described the last touch (0.8.2), for the log: never where it was. */
+    volatile String lastKind = "";
 
     TouchWatch(AccessibilityService service, Listener listener) {
         this.service = service;
@@ -56,6 +58,8 @@ final class TouchWatch {
         watcher.setOnTouchListener((touched, event) -> {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_OUTSIDE || action == MotionEvent.ACTION_DOWN) {
+                lastKind = (action == MotionEvent.ACTION_OUTSIDE ? "outside" : "on the watch") + ", device "
+                        + (event.getDeviceId() == 0 ? "none" : "real") + ", tool " + event.getToolType(0);
                 listener.touched(event.getEventTime(), madeUp(event));
             }
             return false;

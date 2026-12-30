@@ -269,6 +269,8 @@ final class CustomerMessageSender {
     /** One in-flight, explicitly user-approved send attempt (scanner thread only). */
     static final class Session {
         final CustomerMessages.Stage stage;
+        /** Your touch stopped this message with its words in the box (0.8.2): only those very words are sent, none entered. */
+        boolean inBox;
         /** What is entered: {@link #written}, or for an automatic hello the same with the checked chat's name (0.7.26). */
         String text;
         /** Whose chat this is, for the holiday wish said once in it (0.7.55): lower case, "" while no name is known. */
@@ -1549,6 +1551,12 @@ final class CustomerMessageSender {
         if (wanted.isEmpty()) return false;
         String prefix = wanted.length() > 16 ? wanted.substring(0, 16) : wanted;
         return actual.contains(prefix);
+    }
+
+    /** Whether the box holds the message and nothing else (0.8.2). */
+    static boolean holdsExactly(AccessibilityNodeInfo input, String expected) {
+        if (input == null || input.getText() == null || expected == null || expected.isEmpty()) return false;
+        return OfferEvidence.normalize(input.getText().toString()).equals(OfferEvidence.normalize(expected));
     }
 
     /** Stable non-PII key for deduplicating navigation taps across multi-screen chat open. */

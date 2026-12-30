@@ -434,6 +434,47 @@ final class DeliveryLocation {
         return "";
     }
 
+    private static final Pattern HOUSE_FIRST = Pattern.compile("^\\d{1,6}[A-Za-z]?(?:-\\d{1,5})? +[\\p{L}\\d].*");
+    /** A ZIP code beside a state, or one of nine digits: an order's number is neither. */
+    private static final Pattern HAS_ZIP = Pattern.compile("\\b(?:" + STATES + "),? \\d{5}(?:-\\d{4})?(?!\\d)"
+            + "|(?<!\\d)\\d{5}(?:-\\d{4})?,? (?:" + STATES + ")\\b|(?<![\\d-])\\d{5}-\\d{4}(?![\\d-])");
+
+    /**
+     * The store's address on Dasher's pickup screen (0.8.2): as {@link #extractStreetAddress} reads it, else by its
+     * place. Under "Pickup from" come the store, a line that begins with a house number and one with a ZIP code; a
+     * street written in a way the patterns do not know left the whole drive without the store's pin.
+     */
+    static String pickupStreetAddress(List<String> labels) {
+        String known = extractStreetAddress(labels);
+        if (!known.isEmpty() || labels == null) return known;
+        int from = pickupHeading(labels);
+        if (from < 0) return "";
+        for (int i = from + 1; i <= from + 4 && i < labels.size(); i++) {
+            String line = OfferEvidence.normalize(labels.get(i));
+            if (line.length() > 100 || !HOUSE_FIRST.matcher(line).matches()) continue;
+            if (HAS_ZIP.matcher(line.substring(line.indexOf(' '))).find()) return line;
+            if (i + 1 >= labels.size()) return "";
+            String town = OfferEvidence.normalize(labels.get(i + 1));
+            if (town.length() <= 80 && HAS_ZIP.matcher(town).find()) return line + ", " + town;
+        }
+        return "";
+    }
+
+    private static int pickupHeading(List<String> labels) {
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            if (label != null && label.trim().toLowerCase(Locale.US).matches("pick ?up from:?")) return i;
+        }
+        return -1;
+    }
+
+    /** How the lines under "Pickup from" are written when no address was read there (0.8.2): shapes, never a word. */
+    static String unreadShape(List<String> labels) {
+        int from = labels == null ? -1 : pickupHeading(labels);
+        if (from < 0) return "no Pickup from heading";
+        return NameTrail.shape(labels.subList(from + 1, Math.min(labels.size(), from + 5)));
+    }
+
     private static String findCityStateZip(String text) {
         if (text == null || text.isEmpty()) return "";
         Matcher m = CITY_STATE_ZIP.matcher(text);
@@ -467,6 +508,8 @@ final class DeliveryLocation {
         private double pickupLon = Double.NaN;
         private boolean pickupFromGps;
         private String pickupAddress = "";
+        /** How the last pickup screen wrote the address that was not read (0.8.2), "" when it was. */
+        private String pickupShape = "";
         private double destLat = Double.NaN;
         private double destLon = Double.NaN;
         private String destAddress = "";
@@ -485,7 +528,7 @@ final class DeliveryLocation {
             boolean precisePerm = hasPrecisePermission(context);
             boolean bgPerm = context != null && AreaMap.hasBackgroundPermission(context);
             Fix fix = anyPerm ? currentFix(context) : null;
-            String screenAddress = extractStreetAddress(labels);
+            String screenAddress = pickupScreen ? pickupStreetAddress(labels) : extractStreetAddress(labels);
 
             synchronized (lock) {
                 // 1. If a genuinely different pickup street address appears (e.g. double-dash second store), reset.
@@ -497,6 +540,9 @@ final class DeliveryLocation {
                         pendingPickupGeocode = "";
                     }
                     pickupAddress = screenAddress;
+                }
+                if (pickupScreen && !atStoreScreen && labels != null) {
+                    pickupShape = screenAddress.isEmpty() ? unreadShape(labels) : "";
                 }
                 // Anchor pickup store from GPS once when first confirmed at the store (so driving away while Dasher
                 // still briefly displays a pickup screen does not drag the store anchor along with the car).
@@ -535,6 +581,13 @@ final class DeliveryLocation {
             Fix fix = anyPerm ? currentFix(context) : null;
             synchronized (lock) {
                 return snapshotLocked(anyPerm, precisePerm, bgPerm, fix);
+            }
+        }
+
+        /** The shape of a store's address that was not read, for the log (0.8.2): never a word of it. */
+        String pickupShape() {
+            synchronized (lock) {
+                return pickupAddress.isEmpty() ? pickupShape : "";
             }
         }
 
@@ -602,7 +655,7 @@ final class DeliveryLocation {
          */
         void nextStore(List<String> labels, String address) {
             synchronized (lock) {
-                boolean shown = !extractStreetAddress(labels).isEmpty();
+                boolean shown = !pickupStreetAddress(labels).isEmpty();
                 offerAddress = address == null ? "" : address;
                 // The address on this very screen was taken in already, and the last store's place dropped with it.
                 if (shown && !pickupFromGps) return;

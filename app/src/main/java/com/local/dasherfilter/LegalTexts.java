@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 30 December 2026 · for {app} 0.8.1
+            Beta terms, effective 30 December 2026 · for {app} 0.8.2
 
             ## What {app} is
 
@@ -216,13 +216,17 @@ final class LegalTexts {
             the hello after an accept is being sent, for at most 15 seconds, a labeled cover stands over Dasher's \
             Directions button alone: one tap there is held and directions open after the hello, and a second tap \
             skips the hello and opens them); one your touch stopped goes on once you have left the phone alone for \
-            a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.7.20, the arrival \
-            step also starts, the phone not moving for 3 seconds, when Dasher's own directions say you have arrived \
-            or show no distance over about 260 feet, and the store's address is looked up again while you drive if \
-            it was not found. It taps on Dasher's screen and messages customers for you, and it can misread a \
-            screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
-            Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
-            to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
+            a few seconds (from 0.7.20, about 2.5, and up to three times for a message). From 0.8.2, that includes \
+            an arrived, store-wait or on-my-way message whose words were already in the message box when you \
+            touched the screen: about 2.5 seconds after your last touch, still in that chat, the app checks the \
+            chat's title again and taps Send, once, and only if the box holds exactly those words; change them, or \
+            leave the chat, and it is not sent this way. From 0.7.20, the arrival step also starts, the phone not \
+            moving for 3 seconds, when Dasher's own directions say you have arrived or show no distance over about \
+            260 feet, and the store's address is looked up again while you drive if it was not found. It taps on \
+            Dasher's screen and messages customers for you, and it can misread a screen or a GPS fix: a message or \
+            an Arrived at store tap you did not want is possible. Turn it off in Settings to send every message \
+            yourself. From 0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab \
+            shows that store's name beside it, as Dasher names it.
             - Play the Audio Bible on connect (from 0.7.94) is optional, starts off and asks you to confirm in \
             Settings, under JesusLovesYou.xyz features. While it is on and you connect something to listen on (an \
             aux cord, headphones, Bluetooth or USB audio), the app opens the YouTube app and plays one NKJV Audio \
@@ -460,7 +464,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 29 December 2026 · for {app} 0.7.95
+            Beta privacy policy, effective 30 December 2026 · for {app} 0.8.2
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -1069,9 +1073,14 @@ final class LegalTexts {
             dash's start), the kind of screen Dasher showed, yes-or-no facts (such as at the store, stacked, a \
             customer's name shown or not, a message sent, GPS shows you parked), how long ago each happened, your \
             distance from the store to the nearest 10 meters, your speed in whole meters per second, and what was \
-            chosen; never a name, a store, a message, screen text or a coordinate. At most forty a day (twelve \
-            before 0.6.96, three before 0.6.56). Turning it off discards summaries not yet sent and the timing \
-            study's data.
+            chosen; never a name, a store, a message, screen text or a coordinate. From 0.8.2 it also says, when \
+            your touch stops one of those steps, that you touched the screen (never where), what kind of input \
+            Android called it, how long that was after the app's own last action and your last tap in Dasher, and \
+            whether the keyboard was up; when Dasher's directions close, after which tap (Dasher's own words, \
+            others masked) and how far you were from the store and the customer, to the nearest 10 meters; and, \
+            when the store's address could not be read, only how its lines are written (where letters, numbers and \
+            punctuation stand), never a word or number of it. At most forty a day (twelve before 0.6.96, three \
+            before 0.6.56). Turning it off discards summaries not yet sent and the timing study's data.
             - After a crash or a stop for not responding: with **Share anonymous diagnostics** on, the stop's \
             summary goes with the next summary after a dash. Otherwise the homepage shows "{app} stopped \
             unexpectedly last time" with Send feedback, which opens the same Feedback screen with the stop selected \
