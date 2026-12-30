@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.1 (30 December 2026): directions closed on the drive
+
+- `DashDecision.move`, `drivingOn`: supersedes 0.7.18's "Directions seen up in a leg are never reopened by `move`" for one case only: the delivery screen shows its Directions and a fix at most `ARRIVAL_FIX_MS` old says `DRIVING_MPS` or more, not at the store nor near the customer. Standing still, they stay as the owner left them. Read "directions closed on the drive: opened again", and whether a tap that leaves them follows.
+- `CUSTOMER_DOOR_SPEED_MPS` 3.5, `CUSTOMER_PARKED_SPEED_MPS` 1.5 (`ARRIVAL_SPEED_MPS` stays the store's). The same reports hold two exits followed by the owner's own Directions within 35 s, at 0 m/s: do not shorten the waits.
+- To list steps pressed by hand: "you tapped ... directions", "directions left before the app did", "arrival: yours", "(by hand)", "you tapped first". "at the drop-off: you tapped continue/confirm/take photo/done" are the owner's steps by rule.
+
 # 0.8.0 (30 December 2026): no "on my way" before the pickup
 
 - `maybeAutoStep`: an automatic ON_THE_WAY never starts while `stillHeadingToStore(shown)`. The tracker stuck on a delivered order (see 0.7.99) had `leftPickup` set when the next customer's name was read. Do not remove this guard because 0.7.99 fixed that case.

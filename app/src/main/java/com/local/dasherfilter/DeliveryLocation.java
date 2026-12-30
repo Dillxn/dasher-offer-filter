@@ -47,7 +47,10 @@ final class DeliveryLocation {
     static final double DROP_OFF_RADIUS_METERS = 80.0;
     static final double CUSTOMER_DOOR_METERS = 45.0;
     static final float CUSTOMER_DOOR_ACCURACY_METERS = 20f;
-    static final float CUSTOMER_DOOR_SPEED_MPS = 2.2f;
+    /** Rolling up to the door (0.8.1; it was 2.2): the owner left directions first at 20 m, 2.3 m/s and 30 m, 3.1 m/s. */
+    static final float CUSTOMER_DOOR_SPEED_MPS = 3.5f;
+    /** Parking within {@link #DROP_OFF_RADIUS_METERS} (0.8.1; it was the store's 1.2): first at 80 m, 1.3 and 1.4 m/s. */
+    static final float CUSTOMER_PARKED_SPEED_MPS = 1.5f;
     /** How far past the store's pin "On my way" may still go (0.6.97). */
     static final double ON_THE_WAY_MAX_METERS = 400.0;
     /** Reject geocoded results farther than this from the driver's current GPS fix (guards wrong-state matches). */
@@ -207,7 +210,7 @@ final class DeliveryLocation {
         boolean parkedAtDestination() {
             if (!hasFix || !destinationKnown || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
             if (!(metersToDestination <= DROP_OFF_RADIUS_METERS) || fixAccuracyMeters > ARRIVAL_ACCURACY_METERS) return false;
-            return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
+            return Float.isNaN(speedMps) || speedMps <= CUSTOMER_PARKED_SPEED_MPS;
         }
 
         /**

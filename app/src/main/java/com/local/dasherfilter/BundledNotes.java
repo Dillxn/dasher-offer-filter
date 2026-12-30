@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.8.1 (the owner, 30 December 2026: "find any automated steps I ended up having to manually press anyway").
+        release("0.8.1", "Directions open again by themselves if they close while you drive, and are left a little sooner "
+                + "at the customer's.");
         // 0.8.0 (the report of 30 December 2026, 09:39 UTC).
         release("0.8.0", "\"On my way\" is never sent by itself while Dasher still shows the drive to the store.");
         // 0.7.99 (the reports of 30 December 2026, 08:06 to 09:29 UTC).

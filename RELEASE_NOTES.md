@@ -1,3 +1,12 @@
+## 0.8.1 — Steps you still pressed yourself
+
+Version 0.8.1 (code 293), from the owner on 30 December 2026: "find any automated steps I ended up having to manually press anyway", over the reports of 27 to 30 December (0.7.78 to 0.8.0). Not yet seen on a phone.
+
+- Directions that closed during a drive stayed closed: a look at Current dash closes them, and the app opened them once for each part of a delivery. You tapped Directions yourself at 10 to 13 m/s. They now open again about 4 seconds after your last tap, while a fresh GPS fix shows you driving at 6 m/s (13 mph) or more. Close them again and the app leaves them for a minute; three times a part of the delivery at most. Not at the store, near the customer or on any other screen.
+- Directions at the customer's: you left them first at 20 m and 2.3 m/s, 30 m and 3.1 m/s, and 80 m and 1.3 and 1.4 m/s. The app now leaves them within 45 m at 3.5 m/s (it was 2.2) and within 80 m at 1.5 m/s (it was 1.2). The waits before it does are unchanged.
+- Terms for 0.8.1: directions that open again. Same notice (nothing new is read, kept or sent). Kept suite corrected: LegalTextsTest (the Terms' version and date).
+- Already fixed in versions those reports did not have: directions and hello after an order accepted while finishing a drop-off (0.7.99), and "On my way" after Confirm pickup (0.7.98).
+
 ## 0.8.0 — No "on my way" before the pickup
 
 Version 0.8.0 (code 292), from the report of 30 December 2026 (09:39 UTC, 0.7.98). Not yet seen on a phone.

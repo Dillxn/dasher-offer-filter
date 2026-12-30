@@ -5470,7 +5470,7 @@ public final class OfferFilterService extends AccessibilityService {
                         // The same wrong chat twice (0.7.66): twice more held the directions back another 20 s.
                         && !(wrongChats >= 2 && wrongChatStep.equals(CustomerMessages.Stage.GREETING + leg))
                         && (!leg.equals(helloAgainUsed) || helloAgains < HELLO_AGAINS_MOST), moveTries,
-                movedAt < 0 ? -1 : now - movedAt);
+                movedAt < 0 ? -1 : now - movedAt, offersDirections());
         switch (move) {
             case HELLO_AGAIN:
                 helloAgains = leg.equals(helloAgainUsed) ? helloAgains + 1 : 1;
@@ -5484,6 +5484,13 @@ public final class OfferFilterService extends AccessibilityService {
             case DIRECTIONS:
                 moveTries++;
                 movedAt = now;
+                if (leg.equals(directionsLeg)) {
+                    DashSummary.dashStep(this, "directions closed on the drive: opened again", false);
+                    startDirections(delivery.leftPickup ? CustomerMessages.Stage.ON_THE_WAY
+                            : CustomerMessages.Stage.GREETING, now, "driving on with the directions closed, "
+                            + delivery.metersPerSecond + " m/s, try " + moveTries + " of " + DashDecision.STALL_TRIES, false);
+                    return;
+                }
                 DashSummary.dashStep(this, "stall: directions, try " + moveTries, false);
                 startDirections(delivery.leftPickup ? CustomerMessages.Stage.ON_THE_WAY
                         : CustomerMessages.Stage.GREETING, now, "standing still with no directions, try " + moveTries
@@ -5510,6 +5517,25 @@ public final class OfferFilterService extends AccessibilityService {
                     say("Your turn: tap Arrived at store in Dasher.");
                 }
         }
+    }
+
+    /**
+     * Whether Dasher's delivery screen is what shows, with its Directions (0.8.1): no chat, no Current dash; and GPS is
+     * fresh enough to say how fast you go.
+     */
+    private boolean offersDirections() {
+        List<String> shown = screen.area != null ? sceneLabels : null;
+        if (shown == null || !DasherScene.showsRoute(shown) || directionsShown(shown)
+                || CustomerMessages.isCurrentDashScreen(shown) || CustomerMessageSender.isChatOrInboxScreen(shown)) {
+            return false;
+        }
+        // The speed that says you drive on must be of now: with the directions closed, GPS fixes may stop coming.
+        DeliveryLocation.Proximity here = deliveryLocation.current(this);
+        if (here == null || !here.hasFix || here.fixAgeMs > DeliveryLocation.ARRIVAL_FIX_MS) return false;
+        for (String label : shown) {
+            if (label != null && label.trim().equalsIgnoreCase("Directions")) return true;
+        }
+        return false;
     }
 
     /** Since when Dasher's directions are up without a break. */

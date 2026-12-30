@@ -298,6 +298,8 @@ final class DashDecision {
     static final long STALL_AGAIN_MS = 10_000L;
     static final int STALL_TRIES = 3;
     static final long STUCK_AGAIN_MS = 60_000L;
+    /** Driving, not rolling up to a door or creeping in a queue (0.8.1): about 13 mph, by GPS. */
+    static final int DRIVING_MPS = 6;
 
     // ---- A message that failed is still owed (0.7.41) ----
 
@@ -362,11 +364,18 @@ final class DashDecision {
      * The delivery's next move when no step is due (0.7.18; the owner: "I keep sitting at screens waiting for it to
      * move forward in the app process and it does not"): each step ran once and was then done, also when it failed.
      * This asks instead whether the leg under way is where it should be. {@code quietFor}: since the last step ended
-     * and your last tap; {@code triedAgo}: since the last try at this leg, or -1.
+     * and your last tap; {@code triedAgo}: since the last try at this leg, or -1; {@code offersDirections}: Dasher's
+     * delivery screen is what shows, with its Directions.
      */
-    static Move move(Delivery d, long quietFor, boolean directionsSeen, boolean helloAgain, int tries, long triedAgo) {
+    static Move move(Delivery d, long quietFor, boolean directionsSeen, boolean helloAgain, int tries, long triedAgo,
+                     boolean offersDirections) {
         if (!d.active || !d.automating || d.manual || d.newOrder || d.stage == null) return Move.NONE;
         if (quietFor < STALL_QUIET_MS || (d.stageAge >= 0 && d.stageAge < STALL_QUIET_MS)) return Move.NONE;
+        // Directions were up in this leg, then closed (a look at Current dash closes them), and you drive on without
+        // them (0.8.1). A try you closed again within a minute was not wanted; three a leg at most.
+        if (directionsSeen && offersDirections && drivingOn(d)) {
+            return tries >= STALL_TRIES || (triedAgo >= 0 && triedAgo < STUCK_AGAIN_MS) ? Move.NONE : Move.DIRECTIONS;
+        }
         if (d.screenAtDropoff || d.stage == CustomerMessages.Stage.DROP_OFF) return Move.YOURS;
         if (d.atStore && !d.leftPickup) {
             return d.arrived.started || d.arrived.settled() ? Move.YOURS : Move.NONE;
@@ -383,6 +392,13 @@ final class DashDecision {
         // Told once, then tried again a minute later (0.7.41): never given up for the rest of the drive.
         if (tries >= STALL_TRIES) return triedAgo >= STUCK_AGAIN_MS ? Move.DIRECTIONS : Move.STUCK;
         return triedAgo >= 0 && triedAgo < STALL_AGAIN_MS ? Move.NONE : Move.DIRECTIONS;
+    }
+
+    /** On the way to the store or to the customer at driving speed, and not there yet (0.8.1). */
+    private static boolean drivingOn(Delivery d) {
+        if (d.metersPerSecond < DRIVING_MPS) return false;
+        return d.leftPickup ? d.stage == CustomerMessages.Stage.ON_THE_WAY && !d.gpsNearCustomer
+                : !d.atStore && !d.gpsAtStore && !d.sameStoreNext;
     }
 
     // ---- Which step is due (0.7.13; it was CustomerMessages.Tracker.autoStep's) ----
@@ -456,7 +472,7 @@ final class DashDecision {
         boolean gpsAtStore;
         boolean gpsNearCustomer;
         boolean gpsDriven;
-        /** For the reports alone, no decision looks at them: to the nearest 10 m and in whole m/s (-1: not known). */
+        /** To the nearest 10 m and in whole m/s (-1: not known); the speed also decides {@link #drivingOn} (0.8.1). */
         int metersFromStore = -1;
         int metersPerSecond = -1;
 
