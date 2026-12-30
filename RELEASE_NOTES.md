@@ -1,3 +1,10 @@
+## 0.7.97 — A pickup shelf is not the store
+
+Version 0.7.97 (code 289), from the owner on 30 December 2026: "it got panera bread store name wrong as like Pickup or something". Not yet seen on a phone.
+
+- Dasher's words for where an order waits ("Go to the Rapid Pick-Up shelf", "Pickup counter") or about the pickup ("Pick up by 7:45 PM") could be taken for the store's name, in messages and on the tab, even over the right name from the offer. They no longer are, and the name read before stays. With none read, messages say "the store". Which words Dasher showed on that order is a guess: reports hold no store names.
+- Stores whose name has another word in it, such as Pick Up Stix, are read as before.
+
 ## 0.7.96 — Reports say what two slow steps waited for
 
 Version 0.7.96 (code 288), from the reports of 29 December 2026 (22:12 to 23:43 UTC, 0.7.95). Not yet seen on a phone.

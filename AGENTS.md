@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.7.97 (30 December 2026): a place in the store is no store
+
+- The owner: "it got panera bread store name wrong as like Pickup or something". `CustomerMessages.pickupPlace`, asked by `plausibleStore`. The label itself is inferred (no report of that order yet, and reports hold no store names): "Go to ..." and the label under "Pickup from" were taken whole. A name with any other word stays a store (Pick Up Stix).
+
 # 0.7.96 (30 December 2026): what two slow steps wait for
 
 - 0.7.93's `handedSheet` is proven: 23:42 UTC, "Handed order to customer", Confirm, then the message.

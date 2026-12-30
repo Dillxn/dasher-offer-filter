@@ -693,9 +693,43 @@ final class CustomerMessages {
         return label != null && ORDER_BADGE.matcher(label).matches();
     }
 
-    /** Whether {@code name} may be a store's name: not an app's own words, nor a badge on the order. */
+    /**
+     * Where in a store an order waits, or Dasher's own words of a pickup, in a label read as the store (0.7.97; the owner
+     * of a Panera Bread order: "it got panera bread store name wrong as like Pickup or something"): "Go to the Rapid
+     * Pick-Up shelf", "Pickup counter", "Pick up by 7:45 PM". Only a name of nothing but such words: Pick Up Stix and
+     * The Counter are stores.
+     */
+    private static final Set<String> PLACE_WORDS = new HashSet<>(Arrays.asList(("pickup pickups shelf shelves rack racks "
+            + "cubby cubbies counter counters area station window spot zone point entrance door front back side inside "
+            + "desk register lobby table section curbside parking lot drive thru through rapid quick express mobile online "
+            + "digital app order orders food delivery takeout carryout self serve third party driver drivers dasher "
+            + "dashers customer store restaurant location instructions steps details notes designated marked near by at in "
+            + "on of for from to and or").split(" ")));
+    private static final Set<String> PLACE_SURE = new HashSet<>(Arrays.asList(
+            "pickup", "pickups", "shelf", "shelves", "cubby", "cubbies"));
+    private static final Set<String> PICKUP_GOES_ON = new HashSet<>(Arrays.asList(
+            "by", "from", "at", "in", "on", "for", "order", "orders", "steps", "instructions", "details", "notes", "time"));
+
+    static boolean pickupPlace(String name) {
+        if (name == null) return false;
+        String words = name.toLowerCase(Locale.US).replaceAll("\\bpick[\\s\u2010-\u2015-]*up\\b", "pickup")
+                .replaceAll("[^\\p{L}'\u2019]+", " ").trim().replaceFirst("^(?:the|your|their|a|an) ", "");
+        if (words.isEmpty()) return false;
+        String[] each = words.split(" ");
+        if (each[0].equals("pickup") && each.length > 1 && PICKUP_GOES_ON.contains(each[1])) return true;
+        boolean sure = false;
+        for (String word : each) {
+            if (word.equals("the") || word.equals("your")) continue;
+            if (!PLACE_WORDS.contains(word)) return false;
+            sure |= PLACE_SURE.contains(word);
+        }
+        return sure || each.length > 1;
+    }
+
+    /** Whether {@code name} may be a store's name: not an app's own words, a badge on the order, nor a place in a store. */
     static boolean plausibleStore(String name) {
-        return name != null && !name.trim().isEmpty() && !NOT_A_STORE.matcher(name).find() && !orderBadge(name);
+        return name != null && !name.trim().isEmpty() && !NOT_A_STORE.matcher(name).find() && !orderBadge(name)
+                && !pickupPlace(name);
     }
 
     static String extractStoreName(List<String> labels, String fallbackStore, String customerFirstName) {
@@ -725,7 +759,7 @@ final class CustomerMessages {
                         return candidate;
                     }
                     // A badge between the heading and the store: the store is the label after it.
-                    if (orderBadge(candidate)) continue;
+                    if (orderBadge(candidate) || pickupPlace(candidate)) continue;
                 }
                 before = lower;
             }
@@ -746,8 +780,8 @@ final class CustomerMessages {
                 }
             }
         }
-        // Never one kept from before 0.7.52 that is a badge.
-        return fallbackStore == null || orderBadge(fallbackStore) ? "" : fallbackStore.trim();
+        // Never one kept from before 0.7.52 that is a badge, or from before 0.7.97 that is a place in the store.
+        return fallbackStore == null || orderBadge(fallbackStore) || pickupPlace(fallbackStore) ? "" : fallbackStore.trim();
     }
 
     private static boolean looksLikeCustomer(String candidate, String customerFirstName) {
@@ -1163,7 +1197,7 @@ final class CustomerMessages {
                 if (lower.startsWith("heading to ")) break;
             }
         }
-        String store = known == null || orderBadge(known) ? "" : known.trim();
+        String store = known == null || orderBadge(known) || pickupPlace(known) ? "" : known.trim();
         if (!store.isEmpty() && (fromNav.isEmpty() || sameStore(store, fromNav))) return store;
         return fromNav;
     }
