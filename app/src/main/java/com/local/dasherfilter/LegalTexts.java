@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 30 December 2026 · for {app} 0.8.2
+            Beta terms, effective 30 December 2026 · for {app} 0.8.3
 
             ## What {app} is
 
@@ -314,9 +314,10 @@ final class LegalTexts {
             (from 0.6.68). So when Autopilot lowers its bar for an acceptance-rate goal, it can accept offers well \
             below your best accept. Before 0.6.68 it asked every active minimum strictly at 100% or more, even in \
             area mode, and never took an offer that passed only a lowered bar. Automatic acceptance leaves add-ons \
-            and unclear offers to you. Add-ons are judged strictly at the current bar using only the pay, miles, \
-            minutes and stops each one adds. For example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 \
-            per hour.
+            and unclear offers to you. Add-ons are judged strictly at the current bar by the miles and minutes each \
+            one adds: its added pay must meet your pay per mile and pay per hour for them. From 0.8.3, pay per stop \
+            is not asked of an add-on, unless it is the only one of the three you set. For example, +$4 for +1 mile \
+            and +2 minutes earns $4 per mile and $120 per hour.
             - It also declines a standalone offer from a store you put on your skip list (from an offer's details; \
             Settings → Skipped stores removes one), whatever it pays, when it reads that store's name on Dasher's \
             screen. An offer from two stores is declined when either is on the list; an offer whose store it cannot \

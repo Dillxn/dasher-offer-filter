@@ -26,6 +26,9 @@ final class MinimumsDetails {
     static final String ADD_ON = "An add-on is judged twice: the whole route against your minimums at the bar, and "
             + "its added pay against what its added miles and minutes ask at the bar (pay per stop does not apply to "
             + "what it adds).";
+    /** From 0.8.3 (OfferRule.addOnRules). */
+    static final String ADD_ON_TRAVEL = "Judged by the miles and minutes it adds to your route; pay per stop does not "
+            + "apply.";
     static final String BELOW = "Below 100%, offers pass only because Autopilot lowered the bar.";
     static final String ROUNDED = "≈ means rounded up to the next cent.";
     /**
@@ -130,7 +133,10 @@ final class MinimumsDetails {
         if (ceiling) lines.add("Its +$ amount is only a pay ceiling, not readable pay. Judged at " + judgedBar
                 + "%, never above 100%.");
         boolean[] approximate = {false};
+        boolean byTravel = entry != null && entry.addOn && recorded && rules.flatCents == 0 && rules.hasMarginalRule();
+        if (byTravel) lines.add(ADD_ON_TRAVEL);
         for (int axis : new int[] {AreaScore.PAY, AreaScore.MILE, AreaScore.MINUTE}) {
+            if (byTravel && axis == AreaScore.PAY) continue;
             if (!floors.active[axis] && floors.acceptedCents()[axis] == null) continue;
             String name = axis == AreaScore.PAY ? "Pay per stop" : axis == AreaScore.MILE ? "Per mile" : "Per hour";
             lines.add(name + " — saved " + projection(floors.fixedCents()[axis], approximate)
@@ -170,8 +176,8 @@ final class MinimumsDetails {
         else lines.add(rules.hasAutopilotAxes() ? "Every active working minimum must be met at the bar."
                 : "Every active resolved minimum must be met at the bar.");
         lines.add("Permitted by the filter does not mean accepted. Automatic acceptance, if you turn it on, takes every "
-                + "offer that passes by this same rule, at Autopilot's bar. Add-ons use your minimums "
-                + "strictly at the current bar" + (rules.bestScaled() ? ", scaled to your best accept like every offer."
+                + "offer that passes by this same rule, at Autopilot's bar. Add-ons are judged "
+                + "strictly at the current bar by the miles and minutes they add" + (rules.bestScaled() ? ", scaled to your best accept like every offer."
                 : "."));
         if (rules.maxStops > 0) lines.add("Max stops " + rules.maxStops + " (never scaled).");
         if (approximate[0]) lines.add(ROUNDED);

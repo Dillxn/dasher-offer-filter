@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.3 (30 December 2026): add-ons by added miles and minutes
+
+- The owner: "it should judge add on orders by the mileage and minutes they add to the route". `OfferRule.addOnRules` drops pay per stop (flat 0) while a per-mile or per-hour minimum is set; decision, line rules, score and `scoreNow` all go through it. Supersedes 0.6.70's "added pay, miles, minutes and stops". Strict (the higher of the two asks), the shared bar and best accept are unchanged; max stops stays.
+
 # 0.8.2 (30 December 2026): words left in the box, the door by the store, unread addresses
 
 - `keepInBox` / `sendFromBox` (`Session.inBox`): supersedes 0.7.10's "a chat already in front is left to you" for one case: words already pasted into the checked chat, ARRIVED, WAITING_UPDATE or ON_THE_WAY, one named customer. It never pastes, sends only on `holdsExactly`, once a stage and leg; Skip, an edit or leaving the chat ends it.

@@ -196,15 +196,21 @@ final class OfferRule {
                 decision.routeAfter);
     }
 
-    /** Apply the saved strict rules to the explicit increment at the current bar. */
+    /** Apply {@link #addOnRules} to the explicit increment at the current bar. */
     static Decision evaluateAddOn(AddOnOffer addOn, FilterSettings settings) {
         FilterSettings strict = addOnRules(settings);
         return evaluate(addOn.incremental, strict).withRoute(addOn.active, addOn.combined);
     }
 
+    /**
+     * The saved rules, strictly, for what an add-on adds: its miles and its minutes (0.8.3; the owner, 30 December
+     * 2026: "it should judge add on orders by the mileage and minutes they add to the route"). Pay per stop is not
+     * asked of it, unless it is the only money minimum set: with none left, every add-on would pass.
+     */
     static FilterSettings addOnRules(FilterSettings settings) {
-        return settings.withoutAutopilotAxes().withoutTimeAdjustment()
+        FilterSettings strict = settings.withoutAutopilotAxes().withoutTimeAdjustment()
                 .withScoreByArea(false).withAcceptanceLearning(false);
+        return strict.hasMarginalRule() ? strict.withMinimums(0, strict.perMileCents, strict.perMinuteCents) : strict;
     }
 
     /** "dollars per mile", prefixed "82% bar: " when the bar is not 100. */

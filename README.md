@@ -87,7 +87,7 @@ Autopilot's planning margins were tuned in simulation; the new acceptance behavi
 
 ## Add-ons and unclear pay
 
-Each add-on is judged at the current bar using only its added pay, miles, minutes and stops. For example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 per hour. Add-ons use the saved strict rules and cannot be auto-accepted.
+Each add-on is judged at the current bar by the miles and minutes it adds: its added pay must meet your pay per mile and pay per hour for them. Pay per stop is not asked of it (0.8.3), unless that is the only money minimum you set. Max stops still applies to the stops it adds. For example, +$4 for +1 mile and +2 minutes earns $4 per mile and $120 per hour. Add-ons use the saved strict rules and cannot be auto-accepted.
 
 A busy offer is read at Dasher's total, the owner's choice ("Included", 21 October 2026): a bare "+$X" label directly beside an offer's one total "$Y". Only the offer's own Decline or Accept button, its countdown or the "Very busy" badge may sit between the two, as on Dasher's screen ("Very busy, +$1, Decline, $5.75"); any other label between them keeps them apart. Dasher calls that total "Guaranteed earnings for completing the offer", so it is the offer's pay, the +$ included, however many stops or orders the offer has, and the offer is judged like any other. A "+$" with words ("+$2.00 Peak Pay"), two "+$" amounts, a second total, a rate, labeled pay, a per-order or up-to qualifier, added travel or add-on wording leaves pay unknown ("pay not found"), never guessed. Notifications never use this reading, since their text may be cut short.
 

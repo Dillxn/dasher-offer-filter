@@ -659,6 +659,10 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.8.3 (the owner, 30 December 2026: "it should judge add on orders by the mileage and minutes they add to the
+        // route").
+        release("0.8.3", "Add-on orders are judged by the miles and minutes they add to your route. Pay per stop no "
+                + "longer counts against them.");
         // 0.8.2 (the owner, 30 December 2026: "what about the not fixed yet?").
         release("0.8.2", "A message your touch stopped with its words already in the box is sent once you leave the phone "
                 + "alone. \"On my way\" and directions no longer stay away right after a pickup, and more store addresses "

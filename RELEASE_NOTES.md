@@ -1,3 +1,13 @@
+## 0.8.3 — Add-ons by the miles and minutes they add
+
+Version 0.8.3 (code 295), from the owner on 30 December 2026: "it should judge add on orders by the mileage and minutes they add to the route". Not yet seen on a phone.
+
+- Since 0.6.70 an add-on is judged on what it adds, but pay per stop still counted, so a short one could score low only for its stops: +$7.25 for 0.4 mi, 2 min and 2 stops scored 63% (report of 28 December). Now its added pay is asked only your pay per mile for its added miles and your pay per hour for its added minutes, whichever asks more, at the same bar.
+- Add-ons can only pass more often than before, never less, for the same figures. With pay per stop the only minimum set, it still applies. Max stops is unchanged.
+- An add-on whose stops were not read no longer waits for review for that alone, unless you set max stops.
+- Scores on the ticket and chart follow the same rule; earlier tickets keep the rules they were judged by.
+- Terms for 0.8.3. Same notice (nothing new is read, kept or sent). Kept suite corrected: LegalTextsTest (the Terms' version).
+
 ## 0.8.2 — More of the steps you still pressed yourself
 
 Version 0.8.2 (code 294), from the owner on 30 December 2026: "what about the not fixed yet? do you need more data? are the logs sufficient?" and "feel free to enhance logging as you need it", over the reports of 27 to 30 December (0.7.78 to 0.8.0). Not yet seen on a phone.
