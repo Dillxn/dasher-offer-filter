@@ -47,6 +47,8 @@ final class FeedbackDialogs implements Feedback.Listener {
         Feedback.Category category = Feedback.Category.GENERAL;
         OfferReport.Problem problem = OfferReport.Problem.MISREAD;
         String message = "";
+        /** The email the user added for a reply, or "". */
+        String replyTo = "";
         DecisionLog.Entry offer;
         boolean afterStop;
     }
@@ -65,7 +67,7 @@ final class FeedbackDialogs implements Feedback.Listener {
     static final String OFFER_REPORT_SAYS = "Sends this offer's figures, decision and masked read lines, your current "
             + "rules and Autopilot's state (on or off, goal, bar, mode and last change, and the acceptance rate it "
             + "counts with: Dasher's latest, carried forward, or its own estimate), the app's and Android's versions "
-            + "and the minute it was decided, with your note. No account. Masking can miss details.";
+            + "and the minute it was decided, with your note and your email if you add it. No account. Masking can miss details.";
     /** A page of the preview: a whole report in one view would stall the screen. */
     static final int PREVIEW_PAGE_CHARS = 12_000;
     private static Draft draft = new Draft();
@@ -177,8 +179,8 @@ final class FeedbackDialogs implements Feedback.Listener {
     /** With Share anonymous diagnostics on: what goes with feedback. */
     static final String WITH_DIAGNOSTICS = "Masked diagnostics go with it, since Share anonymous diagnostics is on.";
     /** With it off. */
-    static final String WORDS_ONLY = "Only your words, the category and the app's version go. Share anonymous "
-            + "diagnostics in Settings adds masked diagnostics.";
+    static final String WORDS_ONLY = "Only your words, your email if you add it, the category and the app's version go. "
+            + "Share anonymous diagnostics in Settings adds masked diagnostics.";
     /** The report offered after a stop, whatever the switch says. */
     static final String REPORT_SENDS = "This report sends masked diagnostics with it, the stop's summary among them, "
             + "for this report only.";
@@ -233,7 +235,7 @@ final class FeedbackDialogs implements Feedback.Listener {
         Button guide = ui.link(SETUP_GUIDE, this::openSetupGuide);
         guide.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         frame.addView(guide, Ui.matchWidth());
-        frame.addView(small("No account, name or email. Tap Send to submit feedback to the developer."), Ui.matchWidth());
+        frame.addView(small("No account needed. Tap Send to submit feedback to the developer."), Ui.matchWidth());
         frame.addView(small("About"), Ui.matchWidth());
         Button about = ui.link(offer != null ? offerLabel(offer)
                 : report ? "The app stopped unexpectedly" : "General feedback · choose an offer if relevant",
@@ -265,6 +267,7 @@ final class FeedbackDialogs implements Feedback.Listener {
         EditText message = editor(frame, offer == null ? "What should we know?" : "What went wrong? (optional)",
                 draft.message, typed -> draft.message = typed);
         frame.addView(small("Don't include customer, payment or account details."), Ui.matchWidth());
+        EditText replyTo = replyEditor(frame);
         // Selecting an offer consents to that narrow report on Send, as its ticket always did. It does not add the
         // whole diagnostic history. General feedback still follows the one switch, read again at Preview and Send.
         frame.addView(small(offer != null ? OFFER_REPORT_SAYS : report ? REPORT_SENDS
@@ -275,6 +278,7 @@ final class FeedbackDialogs implements Feedback.Listener {
         OfferReport.Problem[] preparedFor = new OfferReport.Problem[1];
         Button preview = ui.link("Preview what is sent", () -> {
             cancelExport();
+            if (!replyReady(message, replyTo)) return;
             status("Preparing…");
             boolean with = report || Feedback.diagnosticsOn(activity);
             OfferReport.Problem problem = draft.problem;
@@ -289,7 +293,7 @@ final class FeedbackDialogs implements Feedback.Listener {
                 preparedWith[0] = with;
                 preparedFor[0] = problem;
                 preview(ready.preview(offer == null ? draft.category.wire : problem.category(),
-                        message.getText().toString(), Updater.version(activity),
+                        Feedback.withReply(message.getText().toString(), draft.replyTo.trim()), Updater.version(activity),
                         Feedback.versionCode(activity)));
             };
             if (offer == null) Feedback.prepareFeedback(activity, with, done);
@@ -313,16 +317,17 @@ final class FeedbackDialogs implements Feedback.Listener {
                 .setOnDismissListener(closedDialog -> { if (dialog == closedDialog) closed(); }));
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(tapped -> {
-            String typed = message.getText().toString();
-            if (offer == null && Feedback.typed(typed).isEmpty()) {
+            if (offer == null && Feedback.typed(message.getText().toString()).isEmpty()) {
                 status("Write something first.");
                 return;
             }
+            if (!replyReady(message, replyTo)) return;
+            String typed = Feedback.withReply(message.getText().toString(), draft.replyTo.trim());
             boolean with = report || Feedback.diagnosticsOn(activity);
             Feedback.Prepared reuse = prepared[0] != null && (offer == null ? preparedWith[0] == with
                     : preparedFor[0] == draft.problem) ? prepared[0] : null;
             cancelExport();
-            busy(true, message, preview, about, chips, exportButton);
+            busy(true, message, replyTo, preview, about, chips, exportButton);
             status((offer != null || with) && reuse == null ? "Preparing and sending…" : "Sending…");
             waitingFor = offer == null ? Feedback.sendFeedback(activity, draft.category, typed, with, reuse)
                     : Feedback.sendOfferReport(activity, offer, draft.problem, typed, reuse);
@@ -444,7 +449,11 @@ final class FeedbackDialogs implements Feedback.Listener {
             sent(event);
         } else if (event.state == Feedback.State.REJECTED) {
             // Refused after it left the dialog: what was typed comes back as the draft.
-            if (event.kind == Feedback.Kind.FEEDBACK && !event.typed.isEmpty()) draft.message = event.typed;
+            if (event.kind == Feedback.Kind.FEEDBACK && !event.typed.isEmpty()) {
+                String[] back = Feedback.withoutReply(event.typed);
+                draft.message = back[0];
+                draft.replyTo = back[1];
+            }
             said(event.said + (event.kind == Feedback.Kind.FEEDBACK && !event.typed.isEmpty()
                     ? " Your words are kept: open Feedback to edit them." : ""));
         }
@@ -569,6 +578,48 @@ final class FeedbackDialogs implements Feedback.Listener {
         });
         frame.addView(counter, Ui.matchWidth());
         return editor;
+    }
+
+    static final String REPLY_HINT = "Your email, if you'd like a reply (optional)";
+    static final String REPLY_SAYS = "Used only to answer you, and kept with this feedback for 90 days. Leave it empty "
+            + "to stay anonymous.";
+
+    /** The one line for an address to answer to: empty unless the user types one, and never filled in for them. */
+    private EditText replyEditor(LinearLayout frame) {
+        EditText editor = new EditText(activity);
+        editor.setHint(REPLY_HINT);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        editor.setSingleLine(true);
+        editor.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Feedback.MAX_REPLY_CHARS)});
+        editor.setText(draft.replyTo);
+        editor.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+
+            @Override public void afterTextChanged(Editable s) {
+                draft.replyTo = s.toString();
+            }
+        });
+        frame.addView(editor, Ui.matchWidth());
+        frame.addView(small(REPLY_SAYS), Ui.matchWidth());
+        return editor;
+    }
+
+    /** Whether the address is empty or usable, and fits with the words; says what to change when not. */
+    private boolean replyReady(EditText message, EditText replyTo) {
+        String address = draft.replyTo.trim();
+        if (!address.isEmpty() && !Feedback.validReply(address)) {
+            status("Check your email address, or leave it empty.");
+            replyTo.requestFocus();
+            return false;
+        }
+        if (Feedback.typed(message.getText().toString()).length() + 2 + Feedback.REPLY_LINE.length()
+                + address.length() > Feedback.MAX_MESSAGE_CHARS && !address.isEmpty()) {
+            status("Shorten your words a little so your email fits too.");
+            return false;
+        }
+        return true;
     }
 
     /** "120 / 4,000". */

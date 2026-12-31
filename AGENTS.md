@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.5 (31 December 2026): an optional email for a reply
+
+- The owner: "we need a way for Dashers to be able to submit feedback or get in touch"; on a card he chose "Optional email on the form". The feedback form, in the app and on the website, takes an optional email. It travels as the message's last line, `Reply to: <address>` (`Feedback.withReply`), so the deployed service needed no change; `withoutReply` takes it apart when a refused message returns as the draft.
+- Never fill it in, remember it after a send, log it, or attach it to automatic diagnostics. Never tie one submission's address to another's reports. Notice 67 kept: the field is empty, optional, and says beside it what it is used for.
+- No code sends the owner mail about new feedback: the service has none, and deploying it needs the Supabase CLI login.
+
 # 0.8.4 (31 December 2026): the delivered message between two drop-offs
 
 - `dropBeforeDirections` gave up on every stacked delivery: `messageTracker.customers()` and `legHelloTo` hold the customer just dropped off. `droppedOffBefore` (kept order, phase at the customer or later, someone else followed) sets those two aside; the other name checks stay.

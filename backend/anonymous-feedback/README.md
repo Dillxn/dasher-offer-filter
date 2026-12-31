@@ -25,7 +25,7 @@ website's form sends its own (`https://offerfilter.org` or `https://www.offerfil
 | --- | --- |
 | `kind` | `feedback`, `problem` or `diagnostics` |
 | `category` | `general`, `bug`, `feature`, `ux`, `privacy`, `update` or `other` |
-| `message` | at most 4,000 characters, trimmed; required for `feedback` |
+| `message` | at most 4,000 characters, trimmed; required for `feedback`. An email the user added for a reply is its last line, `Reply to: <address>` (app 0.8.5, and the website's form): there is no field or column for it |
 | `diagnostics` | at most 60,000 characters, stored exactly as sent; needs `diagnosticsConsented: true` |
 | `reportToken` | 32 lowercase hex digits, random per submission; ties its parts together |
 | `partIndex`, `partCount` | at most 4 parts; the same `partCount` (and `kind`) on every part; part 0 first |

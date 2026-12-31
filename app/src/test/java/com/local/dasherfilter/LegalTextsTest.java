@@ -43,9 +43,9 @@ public final class LegalTextsTest {
      * The beta texts' effective identities, also read by ConsentGateTest. Only a text changed in substance gets
      * a new identity in its header; then tools/legal_texts.py regenerates the app's matching copy.
      */
-    static final String TERMS_EFFECTIVE = "30 December 2026";
+    static final String TERMS_EFFECTIVE = "31 December 2026";
     /** The version the beta texts are for, in their second line. */
-    static final String TERMS_VERSION = "0.8.3";
+    static final String TERMS_VERSION = "0.8.5";
     /**
      * 0.6.19 changed both (turning Autopilot off and on keeps the accepted floor; its accepts kept 7 days); 0.6.20 the
      * privacy text only (the notice's diagnostics switch shows the current choice, and accepting keeps it as left);
@@ -99,8 +99,8 @@ public final class LegalTextsTest {
      * 0.6.48 both (unread offers do not count toward a hold's 24 offers; a full history replaces unread offers that
      * decided nothing first; the summary's log lines around a problem are kept with the dash's counts).
      */
-    static final String PRIVACY_EFFECTIVE = "30 December 2026";
-    static final String PRIVACY_VERSION = "0.8.2";
+    static final String PRIVACY_EFFECTIVE = "31 December 2026";
+    static final String PRIVACY_VERSION = "0.8.5";
 
     @Test public void theBundledTextsAreTheRepositorysFilesWordForWord() throws IOException {
         for (LegalTexts.Doc doc : LegalTexts.Doc.values()) {
@@ -230,7 +230,7 @@ public final class LegalTextsTest {
         for (String flow : new String[] {"Update checks.", "**General feedback in Feedback**, only when you tap Send",
                 "With **Share anonymous diagnostics** on (from 0.6.34; before, each submission chose with Attach "
                         + "masked diagnostics)",
-                "With the switch off, it sends only your words, the category and the app's version",
+                "With the switch off, it sends only your words, your email if you added it, the category and the app's version",
                 "**Feedback about a selected offer**, only when you tap Send",
                 "**Share anonymous diagnostics**, only if you turn it on in Settings",
                 "turns it off for everyone, whatever was chosen before, and no update turns it on",

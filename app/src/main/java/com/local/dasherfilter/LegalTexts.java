@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 30 December 2026 · for {app} 0.8.3
+            Beta terms, effective 31 December 2026 · for {app} 0.8.5
 
             ## What {app} is
 
@@ -400,8 +400,9 @@ final class LegalTexts {
             that one switch covers every diagnostic, the offer timing study included, and the update turns it off \
             for everyone until they turn it on. A report the app offers after a stop sends them once, when you tap \
             Send. The privacy text says what each sends, where it goes and how long it is kept: unsent submissions \
-            wait on the phone for at most 7 days, and the feedback service keeps them for 90 days. Sending feedback \
-            does not guarantee a reply, review or fix.
+            wait on the phone for at most 7 days, and the feedback service keeps them for 90 days. From 0.8.5 you \
+            can add your email to feedback if you want a reply; it is optional. Sending feedback does not guarantee \
+            a reply, review or fix.
             - Once a day it sends the feedback service one anonymous count, so the developer can see how many \
             people use the app: its version, whether this install was counted before and a random code made new \
             each day. It is on by default; turn it off with Send an anonymous daily count in Settings. The privacy \
@@ -465,7 +466,7 @@ final class LegalTexts {
     private static final String PRIVACY_TEXT_1 = """
             # {app} privacy
 
-            Beta privacy policy, effective 30 December 2026 · for {app} 0.8.2
+            Beta privacy policy, effective 31 December 2026 · for {app} 0.8.5
 
             {app} does not require an {app} account and has no ads or mandatory analytics. It does not sell or rent \
             your data. Offer reading and decisions happen on your phone. Update requests, feedback you send, the \
@@ -833,10 +834,10 @@ final class LegalTexts {
             already read: Peek's introduction, and the version whose "What is new" note was shown. Uninstalling \
             removes it.
             - Feedback waiting to send. A submission is saved on the phone before it is sent, so no signal or a \
-            restart loses nothing: your words, its category, and any masked diagnostics or offer report that go \
-            with it. At most 5 submissions wait, each at most 7 days; one still unsent after 7 days is discarded \
-            unsent. Each is deleted from the phone once the feedback service has accepted it, or refused it for \
-            good.
+            restart loses nothing: your words, your email if you added it for a reply, its category, and any masked \
+            diagnostics or offer report that go with it. At most 5 submissions wait, each at most 7 days; one still \
+            unsent after 7 days is discarded unsent. Each is deleted from the phone once the feedback service has \
+            accepted it, or refused it for good.
             - The last 10 references of accepted submissions: the date, the short reference and whether it was \
             feedback, an offer report or diagnostics after a dash, so you can refer to them. Newer ones replace \
             older ones; uninstalling removes them.
@@ -1019,23 +1020,25 @@ final class LegalTexts {
             internet connection metadata such as your IP address and the app's own request information, but no \
             offer history.
             - **General feedback in Feedback**, only when you tap Send: the category you pick, what you type (at \
-            most 4,000 characters), and the app's version. With **Share anonymous diagnostics** on (from 0.6.34; \
-            before, each submission chose with Attach masked diagnostics), it also sends the masked diagnostic \
-            report with the offer timing study's section: the Android version and phone maker, the app's readiness, \
-            settings and last status line, the offer map's counts (never a position), your current rules and \
-            Autopilot's state, including the latest acceptance-rate reading, the decision history, the state of \
-            updates, the latest states, the bounded masked logs described above and any recent stop summary. Long \
-            diagnostics go in at most 4 parts; Preview shows exactly what will be sent. With the switch off, it \
-            sends only your words, the category and the app's version, and the dialog says which.
+            most 4,000 characters), from 0.8.5 your email address if you add it for a reply (optional, empty unless \
+            you type one, and sent as the message's last line), and the app's version. With **Share anonymous \
+            diagnostics** on (from 0.6.34; before, each submission chose with Attach masked diagnostics), it also \
+            sends the masked diagnostic report with the offer timing study's section: the Android version and phone \
+            maker, the app's readiness, settings and last status line, the offer map's counts (never a position), \
+            your current rules and Autopilot's state, including the latest acceptance-rate reading, the decision \
+            history, the state of updates, the latest states, the bounded masked logs described above and any \
+            recent stop summary. Long diagnostics go in at most 4 parts; Preview shows exactly what will be sent. \
+            With the switch off, it sends only your words, your email if you added it, the category and the app's \
+            version, and the dialog says which.
             - **Feedback about a selected offer**, only when you tap Send: what went wrong (Misread, Wrong decline, \
-            Wrong accept or Other), your optional note, and that offer's report: its figures, decision and outcome, \
-            the bar it was judged at, its masked read lines (with every word that is not offer vocabulary reduced \
-            to its shape), your current rules and Autopilot's state (on or off, goal, bar, mode and last change, \
-            and the acceptance rate it counts with: Dasher's latest, carried forward, or its own estimate), the \
-            app's and Android's versions (not the phone's maker) and the minute it was decided. With Autopilot's \
-            state go whether it is recovering toward your goal, its correction and, for Dasher's own reading, how \
-            many minutes ago Dasher showed it. The dialog says what is sent; tapping Send is your choice to send \
-            it.
+            Wrong accept or Other), your optional note, from 0.8.5 your email address if you add it for a reply, \
+            and that offer's report: its figures, decision and outcome, the bar it was judged at, its masked read \
+            lines (with every word that is not offer vocabulary reduced to its shape), your current rules and \
+            Autopilot's state (on or off, goal, bar, mode and last change, and the acceptance rate it counts with: \
+            Dasher's latest, carried forward, or its own estimate), the app's and Android's versions (not the \
+            phone's maker) and the minute it was decided. With Autopilot's state go whether it is recovering toward \
+            your goal, its correction and, for Dasher's own reading, how many minutes ago Dasher showed it. The \
+            dialog says what is sent; tapping Send is your choice to send it.
             - **Share anonymous diagnostics**, only if you turn it on in Settings or with the switch at the end of \
             the notice, "Share anonymous diagnostics (helps fix it for your phone)" (from 0.6.18; from 0.6.20 it \
             shows your current choice, and accepting the notice leaves the option as that switch is left). From \
@@ -1091,18 +1094,23 @@ final class LegalTexts {
             Function reached through Cloudflare. Every submission carries a fresh random token, used only to tie \
             its parts together and store each once; it is new for each submission and not tied to your phone. The \
             service stores each part as sent, with its kind, category, app version, whether it came from the app or \
-            the website, and when it arrived: no account, name, email, IP address, user agent, install or device \
-            identifier. To limit how often one network can send, it counts recent submissions under a one-way value \
-            made with a secret key from the network's address and the date, so the value changes every day; the \
-            address itself is not stored. Rate-limit counts older than two days are deleted as new submissions \
-            arrive. Cloudflare and Supabase necessarily receive ordinary connection metadata, such as your IP \
-            address, while handling a request and may keep infrastructure logs under their own policies. The \
-            developer can see the request logs Supabase keeps for the project, which can record each request's IP \
-            address and the app or browser that sent it, for as long as Supabase keeps them. So this is not a \
-            guarantee of anonymity.
+            the website, and when it arrived: beyond what you type yourself, an email for a reply included, no \
+            account, name, email, IP address, user agent, install or device identifier. To limit how often one \
+            network can send, it counts recent submissions under a one-way value made with a secret key from the \
+            network's address and the date, so the value changes every day; the address itself is not stored. \
+            Rate-limit counts older than two days are deleted as new submissions arrive. Cloudflare and Supabase \
+            necessarily receive ordinary connection metadata, such as your IP address, while handling a request and \
+            may keep infrastructure logs under their own policies. The developer can see the request logs Supabase \
+            keeps for the project, which can record each request's IP address and the app or browser that sent it, \
+            for as long as Supabase keeps them. So this is not a guarantee of anonymity.
             - Submissions are kept on the feedback service for 90 days, then deleted. The developer reads them, and \
             may use AI systems (Anthropic's Claude or OpenAI's ChatGPT/Codex) to investigate problems with them. A \
             submission does not guarantee review or a fix.
+            - Your email for a reply (from 0.8.5, optional): it is used only to answer that feedback, by email from \
+            the developer, and is deleted from the feedback service with it after 90 days; an answer sent to you, \
+            and your mail back, stay in the developer's mailbox as ordinary email does. Feedback with your email is \
+            not anonymous, and masked diagnostics sent with it are then tied to that address. Leave it empty to \
+            stay anonymous.
             - Waiting and retrying. If the phone is offline, the service is busy or too many submissions came from \
             your network recently, a submission waits on the phone (see above) and Android sends it later, once a \
             network is available; the app also sends what waits when it next opens. Nothing is sent unless the \
@@ -1219,8 +1227,8 @@ final class LegalTexts {
             until they are sent or 7 days pass. Your rules, Autopilot's settings and the app's last status line \
             (which can show the last offer's figures until the next status replaces it) remain.
             - Feedback and offer reports leave only after you tap Send. With **Share anonymous diagnostics** off, \
-            general feedback sends only your words, the category and the app's version; a selected offer or the \
-            report offered after a stop keeps its disclosed scope above.
+            general feedback sends only your words, your email if you add it, the category and the app's version; a \
+            selected offer or the report offered after a stop keeps its disclosed scope above.
             - **Share anonymous diagnostics** is off unless you turn it on, and you can turn it off at any time: \
             summaries not yet sent and the timing study's data go with it.
             - **Play the Audio Bible on connect** is off unless you turn it on in Settings; off, the app reads \
@@ -1236,15 +1244,15 @@ final class LegalTexts {
 
             Use **Feedback & help** in Settings, or the feedback form on offerfilter.org, for non-sensitive \
             feedback without creating an account. Do not type customer, payment, account or other sensitive \
-            details. If you need to refer to an earlier submission, keep the short reference shown after it is \
-            accepted; Settings' feedback dialog lists the last ten.
+            details. Add your email there if you want a reply. If you need to refer to an earlier submission, keep \
+            the short reference shown after it is accepted; Settings' feedback dialog lists the last ten.
 
             For privacy, data-deletion and security requests only, email privacy@offerfilter.org. Unlike feedback, \
             email is not anonymous: the developer sees your address and uses it only to answer you. Your message \
             passes through your own email provider and the email services that deliver mail for offerfilter.org to \
-            the developer. Feedback carries no name or account, so to ask about a submission you sent, include its \
-            reference; without it the developer may be unable to tell which anonymous submission is yours. Send \
-            everything else as anonymous feedback.
+            the developer. Feedback carries no name or account, and no email unless you add one, so to ask about a \
+            submission you sent, include its reference; without it the developer may be unable to tell which \
+            anonymous submission is yours. Send everything else as anonymous feedback.
 
             The project's public issue tracker is suitable only for public, non-sensitive development discussion; \
             posts there are public. Do not attach diagnostic reports, customer details, payment or account \

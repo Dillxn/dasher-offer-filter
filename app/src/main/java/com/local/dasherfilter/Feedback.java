@@ -23,7 +23,8 @@ import org.json.JSONObject;
 
 /**
  * Accountless feedback, offer reports and diagnostics, sent to the project's own feedback service (a Supabase Edge
- * Function; backend/anonymous-feedback). No account, name, email, install or device identifier: every submission
+ * Function; backend/anonymous-feedback). No account, name, install or device identifier, and an
+ * email only when the user types one for a reply ({@link #withReply}): every submission
  * carries a fresh random token, used only so its parts and their retries are stored once.
  *
  * <p>The protocol: one JSON POST per part, with no Origin header (the service files it as from the app). {@code kind}
@@ -320,6 +321,36 @@ final class Feedback {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
         return trimmed;
+    }
+
+    // ---- An email for a reply, only when the user adds one ----
+
+    /** The longest address there is (RFC 5321). */
+    static final int MAX_REPLY_CHARS = 254;
+    private static final Pattern REPLY = Pattern.compile("[^\\s@<>\",;:]{1,64}@[^\\s@<>\",;:]+\\.[^\\s@<>\",;:.]{2,}");
+    /** How the message's last line starts when it carries the address: the service stores no field for one. */
+    static final String REPLY_LINE = "Reply to: ";
+
+    /** Whether {@code address} (trimmed) looks like an email address; "" does not. */
+    static boolean validReply(String address) {
+        return address.length() <= MAX_REPLY_CHARS && REPLY.matcher(address).matches();
+    }
+
+    /** What is sent as the message: what was typed and, when an address was added, a last line with it. */
+    static String withReply(String text, String address) {
+        String typed = typed(text);
+        if (address.isEmpty()) return typed;
+        return typed.isEmpty() ? REPLY_LINE + address : typed + "\n\n" + REPLY_LINE + address;
+    }
+
+    /** A refused message taken apart again for the draft: what was typed, then the address ("" when none). */
+    static String[] withoutReply(String message) {
+        int line = message.lastIndexOf('\n') + 1;
+        if (message.startsWith(REPLY_LINE, line)) {
+            String address = message.substring(line + REPLY_LINE.length()).trim();
+            if (validReply(address)) return new String[] {message.substring(0, line).trim(), address};
+        }
+        return new String[] {message, ""};
     }
 
     // ---- What the user attaches ----

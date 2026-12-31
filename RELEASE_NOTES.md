@@ -1,3 +1,12 @@
+## 0.8.5 — An email for a reply
+
+Version 0.8.5 (code 297), from the owner on 30 December 2026: "we need a way for Dashers to be able to submit feedback or get in touch". Not yet seen on a phone.
+
+- Feedback had no way to be answered. The form (Settings, Feedback & help, an offer's ticket, setup and the stop notice) now has an optional line for your email if you'd like a reply. The website's form has the same.
+- Left empty, feedback stays as anonymous as before. The app never fills the line in or keeps the address after sending, and Preview shows it with the rest.
+- An address that can't be right is pointed out before anything is sent.
+- Terms and Privacy for 0.8.5: what the email is for, that it is kept 90 days with the feedback, and that feedback with an email is not anonymous. Same notice (nothing is sent unless you type it and tap Send). Kept suite corrected: LegalTextsTest (their versions and dates).
+
 ## 0.8.4 — The delivered message between two drop-offs
 
 Version 0.8.4 (code 296), from the report of 30 December 2026 (23:29 UTC, 0.8.1). Not yet seen on a phone.
