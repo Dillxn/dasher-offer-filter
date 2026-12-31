@@ -3084,7 +3084,7 @@ public final class OfferFilterService extends AccessibilityService {
                 DashTrace.outcome(System.currentTimeMillis(), "seal bag not begun: Start pickup "
                         + (startTapAt < 0 ? "never seen" : (now - startTapAt) / 1000 + " s before") + ", photo "
                         + (pickupCameraAt < 0 ? "none" : (now - pickupCameraAt) / 1000 + " s before") + ", your last tap "
-                        + (userTapAt < 0 ? "none" : (now - userTapAt) / 1000 + " s before"));
+                        + (userTapAt < 0 ? "none" : (now - userTapAt) / 1000 + " s before, on " + lastTapWords));
             }
             return false;
         }
@@ -9441,6 +9441,24 @@ public final class OfferFilterService extends AccessibilityService {
                         + (scan.chatAdjacentToCall == null ? "none" : "one")
                         + (session.dashName.isEmpty() ? ", name not known" : ", name known"));
             }
+            // Between two drop-offs (0.8.6; the report of 31 December 2026, 02:31 UTC) Current dash names only the customers
+            // still to come, and its one chat button, which names no one, was refused as theirs. It opens Dasher's list of
+            // chats: only the row naming the finished customer is opened there, and its title is checked as ever.
+            if (directTarget == null && onCurrentDash && session.delivered && session.viaDash && !nameless
+                    && !session.openedChatNav && messageTracker.isActive()) {
+                Scan.NavCandidate only = null;
+                int unnamed = 0;
+                for (Scan.NavCandidate c : scan.chatButtons) {
+                    if (!c.person.isEmpty()) continue;
+                    if (only == null || !only.node.equals(c.node)) unnamed++;
+                    only = c;
+                }
+                if (unnamed == 1 && !session.tappedScreenNavKeys.contains(screenKey + "|" + only.key)
+                        && only.node.isVisibleToUser() && only.node.isEnabled() && hasClickAction(only.node)) {
+                    directTarget = only.node;
+                    directKey = only.key;
+                }
+            }
             if (directTarget != null) {
                 ownChatTapAt = now;
                 if (tapChatControl(directTarget, now)) {
@@ -9952,6 +9970,14 @@ public final class OfferFilterService extends AccessibilityService {
         if (PersonalText.hardAccountScreen(scan.text) || OfferEvidence.isIdle(scan.text)
                 || OfferEvidence.isDashOver(scan.text) || OfferEvidence.isPreDashHome(scan.text)
                 || DasherScene.showsEndDashQuestion(scan.text)) {
+            DashTrace.outcome(System.currentTimeMillis(), "directions stopped on " + (dasherFront.isEmpty() ? "?" : dasherFront)
+                    + ": " + session.directionsTaps + " taps on Directions" + (session.directionsTaps == 0 ? "" : ", the last "
+                    + (now - session.directionsTappedAt) + " ms before, on " + directionsTapShape) + "; your last tap "
+                    + (userTapAt < 0 ? "none" : (now - userTapAt) + " ms before") + ": "
+                    // Never a word of an account page: only which kind of screen it was.
+                    + (PersonalText.hardAccountScreen(scan.text) ? "an account page" : OfferEvidence.isIdle(scan.text)
+                    ? "the wait for offers" : OfferEvidence.isDashOver(scan.text) ? "the dash over"
+                    : OfferEvidence.isPreDashHome(scan.text) ? "Dasher's home" : "the End dash question"));
             completeMessageSend("nav_stopped_screen");
             return;
         }
@@ -9979,6 +10005,11 @@ public final class OfferFilterService extends AccessibilityService {
         if (onDelivery && settled && directions != null
                 && session.directionsTaps < CustomerMessageSender.MAX_DIRECTIONS_TAPS
                 && directions.isVisibleToUser() && directions.isEnabled() && hasClickAction(directions)) {
+            if (!stillDirections(scan.directionsLabel)) {
+                scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);
+                return;
+            }
+            directionsTapShape = controlShape(directions);
             if (tapChatControl(directions, now)) {
                 session.directionsTaps++;
                 session.directionsTappedAt = now;
@@ -10006,6 +10037,25 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         scheduleMessageSendTick(CustomerMessageSender.NAV_RECHECK_MS);
+    }
+
+    private String directionsTapShape = "";
+
+    /**
+     * Whether the control read as Directions still says so, asked of Dasher itself (0.8.6): Dasher's help came up 0.4 s
+     * after the app went for Directions on a delivery screen that had just come back (31 December 2026, 02:31 UTC).
+     */
+    private static boolean stillDirections(AccessibilityNodeInfo label) {
+        if (label == null) return true;
+        try {
+            return label.refresh() && (says(label.getText(), "directions") || says(label.getContentDescription(), "directions"));
+        } catch (RuntimeException gone) {
+            return false;
+        }
+    }
+
+    private static boolean says(CharSequence words, String wanted) {
+        return words != null && words.toString().trim().equalsIgnoreCase(wanted);
     }
 
     /**

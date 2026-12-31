@@ -660,6 +660,9 @@ final class BundledNotes {
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
         // 0.8.5 (the owner, 30 December 2026: "we need a way for Dashers to be able to submit feedback or get in touch").
+        // 0.8.6 (the reports of 31 December 2026, 01:35 to 02:47 UTC).
+        release("0.8.6", "Between two drop-offs of one delivery, the delivered message to the first customer now finds its "
+                + "chat.");
         release("0.8.5", "You can now add your email to feedback if you'd like a reply: Settings, Feedback & help. Leave it "
                 + "empty and feedback stays anonymous.");
         // 0.8.4 (the report of 30 December 2026, 23:29 UTC).

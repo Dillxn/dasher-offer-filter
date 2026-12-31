@@ -1,3 +1,11 @@
+## 0.8.6 — The delivered message finds its chat between two drop-offs
+
+Version 0.8.6 (code 298), from the owner's reports of 31 December 2026 (01:35 to 02:47 UTC, 0.8.5). Not yet seen on a phone.
+
+- Between two drop-offs, the delivered message opened Current dash and stopped: the page names only the customers still to come, so its chat button was taken for theirs. It is now used to open Dasher's list of chats. Only the row naming the finished customer is opened, and the chat's title is still checked before anything is written.
+- Directions: the button is asked again, right before the tap, whether it still says Directions. Dasher's help page once came up in its place.
+- Diagnostics: which button you tapped when the seal bag step did not begin, and what stopped the directions step.
+
 ## 0.8.5 — An email for a reply
 
 Version 0.8.5 (code 297), from the owner on 30 December 2026: "we need a way for Dashers to be able to submit feedback or get in touch". Not yet seen on a phone.
