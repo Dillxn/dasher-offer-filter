@@ -1,3 +1,10 @@
+## 0.8.7 — A building is no customer
+
+Version 0.8.7 (code 299), from the report of 31 December 2026 (01:51 UTC, 0.8.5). Not yet seen on a phone.
+
+- After a pickup of several orders, Dasher's screen to the customer showed something in the address or instructions written like a person's name. The app saw two customers, so it did not count the pickup: "On my way" was never sent and the directions were left to you. That screen's customer is now only the one in its heading, above the time, Call and Message.
+- On "Verify correct order" the same words were taken for a third customer, and the delivered message was then due to someone who does not exist. That page no longer names anyone.
+
 ## 0.8.6 — The delivered message finds its chat between two drop-offs
 
 Version 0.8.6 (code 298), from the owner's reports of 31 December 2026 (01:35 to 02:47 UTC, 0.8.5). Not yet seen on a phone.

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.7 (31 December 2026): the drop-off screen's customer is its heading
+
+- 01:51 UTC: "[customer] | by # # X | call | message | ... | [customer] | leave it at the door": `soleCustomerFirstName` found two, so `pickupDone` waited for a Continue that a stacked pickup's screen lacks. `customerNames` now returns only `dropoffHeading` there, and skips bare "Sam P" rows on the drop-off's "Verify correct order" page (`isDropoffCheck`), which had made a third order ("orders: 3").
+- Inferred: the second name was an address or instruction line (reports mask both the same). Same screen, 26 December 23:09 and 27 December 22:28 UTC.
+
 # 0.8.6 (31 December 2026): the reports of 0.8.5's first dashes
 
 - 02:31 UTC: 0.8.4's thank-you got to Current dash and stuck ("rows naming them 0"): `chatOpenTie` refuses an unnamed control on a screen naming someone else. For a delivered message on Current dash its only unnamed chat button is now taken; inbox row and title checks are unchanged. Inferred: that Dasher's list still has the finished customer's chat then.

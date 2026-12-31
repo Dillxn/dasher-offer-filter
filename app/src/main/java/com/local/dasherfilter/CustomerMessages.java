@@ -532,10 +532,40 @@ final class CustomerMessages {
         return out;
     }
 
+    private static final Pattern BY_TIME = Pattern.compile("(?i)^by\\s+\\d{1,2}(?::\\d{2})?\\b.*");
+
+    /**
+     * Whom Dasher's drop-off screen is for (0.8.7; 31 December 2026, 01:51 UTC): the row right above its "by 6:45 PM",
+     * Call and Message. A building or a note further down can be written like a name ("Baker S"), and is no customer.
+     * "" on any other screen.
+     */
+    private static String dropoffHeading(List<String> labels) {
+        for (int i = 1; i + 2 < labels.size(); i++) {
+            if (BY_TIME.matcher(cleanLabel(labels.get(i))).matches()
+                    && cleanLabel(labels.get(i + 1)).equalsIgnoreCase("call")
+                    && cleanLabel(labels.get(i + 2)).equalsIgnoreCase("message")) {
+                return personRowName(labels.get(i - 1));
+            }
+        }
+        return "";
+    }
+
+    /** The drop-off's "Verify correct order" page: it opens with how to leave the order, and names no customer. */
+    private static boolean isDropoffCheck(List<String> labels) {
+        String first = cleanLabel(labels.get(0)).toLowerCase(Locale.US);
+        return (first.startsWith("leave at ") || first.startsWith("leave it at ") || first.startsWith("hand it to "))
+                && showsExact(labels, Collections.singleton("verify correct order"));
+    }
+
     /** The names in reading order (wording before the bare "Sam P" rows); only the first when {@code firstOnly}. */
     private static List<String> customerNames(List<String> labels, boolean firstOnly) {
         List<String> out = new ArrayList<>();
         if (labels == null || labels.isEmpty()) return out;
+        String heading = dropoffHeading(labels);
+        if (!heading.isEmpty()) {
+            out.add(heading);
+            return out;
+        }
         // Its rows are a customer, then the store: under a hidden "Customer" the store's name is no person's.
         boolean pickupList = isPickupList(labels);
         for (int i = 0; i < labels.size(); i++) {
@@ -555,6 +585,8 @@ final class CustomerMessages {
                 if (addName(out, possessive.group(1)) && firstOnly) return out;
             }
         }
+        // What the drop-off's "Verify correct order" page writes like a name is the customer's note or address (0.8.7).
+        if (isDropoffCheck(labels)) return out;
         for (String rawLabel : labels) {
             String raw = cleanLabel(rawLabel);
             if (raw.isEmpty() || STORES_SHAPED_LIKE_NAMES.contains(raw.toLowerCase(Locale.US))) continue;
