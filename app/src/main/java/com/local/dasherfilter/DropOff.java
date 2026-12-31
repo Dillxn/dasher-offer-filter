@@ -26,7 +26,8 @@ final class DropOff {
             String plain = plain(label);
             if (plain.equals("directions") || plain.equals("complete delivery steps") || plain.equals("retake")
                     || plain.contains("failed") || plain.contains("try again")) return false;
-            complete |= plain.equals("complete delivery") || plain.equals("complete drop-off")
+            // Its own sheet after an order's drop-off steps (0.8.8; 31 December 2026, 04:27 UTC: no thank-you went).
+            complete |= plain.equals("confirm to complete delivery") || plain.equals("complete delivery") || plain.equals("complete drop-off")
                     || plain.equals("complete dropoff");
             photo |= plain.equals("take photo");
             success |= plain.equals("success");

@@ -1,3 +1,13 @@
+## 0.8.8 — Arriving in a drive-through
+
+Version 0.8.8 (code 300), from the owner on 31 December 2026: "also arriving at restaurant automatically when i was in drive through bc i never was stopped", and that dash's reports (0.8.7). Not yet seen on a phone.
+
+- Arrived at store waited for the car to stand still. It now also starts within 50 m of the store's pin, by a fix at most 5 seconds old and accurate to 20 m, held for 4 seconds: at a crawl (up to 2.5 m/s, about 5 mph), or, once Dasher has closed its own directions there and shows Arrived at store, at up to 6 m/s (about 13 mph). Farther out it still waits for a stop, so passing traffic is no arrival.
+- An order that ended on Dasher's "Confirm to complete delivery" was not seen as delivered, and its customer got no delivered message. It is seen now.
+- Seal bag ("had to 'seal bag' manually when it was before taking receipt pic"): after Start pickup the app waited 1.2 seconds, then for its next look up to 0.65 seconds later. The owner's next tap came about 1.5 seconds after the first. It now starts about half a second after that tap, as soon as the list has shown for a quarter second.
+- Every step the app is there to do and you did by hand (Arrived at store, Directions, Confirm pickup, the seal bag's taps) is now in the shared report, with what the app was waiting for. The seal bag above had left no line.
+- Terms 0.8.8 say how the arrival starts; Privacy and the notice are unchanged. Kept suite corrected: LegalTextsTest (the Terms' version).
+
 ## 0.8.7 — A building is no customer
 
 Version 0.8.7 (code 299), from the report of 31 December 2026 (01:51 UTC, 0.8.5). Not yet seen on a phone.

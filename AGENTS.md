@@ -20,6 +20,14 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.8 (31 December 2026): a drive-through
+
+- The owner: "arriving at restaurant automatically when i was in drive through bc i never was stopped". `Proximity.rollingAtPickup`, held `ROLLING_DWELL_MS`. Keep it to 50 m of the pin: 0.6.87 took slow traffic within 150 m for an arrival ("ended gps before I arrived at restaurant").
+- `DropOff.finishing`: "Confirm to complete delivery" (DropOffStepInstructionsActivity's sheet, a red card order).
+- The owner: "our goal is to monitor for all these kinds of issues". `noteByHand`: read every "by hand: ..." line of a dash first, and treat each as a miss to explain, also when the owner was only quicker. The review of this dash wrote the drive-through off as his being early, and saw nothing of the seal bag.
+- `sealBag` starts at `ready`, not at the next 650 ms look. Inferred from tap ages: at 04:46 UTC his taps were about 1.5 s apart; which page each was on is not known.
+- Read "arrival: starts without a stop" in the next reports: too early (a tap of the owner's back to directions after it) means the 6 m/s is too fast.
+
 # 0.8.7 (31 December 2026): the drop-off screen's customer is its heading
 
 - 01:51 UTC: "[customer] | by # # X | call | message | ... | [customer] | leave it at the door": `soleCustomerFirstName` found two, so `pickupDone` waited for a Continue that a stacked pickup's screen lacks. `customerNames` now returns only `dropoffHeading` there, and skips bare "Sam P" rows on the drop-off's "Verify correct order" page (`isDropoffCheck`), which had made a third order ("orders: 3").

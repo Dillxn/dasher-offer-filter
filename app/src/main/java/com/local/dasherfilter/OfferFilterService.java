@@ -2728,11 +2728,44 @@ public final class OfferFilterService extends AccessibilityService {
         DashTrace.outcome(System.currentTimeMillis(), "after the drop-off: " + what);
     }
 
+    /** Main thread: when your tap before the last one in Dasher was, during a delivery. */
+    private long tapBeforeAt = -1;
+
+    /**
+     * Main thread: a step the app is there to do, done by you (0.8.8; the owner: "our goal is to monitor for all these
+     * kinds of issues"): each one is in the report, with what the app was waiting for. A seal bag done by hand had left no
+     * line at all. Only while the step's own switch is on; the step in the app's words, never Dasher's text.
+     */
+    private void noteByHand(CharSequence words, long at) {
+        long before = tapBeforeAt;
+        tapBeforeAt = at;
+        if (words == null || !DashSummary.collecting(this) || !DashAutomationStore.enabled(this)) return;
+        String plain = words.toString().trim().toLowerCase(Locale.US);
+        boolean seals = DashAutomationStore.sealsBag(this);
+        String step = plain.equals("arrived at store") ? "Arrived at store" : plain.equals("directions") ? "Directions"
+                : PickupConfirm.isLabel(words) ? "Confirm pickup" : seals && SealBag.isVerify(words) ? "Verify items"
+                : seals && SealBag.isCant(words) ? "Can't verify items" : seals && SealBag.isSealed(words) ? "Bag is sealed"
+                : "";
+        if (step.isEmpty()) return;
+        scanner.post(() -> {
+            if (stopped || !messageTracker.isActive()) return;
+            DashSummary.dashStep(this, "by hand: " + step, true);
+            DashTrace.outcome(System.currentTimeMillis(), "by hand: " + step + "; your tap before it "
+                    + (before < 0 ? "none" : (at - before) + " ms earlier") + ", page of pickup steps "
+                    + (sealPage == SealBag.Page.OTHER ? "not read" : sealPage + " for " + Math.max(0, at - sealPageAt) + " ms")
+                    + ", seal bag step " + sealStep + ", app's step " + (messageSend == null ? "none" : messageSend.arriving
+                    ? "arrival" : String.valueOf(messageSend.stage)) + ", last wait " + (gateLogged.isEmpty() ? "none"
+                    : gateLogged) + (step.equals("Arrived at store") && !arrivalWaitWhy.isEmpty() ? ", arrival watch: "
+                    + arrivalWaitWhy : ""));
+        });
+    }
+
     /** Main thread: your tap; its control's class, view id and Dasher's own words only. */
     private void noteStepTap(AccessibilityEvent event, AccessibilityNodeInfo source, long at) {
         CharSequence said = event.getContentDescription();
         if (said == null && !event.getText().isEmpty()) said = event.getText().get(0);
         if (said != null && DropOff.handedOver(said.toString())) handedTapAt = at;
+        noteByHand(said, at);
         if (!DashSummary.collecting(this)) return;
         String id = "";
         try {
@@ -2974,8 +3007,9 @@ public final class OfferFilterService extends AccessibilityService {
     private static final int SEAL_TRIES = 2;
     private static final long SEAL_SETTLE_MS = 400L;
     private static final long SEAL_PAGE_MS = 8_000L;
-    /** After your tap that opened the list: long enough to see whether you go on yourself. */
-    private static final long SEAL_AFTER_TAP_MS = 1_200L;
+    /** After your tap that opened the list, and once the list shows: no longer than Dasher takes to draw it (0.8.8). */
+    private static final long SEAL_AFTER_TAP_MS = 500L;
+    private static final long SEAL_LIST_SETTLE_MS = 250L;
     private boolean listShown;
     private String listYoursLeg = "";
     private String sealSaidLeg = "";
@@ -3088,8 +3122,13 @@ public final class OfferFilterService extends AccessibilityService {
             }
             return false;
         }
-        if (now - sealPageAt < SEAL_SETTLE_MS || now - userTapAt < SEAL_AFTER_TAP_MS) {
-            dashFlowSoon(now);
+        long ready = Math.max(sealPageAt + SEAL_LIST_SETTLE_MS, userTapAt < 0 ? 0 : userTapAt + SEAL_AFTER_TAP_MS);
+        if (now < ready) {
+            // At that very moment (0.8.8), not at a look 650 ms on: the two waits came to up to 2 s, and the owner had
+            // tapped Verify items 1.5 s after Start pickup.
+            scanner.removeCallbacks(dashFlowTick);
+            dashFlowScheduled = true;
+            scanner.postDelayed(dashFlowTick, ready - now + 20L);
             return true;
         }
         while (sealTries.size() > 40) sealTries.remove(sealTries.keySet().iterator().next());
@@ -6856,6 +6895,24 @@ public final class OfferFilterService extends AccessibilityService {
             } else {
                 navHereSince = -1;
             }
+            // A drive-through never stands still (0.8.8; 31 December 2026, 04:57 UTC): Dasher closed its own directions 10 m
+            // from the store at 5 m/s, and 18 s at 3 to 5 m/s later the owner tapped Arrived at store.
+            boolean directionsOver = shown != null && messageTracker.legKey().equals(directionsLeg)
+                    && !directionsShown(shown) && DasherScene.showsRoute(shown) && CustomerMessages.showsArriveControl(shown);
+            boolean rolling = !stillDriving && here != null && here.rollingAtPickup(directionsOver);
+            if (!rolling) {
+                rollingSince = -1;
+            } else if (rollingSince < 0) {
+                rollingSince = now;
+            } else if (now - rollingSince >= ROLLING_DWELL_MS && !arrivalTouchedOff && arrivalAwayLeg.isEmpty()
+                    && !here.arrivedAtPickup() && arrivalMayStart(now)) {
+                DiagnosticLog.log(this, "dashflow", "at the store without a stop"
+                        + (directionsOver ? ", Dasher's directions over" : ", at a crawl") + ": the arrival step starts");
+                DashSummary.dashStep(this, "arrival: starts without a stop"
+                        + (directionsOver ? ", directions over" : ", at a crawl"), false);
+                startArrival(here, now);
+                return;
+            }
             // At the store by GPS 45 s with no arrival step (0.7.8; the owner: "it did not reliably arrive at store
             // automatically"): kept as a problem with why it waits, so the report comes while the dash goes on.
             if (here.arrivedAtPickup()) {
@@ -6889,7 +6946,7 @@ public final class OfferFilterService extends AccessibilityService {
             // phone has not been driven off, not given up at once for want of a pin.
             boolean noPin = here != null && !here.pickupKnown && here.hasFix
                     && here.fixAgeMs <= DeliveryLocation.ARRIVAL_FIX_MS && !here.drivenFromPickup();
-            boolean stillHere = here.arrivedAtPickup() || (noPin && !stillDriving
+            boolean stillHere = here.arrivedAtPickup() || rolling || (noPin && !stillDriving
                     && (Float.isNaN(here.speedMps) || here.speedMps <= ARRIVAL_WALK_MPS));
             if (arrivalTouchedOff && !stillHere) endArrivalTouch();
             if (arrivalTouchedOff) {
@@ -6939,6 +6996,10 @@ public final class OfferFilterService extends AccessibilityService {
     private volatile long arrivalTouchAt = -1;
     private final Runnable arrivalTouchOver = this::endArrivalTouch;
 
+    /** Since when you have been right at the store without a stop (0.8.8), or -1, and for how long it must hold. */
+    private long rollingSince = -1;
+    private static final long ROLLING_DWELL_MS = 4_000L;
+
     /** Walking, in meters per second. */
     private static final float ARRIVAL_WALK_MPS = 2.5f;
 
@@ -6951,6 +7012,7 @@ public final class OfferFilterService extends AccessibilityService {
 
     private void startArrival(DeliveryLocation.Proximity here, long now) {
         endArrivalTouch();
+        rollingSince = -1;
         if (!messageTracker.legKey().equals(arrivalAwaysOf)) {
             arrivalAwaysOf = messageTracker.legKey();
             arrivalAways = 0;

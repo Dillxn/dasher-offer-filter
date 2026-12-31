@@ -661,6 +661,9 @@ final class BundledNotes {
         // stop dashes").
         // 0.8.5 (the owner, 30 December 2026: "we need a way for Dashers to be able to submit feedback or get in touch").
         // 0.8.7 (the report of 31 December 2026, 01:51 UTC).
+        // 0.8.8 (the owner's dash of 31 December 2026, 04:00 to 05:06 UTC).
+        release("0.8.8", "Automate dash steps now taps Arrived at store in a drive-through, where you never come to a "
+                + "stop.", "The seal bag step starts sooner after your Start pickup.", "The delivered message now also goes after an order that ends with \"Confirm to complete delivery\".");
         release("0.8.7", "\"On my way\" and directions no longer stay away after a pickup of several orders when the "
                 + "customer's address has something written like a name.");
         // 0.8.6 (the reports of 31 December 2026, 01:35 to 02:47 UTC).

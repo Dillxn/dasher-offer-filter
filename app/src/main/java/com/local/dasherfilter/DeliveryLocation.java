@@ -44,6 +44,12 @@ final class DeliveryLocation {
     static final float ARRIVAL_SPEED_MPS = 1.2f;
     static final float ARRIVAL_ACCURACY_METERS = 50f;
     static final double ARRIVAL_RADIUS_METERS = 110.0;
+    /** A drive-through (0.8.8): see {@link Proximity#rollingAtPickup}. */
+    static final long ROLLING_FIX_MS = 5_000L;
+    static final float ROLLING_ACCURACY_METERS = 20f;
+    static final double ROLLING_RADIUS_METERS = 50.0;
+    static final float ROLLING_SPEED_MPS = 2.5f;
+    static final float ROLLING_OVER_SPEED_MPS = 6f;
     static final double DROP_OFF_RADIUS_METERS = 80.0;
     static final double CUSTOMER_DOOR_METERS = 45.0;
     static final float CUSTOMER_DOOR_ACCURACY_METERS = 20f;
@@ -182,6 +188,18 @@ final class DeliveryLocation {
             if (!isAtPickup() || !preciseFix || fixAgeMs > ARRIVAL_FIX_MS) return false;
             if (fixAccuracyMeters > ARRIVAL_ACCURACY_METERS || metersFromPickup > ARRIVAL_RADIUS_METERS) return false;
             return Float.isNaN(speedMps) || speedMps <= ARRIVAL_SPEED_MPS;
+        }
+
+        /**
+         * At the store without ever standing still (0.8.8; the owner of 31 December 2026: "i was in drive through bc i
+         * never was stopped"): right at its pin by a fresh, accurate fix. A crawl counts; once Dasher has closed its own
+         * directions there ({@code directionsOver}), so does driving slowly round the building. The service asks for it
+         * to hold a few seconds. Never as far out as {@link #arrivedAtPickup}: traffic passes there (0.6.87).
+         */
+        boolean rollingAtPickup(boolean directionsOver) {
+            return isAtPickup() && preciseFix && fixAgeMs <= ROLLING_FIX_MS && fixAccuracyMeters <= ROLLING_ACCURACY_METERS
+                    && metersFromPickup <= ROLLING_RADIUS_METERS && !Float.isNaN(speedMps)
+                    && speedMps <= (directionsOver ? ROLLING_OVER_SPEED_MPS : ROLLING_SPEED_MPS);
         }
 
         /** True when GPS positively confirms the driver has physically moved away from the pickup store. */

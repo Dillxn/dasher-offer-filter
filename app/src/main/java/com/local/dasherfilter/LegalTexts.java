@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 31 December 2026 · for {app} 0.8.5
+            Beta terms, effective 31 December 2026 · for {app} 0.8.8
 
             ## What {app} is
 
@@ -222,11 +222,14 @@ final class LegalTexts {
             chat's title again and taps Send, once, and only if the box holds exactly those words; change them, or \
             leave the chat, and it is not sent this way. From 0.7.20, the arrival step also starts, the phone not \
             moving for 3 seconds, when Dasher's own directions say you have arrived or show no distance over about \
-            260 feet, and the store's address is looked up again while you drive if it was not found. It taps on \
-            Dasher's screen and messages customers for you, and it can misread a screen or a GPS fix: a message or \
-            an Arrived at store tap you did not want is possible. Turn it off in Settings to send every message \
-            yourself. From 0.6.88, while Dasher's own turn-by-turn directions head to a pickup, the floating tab \
-            shows that store's name beside it, as Dasher names it.
+            260 feet, and the store's address is looked up again while you drive if it was not found. From 0.8.8, \
+            so that it works in a drive-through, the arrival step also starts without a stop: within 50 metres of \
+            the store by a fix at most 5 seconds old and accurate to 20 metres, for 4 seconds, while you move at no \
+            more than about 5 mph, or no more than about 13 mph once Dasher's own directions have closed and it \
+            shows Arrived at store. It taps on Dasher's screen and messages customers for you, and it can misread a \
+            screen or a GPS fix: a message or an Arrived at store tap you did not want is possible. Turn it off in \
+            Settings to send every message yourself. From 0.6.88, while Dasher's own turn-by-turn directions head \
+            to a pickup, the floating tab shows that store's name beside it, as Dasher names it.
             - Play the Audio Bible on connect (from 0.7.94) is optional, starts off and asks you to confirm in \
             Settings, under JesusLovesYou.xyz features. While it is on and you connect something to listen on (an \
             aux cord, headphones, Bluetooth or USB audio), the app opens the YouTube app and plays one NKJV Audio \
