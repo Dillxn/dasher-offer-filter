@@ -1,3 +1,11 @@
+## 0.8.9 — The finished customer's chat
+
+Version 0.8.9 (code 301), from the owner's reports of 31 December 2026 (07:33 to 08:59 UTC, 0.8.8). Not yet seen on a phone.
+
+- With another order under way, the delivered message twice reached Dasher's list of chats and stopped: Dasher still marks a finished order "Current task" there, and the app took it for one still to come. It now opens that chat when Current dash, read just before, names every customer still to come and none has that first name. The chat's title is still checked before anything is written.
+- An offer for two customers: when its accept was counted only after the hello had begun, the hello found two names, gave up, and began again 9 seconds later. It now goes on to both.
+- When Dasher's Current dash does not open on the app's tap, the tap is made once more after about 2 seconds. Before, the message gave up and began again 8 seconds later.
+
 ## 0.8.8 — Arriving in a drive-through
 
 Version 0.8.8 (code 300), from the owner on 31 December 2026: "also arriving at restaurant automatically when i was in drive through bc i never was stopped", and that dash's reports (0.8.7). Not yet seen on a phone.

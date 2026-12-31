@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.9 (31 December 2026): the finished customer's chat row
+
+- Answers 0.8.4's open question: a finished order's chat row keeps "Current task" (08:03 and 08:43 UTC). `stillUnderWay` now lets it through only with `Session.dashOthersOnly`: Current dash, read in the same send, names every task's customer and not this one. Never drop that check: two customers can share a first name. A "Start ..." row stays refused.
+- `soloPrompt`: a nameless hello begun before `isStacked()` was true goes on as a `legChat` hello once Current dash lists several (07:33 UTC, inferred from "no name found in 4.1 s" and the accept counted 2 s after it began).
+- `dashTapAgain`: Current dash's control once more after `DASH_AGAIN_MS` while the same screen stands (07:43 UTC). Read "Current dash did not open: tapped again".
+- The owner said no ("neither", 31 December 2026) to two proposals: tapping Confirm and Take photo after his Continue at a photo drop-off, and tapping Dasher's confirmation after his own Decline. Both stay his; do not propose them again.
+
 # 0.8.8 (31 December 2026): a drive-through
 
 - The owner: "arriving at restaurant automatically when i was in drive through bc i never was stopped". `Proximity.rollingAtPickup`, held `ROLLING_DWELL_MS`. Keep it to 50 m of the pin: 0.6.87 took slow traffic within 150 m for an arrival ("ended gps before I arrived at restaurant").

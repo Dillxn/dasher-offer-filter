@@ -5942,6 +5942,7 @@ public final class OfferFilterService extends AccessibilityService {
             messageSend.hereFor = listNames;
             messageSend.hereForAll = listRound && listNames.isEmpty();
             messageSend.storePrompt = storeHello ? step.prompt : null;
+            messageSend.soloPrompt = step.prompt;
             if (legChat && step.stage == CustomerMessages.Stage.GREETING) {
                 if (helloedSeed != messageTracker.deliverySeed()) helloed.clear();
                 helloedSeed = messageTracker.deliverySeed();
@@ -8557,6 +8558,7 @@ public final class OfferFilterService extends AccessibilityService {
     private long ownDashAt = -1;
     private int ownDashBacks;
     private static final long DASH_LOOK_MS = 3_000L;
+    private static final long DASH_AGAIN_MS = 1_900L;
 
     /**
      * The customer's name for a hello Dasher's delivery screen gives none for (0.7.27; the owner: "one area is in the
@@ -8688,6 +8690,21 @@ public final class OfferFilterService extends AccessibilityService {
                     for (String name : CustomerMessages.currentDashCustomers(scan.text, session.self)) {
                         if (name.equalsIgnoreCase(session.recipient)) session.dashName = session.recipient;
                     }
+                } else if (session.nameless && session.viaDash && session.stage == CustomerMessages.Stage.GREETING
+                        && session.recipient.isEmpty() && !session.newOrder && session.soloPrompt != null
+                        && messageTracker.isStacked()
+                        && CustomerMessages.currentDashCustomers(scan.text, session.self).size() > 1) {
+                    // The accept of several orders was counted after their hello had begun as one order's (0.8.9; 31 December
+                    // 2026, 07:33 UTC): it found no one name, left, and began again 9 s later. On from here as theirs.
+                    if (helloedSeed != messageTracker.deliverySeed()) helloed.clear();
+                    helloedSeed = messageTracker.deliverySeed();
+                    session.greeted.addAll(helloed);
+                    session.stacked = true;
+                    session.legChat = true;
+                    session.oneStore = true;
+                    session.storePrompt = session.soloPrompt;
+                    scheduleMessageSendTick(300L);
+                    return true;
                 } else {
                     session.dashName = CustomerMessages.currentDashCustomer(scan.text, session.self);
                 }
@@ -8717,6 +8734,23 @@ public final class OfferFilterService extends AccessibilityService {
                     return true;
                 }
                 if (session.viaDash) session.dashName = "";
+            }
+            // The tap opened nothing and the same screen still stands (0.8.9; 31 December 2026, 07:43 UTC: the page came only
+            // on the next try, 8 s later). It opens in about 1.2 s; once more, and only that same control.
+            if (!tasks && pickup && session.viaDash && !session.dashTapAgain && now - session.dashLookAt >= DASH_AGAIN_MS
+                    && !dasherFront.contains("TaskAgenda") && look != null && !look.split) {
+                AccessibilityNodeInfo again = idleCog != null ? idleCog
+                        : scan.dashControl == null || hasClickAction(scan.dashControl)
+                        ? scan.dashControl : clickTarget(scan.dashControl);
+                session.dashTapAgain = true;
+                if (again != null && tapChatControl(again, now)) {
+                    session.dashLookAt = now;
+                    ownDashAt = now;
+                    session.deadlineAt += DASH_LOOK_MS;
+                    DashSummary.dashStep(this, "Current dash did not open: tapped again", false);
+                    scheduleMessageSendTick(300L);
+                    return true;
+                }
             }
             boolean late = now - session.dashLookAt >= DASH_LOOK_MS;
             if (late && session.delivered && !session.dashListNoted) {
@@ -8914,7 +8948,9 @@ public final class OfferFilterService extends AccessibilityService {
         rowWords(scan.chatThreadRows.get(0), 0, words);
         for (String word : words) {
             String lower = word.trim().toLowerCase(Locale.US);
-            if (lower.contains("current task") || lower.startsWith("start ")) return true;
+            // Dasher keeps "Current task" on a finished order's row for a while (0.8.9; 31 December 2026, 08:03 and 08:43 UTC).
+            // It is theirs when Current dash, just read, names every customer still to come and none has that name.
+            if (lower.startsWith("start ") || (lower.contains("current task") && !session.dashOthersOnly)) return true;
         }
         return false;
     }
@@ -9443,6 +9479,9 @@ public final class OfferFilterService extends AccessibilityService {
         boolean nameless = session.nameless && session.recipient.isEmpty();
         // Current dash's own rows are Dasher's tasks, never tapped (0.7.28); by it, only a lone row with the name is.
         boolean onCurrentDash = onDashPage(session, scan);
+        if (onCurrentDash && session.delivered) {
+            session.dashOthersOnly = CustomerMessages.dashNamesOnlyOthers(scan.text, session.recipient);
+        }
         AccessibilityNodeInfo taskRow = nameless || onCurrentDash || scan.chatInput != null
                 || scan.chatThreadRows.size() < 2 ? null : currentTaskRow(session, scan);
         // Nor the one row left, for a delivered message, when Dasher marks it as still to do (0.8.4).

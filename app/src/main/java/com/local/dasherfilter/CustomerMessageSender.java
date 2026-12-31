@@ -459,6 +459,12 @@ final class CustomerMessageSender {
         /** A round to each customer Current dash lists, and how many its last read listed. */
         boolean dashRound;
         int dashListed = -1;
+        /** Its Current dash control was tapped a second time, the page not having come (0.8.9). */
+        boolean dashTapAgain;
+        /** Delivered (0.8.9): Current dash, as last read in this send, lists other customers by name and not this one. */
+        boolean dashOthersOnly;
+        /** What a hello to one customer was written from, should Current dash list several (0.8.9). */
+        CustomerMessages.Prompt soloPrompt;
         /** Since when the delivery screen is clear of directions, for that. */
         long dashClearSince = -1;
         /** One store's order for several customers, none named: its lone chat button may open the hello's chat. */

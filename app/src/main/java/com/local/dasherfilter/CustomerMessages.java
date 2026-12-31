@@ -1164,6 +1164,21 @@ final class CustomerMessages {
         return title && own;
     }
 
+    /** Whether Current dash lists tasks, each with a customer's name, and none of them is {@code name} (0.8.9). */
+    static boolean dashNamesOnlyOthers(List<String> labels, String name) {
+        if (name == null || name.isEmpty() || !isCurrentDashScreen(labels)) return false;
+        int tasks = 0;
+        for (String raw : labels) {
+            Matcher task = DASH_TASK.matcher(cleanLabel(raw));
+            if (!task.matches()) continue;
+            List<String> named = customerNames(Collections.singletonList("Deliver to " + task.group(1)), false);
+            if (named.isEmpty()) return false;
+            for (String one : named) if (one.equalsIgnoreCase(name)) return false;
+            tasks++;
+        }
+        return tasks > 0;
+    }
+
     /** The one customer the Current dash screen's tasks are for, as written, else "" (none named, or several). */
     static String currentDashCustomer(List<String> labels, String self) {
         if (!isCurrentDashScreen(labels)) return "";
