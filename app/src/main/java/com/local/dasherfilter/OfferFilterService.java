@@ -3143,6 +3143,16 @@ public final class OfferFilterService extends AccessibilityService {
         return true;
     }
 
+    private String sealFirstLeg = "";
+
+    /** Once an order, for the report. */
+    private void noteSealFirst() {
+        String leg = messageTracker.legKey();
+        if (leg.equals(sealFirstLeg)) return;
+        sealFirstLeg = leg;
+        DashSummary.dashStep(this, "seal bag: before the arrived message, no chat on this page", false);
+    }
+
     private boolean atPickupAlone() {
         return messageTracker.isActive() && !messageTracker.isStacked() && !messageTracker.headingToStore()
                 && !messageTracker.hasLeftPickup() && DashAutomationStore.enabled(this);
@@ -5773,6 +5783,13 @@ public final class OfferFilterService extends AccessibilityService {
         if (step.stage == CustomerMessages.Stage.GREETING && offerSeenAt >= 0 && now - offerSeenAt < 120_000L) {
             DiagnosticLog.log(this, "dashflow", "hello due " + (now - offerSeenAt) / 100 / 10.0 + " s after the offer "
                     + "was last read; this read has taken " + (SystemClock.uptimeMillis() - readBeganAt) + " ms");
+        }
+        // Dasher's list of pickup steps has no way to the chat (0.8.11; 31 December 2026, 19:29 UTC): "I'm at the store"
+        // looked for one there for 4 s, and the owner did the item check by hand meanwhile. The seal bag comes first.
+        if (step.stage == CustomerMessages.Stage.ARRIVED && SealBag.page(labels) == SealBag.Page.LIST
+                && sealBag(labels, now)) {
+            noteSealFirst();
+            return;
         }
         String recipient = step.prompt.recipient;
         List<String> shown = sceneLabels;
@@ -8561,6 +8578,8 @@ public final class OfferFilterService extends AccessibilityService {
     private int ownDashBacks;
     private static final long DASH_LOOK_MS = 3_000L;
     private static final long DASH_AGAIN_MS = 1_900L;
+    /** Longer for Current dash whose window is in front already: within the 5 s its look adds to the deadline. */
+    private static final long DASH_OPENING_MS = 3_000L;
 
     /**
      * The customer's name for a hello Dasher's delivery screen gives none for (0.7.27; the owner: "one area is in the
@@ -8761,7 +8780,10 @@ public final class OfferFilterService extends AccessibilityService {
                     return true;
                 }
             }
-            boolean late = now - session.dashLookAt >= DASH_LOOK_MS;
+            // Its window is in front and only its words are not read yet (0.8.11; 31 December 2026, 19:19 UTC: given up 3.8 s
+            // after the tap with the page on its way up, and the hello went 22 s later): its page is waited for.
+            boolean opening = !tasks && session.viaDash && dasherFront.contains("TaskAgenda");
+            boolean late = now - session.dashLookAt >= DASH_LOOK_MS + (opening ? DASH_OPENING_MS : 0);
             if (late && session.delivered && !session.dashListNoted) {
                 session.dashListNoted = true;
                 DashTrace.outcome(System.currentTimeMillis(), "drop-off message: the cog opened "

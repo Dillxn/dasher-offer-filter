@@ -1,3 +1,10 @@
+## 0.8.11 — The seal bag before "I'm at the store"
+
+Version 0.8.11 (code 303), from the owner's reports of 31 December 2026 (18:34 to 20:05 UTC, 0.8.9 and 0.8.10). Not yet seen on a phone.
+
+- With Dasher's list of pickup steps up and "I'm at the store" not sent yet, the app looked there for a chat button for about 4 seconds. That page has none, and the owner did the item check by hand meanwhile. The seal bag steps, when switched on and due, now come first.
+- A hello that goes by way of Current dash gave up 3.8 seconds after its tap and went 22 seconds later. When that page's window is already in front, the app now waits up to 3 seconds more for it to be readable.
+
 ## 0.8.10 — Fewer steps between messages
 
 Version 0.8.10 (code 302), from the owner on 31 December 2026: "some of the automated flow is redundant and doesn't use the minimal steps necessary. for instance, sending two messages goes through every step to get into messages, then backs out, then goes back in", and the reports of 31 December 2026 (0.8.5 to 0.8.8). Not yet seen on a phone.
