@@ -6470,6 +6470,8 @@ public final class OfferFilterService extends AccessibilityService {
      * The next order came within seconds of the drop-off (0.7.92; 8 thank-yous in four days never went): its message has
      * gone and its directions are next, so the thank-you to the customer before goes first, by Current dash. Dasher's list
      * still had their chat then (29 December 2026, 17:12 UTC). Never when someone of this order has the same first name.
+     * On a delivery of several orders the one just dropped off is known to it, and is not that someone (0.8.4; 30 December
+     * 2026, 23:29 UTC): {@link #stillUnderWay} keeps it from the row of an order still to come.
      * Whether this step is over: the thank-you, or the directions, began.
      */
     private boolean dropBeforeDirections(CustomerMessageSender.Session session, Scan scan, long now) {
@@ -6482,8 +6484,9 @@ public final class OfferFilterService extends AccessibilityService {
         }
         String name = due.name.toLowerCase(Locale.US);
         if (name.equals(session.recipientKey()) || name.equals(session.chatPerson) || name.equals(session.chooserPerson)
-                || session.greeted.contains(name) || legHelloTo.contains(name) || messageTracker.customers().contains(name)
-                || CustomerMessages.customerNamesOn(scan.text).contains(name)) {
+                || session.greeted.contains(name) || CustomerMessages.customerNamesOn(scan.text).contains(name)
+                || (!messageTracker.droppedOffBefore(name)
+                        && (legHelloTo.contains(name) || messageTracker.customers().contains(name)))) {
             dropGiveUp("the next order's customer has the same first name");
             return false;
         }
@@ -8842,6 +8845,18 @@ public final class OfferFilterService extends AccessibilityService {
         return unbegun.size() == 1 ? unbegun.get(0) : null;
     }
 
+    /** A delivered message, other orders under way, and the only row with that name is one of those (0.8.4). */
+    private boolean stillUnderWay(CustomerMessageSender.Session session, Scan scan) {
+        if (!session.delivered || !messageTracker.isActive() || scan.chatThreadRows.size() != 1) return false;
+        List<String> words = new ArrayList<>();
+        rowWords(scan.chatThreadRows.get(0), 0, words);
+        for (String word : words) {
+            String lower = word.trim().toLowerCase(Locale.US);
+            if (lower.contains("current task") || lower.startsWith("start ")) return true;
+        }
+        return false;
+    }
+
     /** What each such row says, in the log's fixed words, for the report: never a name. */
     private void noteChatRows(Scan scan, String what) {
         if (!DashSummary.collecting(this)) return;
@@ -9368,7 +9383,9 @@ public final class OfferFilterService extends AccessibilityService {
         boolean onCurrentDash = onDashPage(session, scan);
         AccessibilityNodeInfo taskRow = nameless || onCurrentDash || scan.chatInput != null
                 || scan.chatThreadRows.size() < 2 ? null : currentTaskRow(session, scan);
-        boolean twoRows = session.viaDash && scan.chatThreadRows.size() > 1;
+        // Nor the one row left, for a delivered message, when Dasher marks it as still to do (0.8.4).
+        boolean twoRows = session.viaDash && (scan.chatThreadRows.size() > 1
+                || (!onCurrentDash && stillUnderWay(session, scan)));
         // The app's tap is still opening the chat (0.7.40): a second tap then was refused, and the chat that had just
         // come up was closed again.
         boolean chatOpening = session.openedChatNav && !inChatOverlay && !session.viaDash

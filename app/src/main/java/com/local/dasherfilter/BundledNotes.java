@@ -659,6 +659,9 @@ final class BundledNotes {
         // to gps. ended gps before I arrived at restaurant. floating tab should say restaurant name when in gps view going
         // to restaurant ... i think I turned off the screen. can it work like that?"; "it's also struggling with multi
         // stop dashes").
+        // 0.8.4 (the report of 30 December 2026, 23:29 UTC).
+        release("0.8.4", "When you deliver several orders together, the delivered message to one customer now goes before "
+                + "the drive to the next.");
         // 0.8.3 (the owner, 30 December 2026: "it should judge add on orders by the mileage and minutes they add to the
         // route").
         release("0.8.3", "Add-on orders are judged by the miles and minutes they add to your route. Pay per stop no "

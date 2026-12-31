@@ -2899,6 +2899,11 @@ final class CustomerMessages {
             return model.customers();
         }
 
+        /** Whether {@code name}'s order of this delivery was at its drop-off, and another customer's is followed now (0.8.4). */
+        boolean droppedOffBefore(String name) {
+            return !name.equalsIgnoreCase(newOrderName) && model.droppedOffBefore(name);
+        }
+
         /** The leg under way (0.7.18): which delivery, which pickup, or whose drop-off. In memory only. */
         String legKey() {
             return seed + ":" + pickupLeg + (leftPickup ? ":" + customerFirstName.toLowerCase(Locale.US) : "");

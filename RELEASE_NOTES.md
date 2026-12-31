@@ -1,3 +1,11 @@
+## 0.8.4 — The delivered message between two drop-offs
+
+Version 0.8.4 (code 296), from the report of 30 December 2026 (23:29 UTC, 0.8.1). Not yet seen on a phone.
+
+- With several orders on one delivery, the customer just dropped off was taken for one of the next order's with the same first name, being on that same delivery, so their delivered message was given up. It now goes after the next customer's "On my way", before the directions.
+- Someone still to come with the same first name stays safe: the message is not sent if that name is the next customer's or on Dasher's screen, and a lone chat row Dasher marks "Current task" or "Start" is not opened for it.
+- Looked at and left alone: a delivered message that waited 18 seconds for Dasher's earnings page to be closed, and never went as the dash was then ended.
+
 ## 0.8.3 — Add-ons by the miles and minutes they add
 
 Version 0.8.3 (code 295), from the owner on 30 December 2026: "it should judge add on orders by the mileage and minutes they add to the route". Not yet seen on a phone.

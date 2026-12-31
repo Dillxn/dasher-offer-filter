@@ -292,6 +292,12 @@ final class DeliveryModel {
         return out;
     }
 
+    /** Whether {@code name}'s order, not the followed one, had come to its drop-off; never while no one is followed. */
+    boolean droppedOffBefore(String name) {
+        Order order = kept.get(keyOf(name));
+        return !current.key.isEmpty() && order != null && order.phase.ordinal() >= Phase.DELIVERING.ordinal();
+    }
+
     /** Whether {@code name}'s order was kept for their own stop (not the followed one). */
     boolean keeps(String name) {
         String key = keyOf(name);
