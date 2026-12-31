@@ -459,6 +459,16 @@ final class CustomerMessageSender {
         /** A round to each customer Current dash lists, and how many its last read listed. */
         boolean dashRound;
         int dashListed = -1;
+        /** Whom that read listed, each with the last initial it showed (0.8.10; memory only, never logged). */
+        java.util.Map<String, String> dashNames = new java.util.LinkedHashMap<>();
+        /**
+         * A finished customer whose message is due and whom Current dash, read in this send, does not list among those
+         * still to come (lower case, "" for none): their row may be opened from the list of chats at once (0.8.10).
+         */
+        String dashFinished = "";
+        /** How this send left its screens (0.8.10): by Dasher's own back control, or by the Back key. */
+        int arrowBacks;
+        int keyBacks;
         /** Its Current dash control was tapped a second time, the page not having come (0.8.9). */
         boolean dashTapAgain;
         /** Delivered (0.8.9): Current dash, as last read in this send, lists other customers by name and not this one. */
@@ -1499,10 +1509,13 @@ final class CustomerMessageSender {
         if (node == null || !node.isVisibleToUser() || !node.isEnabled() || isTextInputNode(node)) return false;
         String label = combinedLowerText(node);
         String id = resourceEntryName(node);
-        if (containsAnyWord(label, FORBIDDEN_CONTROL_WORDS) || idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS)) {
+        // "Navigate up" is the back arrow itself, not a way to directions (0.8.10): refused for its word "navigate", every
+        // message was left by the Back key, which only closed the keyboard the first time.
+        boolean labelMatch = CHAT_BACK_EXACT.contains(label);
+        if ((!labelMatch && containsAnyWord(label, FORBIDDEN_CONTROL_WORDS))
+                || (!id.equals("navigate_up") && idHasAnyToken(id, FORBIDDEN_CONTROL_WORDS))) {
             return false;
         }
-        boolean labelMatch = CHAT_BACK_EXACT.contains(label);
         boolean idMatch = !id.isEmpty() && (id.equals("back") || id.equals("close") || id.equals("navigate_up")
                 || id.contains("btn_back") || id.contains("back_button") || id.contains("back_btn")
                 || id.contains("ic_back") || id.contains("iv_back") || id.contains("toolbar_back")
@@ -1540,8 +1553,19 @@ final class CustomerMessageSender {
 
     /** Whether a screen has a delivery's own main action ("Directions", "Arrived at store"), which no chat or list has. */
     static boolean hasDeliveryAction(List<String> labels) {
+        return showsAny(labels, DELIVERY_ACTION_LABELS);
+    }
+
+    /** Dasher's list of chats, by its heading alone in a label ("Messages"); never a screen with a delivery's action. */
+    static boolean isChatList(List<String> labels) {
+        return showsAny(labels, CHAT_LIST_HEADING) && !hasDeliveryAction(labels);
+    }
+
+    private static final String[] CHAT_LIST_HEADING = {"messages"};
+
+    private static boolean showsAny(List<String> labels, String[] exact) {
         if (labels != null) for (String raw : labels) {
-            if (raw != null && containsExact(OfferControls.normalize(raw), DELIVERY_ACTION_LABELS)) return true;
+            if (raw != null && containsExact(OfferControls.normalize(raw), exact)) return true;
         }
         return false;
     }

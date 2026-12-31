@@ -5741,7 +5741,7 @@ public final class OfferFilterService extends AccessibilityService {
                     + "then the directions again");
         }
         // The customer just delivered to comes before the next one's message and directions (0.7.63).
-        if (dropDue != null && gate.verdict == DashDecision.Verdict.GO && startDropMessage(labels, false, false, now)) return;
+        if (dropDue != null && gate.verdict == DashDecision.Verdict.GO && startDropMessage(labels, false, false, false, now)) return;
         CustomerMessageStore.Config config = CustomerMessageStore.load(this);
         messageTracker.setAutomating(true);
         CustomerMessages.AutoStep step = messageTracker.autoStep(now, CustomerMessages.currentLocalHour(), config,
@@ -6442,7 +6442,7 @@ public final class OfferFilterService extends AccessibilityService {
             return;
         }
         DasherPlace place = placeNow();
-        if (place != null && place.dasherActive) startDropMessage(shown, true, false, now);
+        if (place != null && place.dasherActive) startDropMessage(shown, true, false, false, now);
         else dropWaits(due, "Dasher is not in front");
     }
 
@@ -6463,10 +6463,11 @@ public final class OfferFilterService extends AccessibilityService {
      * By their last message's notification, else from Dasher's wait for offers by its cog: Current dash, its chat button
      * and the row naming them (0.7.76). Their name in the chat's title decides, as for every message.
      */
-    private boolean startDropMessage(List<String> shown, boolean idle, boolean betweenSteps, long now) {
+    private boolean startDropMessage(List<String> shown, boolean idle, boolean betweenSteps, boolean onList, long now) {
         Dropped due = dropDue;
         if (due == null || messageSend != null) return false;
-        PendingIntent open = chatOpens.get(due.name.toLowerCase(Locale.US));
+        // From the list of chats their row is one tap away (0.8.10).
+        PendingIntent open = onList ? null : chatOpens.get(due.name.toLowerCase(Locale.US));
         if (open == null && dropNoWay >= DROP_NO_WAY_MOST) {
             dropGiveUp("Dasher lists no chat of a finished delivery");
             return false;
@@ -6482,7 +6483,8 @@ public final class OfferFilterService extends AccessibilityService {
         session.delivered = true;
         session.dashForced = true;
         DashSummary.dashStep(this, "drop-off message: starts " + (open != null ? "by their message's notification"
-                : idle ? "from the wait for offers" : "after the next order's message"), false);
+                : idle ? "from the wait for offers" : onList ? "from the list of chats, after the next order's message"
+                : "after the next order's message"), false);
         if (open != null) {
             try {
                 ownChatTapAt = now;
@@ -6522,16 +6524,13 @@ public final class OfferFilterService extends AccessibilityService {
                 || !DasherScene.showsRoute(scan.text)) {
             return false;
         }
-        String name = due.name.toLowerCase(Locale.US);
-        if (name.equals(session.recipientKey()) || name.equals(session.chatPerson) || name.equals(session.chooserPerson)
-                || session.greeted.contains(name) || CustomerMessages.customerNamesOn(scan.text).contains(name)
-                || (!messageTracker.droppedOffBefore(name)
-                        && (legHelloTo.contains(name) || messageTracker.customers().contains(name)))) {
+        if (sharesName(session, due.name)
+                || CustomerMessages.customerNamesOn(scan.text).contains(due.name.toLowerCase(Locale.US))) {
             dropGiveUp("the next order's customer has the same first name");
             return false;
         }
         completeMessageSend("returned_to_route");
-        if (messageSend == null && !startDropMessage(scan.text, false, true, now)) {
+        if (messageSend == null && !startDropMessage(scan.text, false, true, false, now)) {
             startDirections(session.stage, now, "after the message", false);
         }
         return true;
@@ -8280,12 +8279,15 @@ public final class OfferFilterService extends AccessibilityService {
 
     /** Steps back one screen inside Dasher: prefers Dasher's top-bar Back/Close button, falling back to Back key. */
     private boolean stepBackFromChat(Scan scan, Look look, long now) {
+        CustomerMessageSender.Session session = messageSend;
         if (scan != null && scan.chatBackButton != null && tapChatControl(scan.chatBackButton, now)) {
+            if (session != null) session.arrowBacks++;
             return true;
         }
         boolean dasherFront = look != null && !look.split
                 && (look.dasherActive || dasherRootUnderIme(look) != null);
         if (dasherFront) {
+            if (session != null) session.keyBacks++;
             return performGlobalBackForChat(now);
         }
         return false;
@@ -8665,6 +8667,9 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (session.dashBackAt < 0) {
             if (tasks) {
+                Dropped finished = dropDue;
+                session.dashFinished = finished != null && CustomerMessages.dashNamesOnlyOthers(scan.text, finished.name)
+                        ? finished.name.toLowerCase(Locale.US) : "";
                 if (session.delivered) {
                     // No task of Dasher's any more: their chat is looked for in its list all the same.
                     session.dashName = session.recipient;
@@ -8677,6 +8682,10 @@ public final class OfferFilterService extends AccessibilityService {
                             scheduleMessageSendTick(300L);
                             return true;
                         }
+                    }
+                    session.dashNames.clear();
+                    for (String name : listed) {
+                        session.dashNames.put(name, CustomerMessages.initialFor(scan.text, name));
                     }
                     session.dashName = nextListed(session, listed);
                     if (session.dashName.isEmpty()) {
@@ -9023,8 +9032,8 @@ public final class OfferFilterService extends AccessibilityService {
             ownDashAt = -1;
             return false;
         }
-        // Its own screen, or the list its chat button opened; never Dasher's delivery screen.
-        boolean list = ownChatTapAt > ownDashAt && !dasherFront.isEmpty() && !dasherFront.equals("OnADashActivity")
+        // Its own screen, or the list its chat button opened; never Dasher's delivery screen, nor its directions (0.8.10).
+        boolean list = ownChatTapAt > ownDashAt && !directionsFront && !dasherFront.isEmpty() && !dasherFront.equals("OnADashActivity")
                 && sceneLabels != null && !chatInFront(now) && !DasherScene.showsRoute(sceneLabels) && !keyboardListed();
         if ((!CustomerMessages.isCurrentDashScreen(sceneLabels) && !list) || screen.area == null || offerOnScreen
                 || readShowsQuestion || decliningOffer != null || !phoneReadable()
@@ -9841,6 +9850,8 @@ public final class OfferFilterService extends AccessibilityService {
             session.sawInputBeforeLastBack = false;
         }
 
+        if (onFromChatList(session, scan, now)) return;
+
         boolean inAppNav = directionsShown(withParts(scan));
         boolean inChatOverlay = CustomerMessageSender.isChatOverlayOrInbox(scan.text);
 
@@ -9921,6 +9932,90 @@ public final class OfferFilterService extends AccessibilityService {
         } else {
             completeMessageSend("return_back_unavailable");
         }
+    }
+
+    /** How long Dasher's list of chats may take to show after a chat is left, before the way back goes on without it. */
+    private static final long CHAT_LIST_WAIT_MS = 1_500L;
+    private static final String ON_FROM_LIST = "on_to_the_next_chat";
+
+    /**
+     * Another message due right after one that went by Current dash (0.8.10; the owner: "sending two messages goes through
+     * every step to get into messages, then backs out, then goes back in"): one step back from the chat is Dasher's list
+     * of chats, which has the next customer's row too, so it goes on from there. Only for whom Current dash, read in this
+     * same send, listed: the round's next customer, else the finished drop-off's, whom it did not list as still to come.
+     * The row and the chat's title are checked as after the whole way. Without the list, the way back goes on as before.
+     * Whether this read was that.
+     */
+    private boolean onFromChatList(CustomerMessageSender.Session session, Scan scan, long now) {
+        // Current dash, the list, the chat: the list is what one screen left brings up.
+        if (!session.automatic || !session.viaDash || !session.threadNamed || session.navDepth != 3
+                || session.screenExits != 1 || session.exitedNavigation || scan.chatInput != null
+                || !dashFlowReady() || !messageTracker.isActive() || offerOnScreen || readShowsQuestion
+                || offerDeclining || decliningOffer != null) return false;
+        boolean round = session.dashRound && stackHelloPrompt != null && session.helloRow + 1 < session.helloRows;
+        boolean drop = !round && finishedNext(session, now);
+        if (!round && !drop) return false;
+        if (round && nextListed(session, new ArrayList<>(session.dashNames.keySet())).isEmpty()) return false;
+        if (!ChatControlMemory.chatWindow(dasherFront) || !CustomerMessageSender.isChatList(scan.text)) {
+            if (now - session.lastBackAt >= CHAT_LIST_WAIT_MS || DasherScene.showsRoute(scan.text)
+                    || onDashPage(session, scan)) return false;
+            scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
+            return true;
+        }
+        if (round) {
+            completeMessageSend(ON_FROM_LIST);
+            return true;
+        }
+        // The round's directions, or this message's own, open after the thank-you.
+        stackHelloPrompt = null;
+        completeMessageSend(ON_FROM_LIST);
+        if (messageSend != null) return true;
+        if (startDropMessage(scan.text, false, true, true, now)) {
+            messageSend.dashOthersOnly = true;
+            onChatList(messageSend, session, now);
+        } else {
+            startDirections(session.stage, now, "after the message", false);
+        }
+        return true;
+    }
+
+    /** A send that begins on Dasher's list of chats, as one that came by Current dash and its chat button stands there. */
+    private void onChatList(CustomerMessageSender.Session session, CustomerMessageSender.Session done, long now) {
+        session.nameless = false;
+        session.viaDash = true;
+        session.dashForced = true;
+        session.dashLookOver = true;
+        session.dashLookAt = now;
+        session.dashNamedAt = SystemClock.uptimeMillis();
+        session.dashNames = done.dashNames;
+        session.dashFinished = done.dashFinished;
+        session.openedChatNav = true;
+        session.navTaps = 2;
+        session.navDepth = 2;
+        session.lastNavTapAt = now - CustomerMessageSender.NAV_SETTLE_MS;
+        session.chatTapControl = "the list of chats, still open";
+        // Left up, it is left again as Current dash is (leaveOwnDash).
+        ownDashAt = now;
+        ownChatTapAt = now + 1;
+        ownDashBacks = 0;
+        DiagnosticLog.log(this, "dashflow", "the next message goes on from Dasher's list of chats");
+    }
+
+    /** Whether the finished drop-off's thank-you may go right after {@code session}'s message, from the list of chats. */
+    private boolean finishedNext(CustomerMessageSender.Session session, long now) {
+        Dropped due = dropDue;
+        boolean directions = session.wantsDirections || (session.dashRound && stackHelloPrompt != null && stackHelloDirections);
+        return due != null && directions && !session.delivered && !session.newOrder && !session.arriving && dropsOn()
+                && now - due.at <= DROP_WITHIN_MS && dropNoWay < DROP_NO_WAY_MOST
+                && session.dashFinished.equals(due.name.toLowerCase(Locale.US)) && !sharesName(session, due.name);
+    }
+
+    /** Whether someone of the order under way has the finished customer's first name, as far as this send knows. */
+    private boolean sharesName(CustomerMessageSender.Session session, String finished) {
+        String name = finished.toLowerCase(Locale.US);
+        return name.equals(session.recipientKey()) || name.equals(session.chatPerson) || name.equals(session.chooserPerson)
+                || session.greeted.contains(name) || (!messageTracker.droppedOffBefore(name)
+                        && (legHelloTo.contains(name) || messageTracker.customers().contains(name)));
     }
 
     /** Chats with a holiday wish of the app's (0.7.55): the customer, lower case, "" for one unnamed; in memory only. */
@@ -10239,12 +10334,16 @@ public final class OfferFilterService extends AccessibilityService {
                 || outcome.startsWith("return_left_dasher") || outcome.startsWith("return_disabled")
                 || outcome.startsWith("return_cleared") || outcome.startsWith("return_route_ended")
                 || outcome.startsWith("return_superseded");
-        if (prompt == null || yours || !dashFlowReady() || !phoneReadable() || !isRouteForMessages()) {
+        // From Dasher's list of chats, looked at in this very read (0.8.10): no delivery screen is in front there.
+        boolean onList = outcome.equals(ON_FROM_LIST);
+        String listed = onList ? nextListed(done, new ArrayList<>(done.dashNames.keySet())) : "";
+        if (prompt == null || yours || !dashFlowReady() || !phoneReadable() || (!onList && !isRouteForMessages())) {
             stackHelloPrompt = null;
             return false;
         }
         int next = done.helloRow + 1;
-        boolean onDelivery = outcome.equals("sent_in_place") || outcome.equals("returned_to_route");
+        boolean onDelivery = outcome.equals("sent_in_place") || outcome.equals("returned_to_route")
+                || (onList && !listed.isEmpty());
         if (next >= done.helloRows || !onDelivery) {
             stackHelloPrompt = null;
             if (stackHelloDirections) {
@@ -10269,6 +10368,12 @@ public final class OfferFilterService extends AccessibilityService {
         messageSend.dashRound = done.dashRound;
         messageSend.dashForced = done.dashRound;
         messageSend.storePrompt = done.storePrompt;
+        if (onList) {
+            messageSend.recipient = listed;
+            messageSend.dashName = listed;
+            messageSend.recipientInitial = done.dashNames.getOrDefault(listed, "");
+            onChatList(messageSend, done, now);
+        }
         DiagnosticLog.log(this, "dashflow", "stacked hello: Customer row " + (next + 1) + " of " + done.helloRows);
         scheduleMessageSendTick(CustomerMessageSender.RECHECK_MS);
         return true;
@@ -10297,7 +10402,14 @@ public final class OfferFilterService extends AccessibilityService {
         main.post(syncWatch);
         DiagnosticLog.log(this, session.arriving ? "dashflow" : "messages", (session.arriving
                 ? "arrival step done: " : "customer message done: ") + outcome
-                + " (backSteps=" + session.backSteps + ",exits=" + session.screenExits + ")");
+                + " (backSteps=" + session.backSteps + ",exits=" + session.screenExits + ",arrow=" + session.arrowBacks
+                + ",key=" + session.keyBacks + ")");
+        // The way back, for the report of a dash that went well too (0.8.10).
+        if (session.tappedSend && session.backSteps > 0 && DashSummary.collecting(this)) {
+            DashTrace.outcome(System.currentTimeMillis(), "way back from the chat: " + session.backSteps + " steps for "
+                    + session.navDepth + " screens opened, " + session.arrowBacks + " by Dasher's arrow, " + session.keyBacks
+                    + " by the Back key, " + (now - session.sentAt) / 100 / 10.0 + " s after Send");
+        }
         // An arrival step Dasher did not take: a second may run later (0.6.88), and when it left Dasher's directions,
         // or brought Dasher over a navigation app, on a pickup screen that does not place you at the store, the
         // directions come back at once, so you are never left without them on the road.

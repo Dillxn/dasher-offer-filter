@@ -663,6 +663,9 @@ final class BundledNotes {
         // 0.8.7 (the report of 31 December 2026, 01:51 UTC).
         // 0.8.8 (the owner's dash of 31 December 2026, 04:00 to 05:06 UTC).
         // 0.8.9 (the reports of 31 December 2026, 07:33 to 08:59 UTC).
+        // 0.8.10 (the owner, 31 December 2026: "sending two messages goes through every step ... then goes back in").
+        release("0.8.10", "Messages to two customers in a row go from one chat to the next, without going back to the "
+                + "delivery in between.", "The app leaves a chat in one step instead of two.");
         release("0.8.9", "The delivered message now goes when the next order is already under way.", "The hello to two "
                 + "customers of one offer, and messages by way of Current dash, start again sooner when Dasher is slow.");
         release("0.8.8", "Automate dash steps now taps Arrived at store in a drive-through, where you never come to a "

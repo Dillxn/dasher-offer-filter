@@ -20,6 +20,13 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.10 (31 December 2026): fewer steps between messages
+
+- The owner: "sending two messages goes through every step to get into messages, then backs out, then goes back in". `onFromChatList`: from the chat one step back to Dasher's list, then the next row. Only for whom Current dash listed in this same send (`dashNames`), or a finished customer it did not list (`dashFinished`). The next send starts as `onChatList` sets it: where one stands after Current dash's chat button. Row and title checks are unchanged. Without the list in `CHAT_LIST_WAIT_MS` the old way back goes on.
+- `isChatBackButton` refused "Navigate up" for its word "navigate", so every chat was left by the Back key, whose first press closed the keyboard. The owner's own taps on that arrow left a chat with the keyboard up in one step.
+- Read "way back from the chat: N steps for M screens" (N should equal M) and "the next message goes on from Dasher's list of chats".
+- A chat opened by the delivery screen's own button has no list under it: from there the delivered message still goes by the cog.
+
 # 0.8.9 (31 December 2026): the finished customer's chat row
 
 - Answers 0.8.4's open question: a finished order's chat row keeps "Current task" (08:03 and 08:43 UTC). `stillUnderWay` now lets it through only with `Session.dashOthersOnly`: Current dash, read in the same send, names every task's customer and not this one. Never drop that check: two customers can share a first name. A "Start ..." row stays refused.

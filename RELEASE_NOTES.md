@@ -1,3 +1,12 @@
+## 0.8.10 — Fewer steps between messages
+
+Version 0.8.10 (code 302), from the owner on 31 December 2026: "some of the automated flow is redundant and doesn't use the minimal steps necessary. for instance, sending two messages goes through every step to get into messages, then backs out, then goes back in", and the reports of 31 December 2026 (0.8.5 to 0.8.8). Not yet seen on a phone.
+
+- Two or more messages in a row by way of Dasher's Current dash: after the first, the app goes back one screen, to Dasher's list of chats, and opens the next customer's from there. Before, it went all the way back to the delivery and in again. This covers the hello and "I'm at the store" to each customer of an order of several, and the delivered message right after the next order's. Each chat's title is still checked before anything is written.
+- Leaving a chat takes one step. The app did not know Dasher's own back arrow ("Navigate up") and used the Back key, which first only closed the keyboard: 13 of the 14 messages in those reports that log their way back took one step more than there were screens.
+- After an order of several customers, a delivered message still due goes before directions open.
+- The report says how each message's way back went.
+
 ## 0.8.9 — The finished customer's chat
 
 Version 0.8.9 (code 301), from the owner's reports of 31 December 2026 (07:33 to 08:59 UTC, 0.8.8). Not yet seen on a phone.
