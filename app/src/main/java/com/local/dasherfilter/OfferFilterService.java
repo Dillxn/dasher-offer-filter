@@ -8612,7 +8612,9 @@ public final class OfferFilterService extends AccessibilityService {
             }
             session.dashForced = true;
             session.dashLookOver = false;
-            noteChatScreen(scan, look, "no control taken in 2.5 s, on to Current dash");
+            noteChatScreen(scan, look, "no control taken in 2.5 s, on to Current dash (way seen: "
+                    + (session.waySeen.isEmpty() ? "none" : session.waySeen.trim()) + ", not ready "
+                    + (scan.chatNotReady != null) + ")");
         }
         if (session.legChat && session.dashLookAt < 0
                 && legDashNoUse.equals(session.stage + messageTracker.legKey())) session.dashLookOver = true;
@@ -8650,9 +8652,23 @@ public final class OfferFilterService extends AccessibilityService {
                     && now - session.beganAt < CHAT_READY_WITHIN_MS) return false;
             // Never for the name alone (0.7.30; the owner: "took too many steps to learn customer name when sending
             // acknowledgement. it's on the message screen"): the chat's own heading has it.
-            if (way) {
-                session.dashLookOver = true;
+            // A hello's way that only showed while the screen was drawn is none once it has gone (0.8.12): the 2.5 s above
+            // went by unused in 11 hello tries, 27 to 31 December 2026. One out of view is brought in
+            // view first, and is none when that settled and it cannot be tapped. Once anything was tapped, as before.
+            boolean untouched = session.stage == CustomerMessages.Stage.GREETING && session.navTaps == 0;
+            boolean moving = session.lastScrollAt >= 0 && now - session.lastScrollAt < CustomerMessageSender.SCROLL_SETTLE_MS;
+            if (way && untouched && session.offScreenRevealTried && !moving && scan.customerRow == null
+                    && !hasReadyChat(session, scan)) way = false;
+            if (way || (!session.dashForced && !session.waySeen.isEmpty() && (!untouched || moving))) {
+                if (way) session.waySeen = (scan.chatButtonOffScreen != null ? "out of view " : "")
+                        + (scan.customerRow != null ? "row " : "") + (hasReadyChat(session, scan) ? "ready" : "");
+                session.noWaySince = -1;
+                session.dashLookOver = !untouched;
                 return false;
+            }
+            if (!session.waySeen.isEmpty() && !session.dashForced && !session.wayGoneNoted) {
+                session.wayGoneNoted = true;
+                DashTrace.outcome(System.currentTimeMillis(), "the hello's way into the chat has gone (" + session.waySeen.trim() + ")");
             }
             if (!way) {
                 // A screen still drawing may show its Customer row in a moment.

@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.12 (1 January 2027): no wait for a chat button that has gone
+
+- `lookUpDashName`: a GREETING's `way` no longer ends the look for good while nothing was tapped; once it is gone, or still out of view after its reveal settled, Current dash follows after the usual 0.25 or 0.7 s. `DASH_FORCED_AFTER_MS` stays as the last resort and its line now says "way seen: ...". That this was the cause in the owner's reports is inferred (a simulation gave the same 2.5 s); read that line, and "the hello's way into the chat has gone".
+- 0.8.10 on the phone (31 December, 19:19 to 20:05 UTC): every "way back from the chat" had as many steps as screens, all by Dasher's arrow. "on_to_the_next_chat" has not come up there yet.
+
 # 0.8.11 (31 December 2026): the seal bag before the arrived message
 
 - `maybeAutoStep`: an ARRIVED step due while `SealBag.page` is LIST goes after `sealBag` (that page has no chat and no Current dash control; every try there ended "no chat button" or by the owner's touch). `sealBag`'s own conditions are unchanged. Read "seal bag: before the arrived message". The arrived message may then not go for that order: the pickup is over first.

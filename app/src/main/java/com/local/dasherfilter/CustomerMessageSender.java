@@ -290,6 +290,9 @@ final class CustomerMessageSender {
          * tapped there, and whether what its chat button opened was noted.
          */
         long noWaySince = -1;
+        /** What the delivery screen last offered this send as a way into the chat (0.8.12; fixed words); "" before any. */
+        String waySeen = "";
+        boolean wayGoneNoted;
         /** When Current dash was read, and when the send was back from it (0.7.29), or -1. */
         long dashReadAt = -1;
         long dashDoneAt = -1;

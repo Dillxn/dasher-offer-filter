@@ -1,3 +1,11 @@
+## 0.8.12 — No wait for a chat button that is not there
+
+Version 0.8.12 (code 304), from the owner's reports of 27 to 31 December 2026 (0.7.78 to 0.8.10). Not yet seen on a phone.
+
+- Before going to Dasher's Current dash for the chat, 11 hello tries in those reports first waited 2.5 seconds for a chat button that never came. When a chat button showed only for a moment, or cannot be brought into view, the hello now goes on about a second sooner.
+- The report says what the app had taken for a way into the chat.
+- Those reports also show 0.8.10 leaving every chat in as many steps as screens were opened.
+
 ## 0.8.11 — The seal bag before "I'm at the store"
 
 Version 0.8.11 (code 303), from the owner's reports of 31 December 2026 (18:34 to 20:05 UTC, 0.8.9 and 0.8.10). Not yet seen on a phone.
