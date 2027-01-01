@@ -3202,6 +3202,12 @@ final class CustomerMessages {
             return stacked;
         }
 
+        /** This delivery is an offer of {@code stops} stops for several customers, its accept not counted yet (0.8.14). */
+        void severalCustomers(int stops) {
+            stacked = true;
+            oneStoreOffer = stops == 3 && model.acceptedDuring == 0;
+        }
+
         /** The stage the delivery has reached by Dasher's own screens (not a stage picked by hand), or null. */
         Stage detectedStage() {
             return detectedStage;

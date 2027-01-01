@@ -20,6 +20,14 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.14 (1 January 2027): the "by hand" lines of 0.8.8 to 0.8.12
+
+- 08:41 UTC (0.8.8): `rolling` had held when `arrivedAtPickup` turned true, which its start excluded; the parked dwell then restarts with each `ARRIVAL_DRIFT_METERS`. The exclusion is gone. That the 4 s had passed is inferred from the two traced speeds.
+- `DashDecision.reopensAtStore`: twice directions closed about 40 s after "on my way", at the store, and the owner opened them. Why they close is not known (once a customer's message had come 3 s before). Once a leg. If he closes them again right after, take it out. Read "directions closed at the store: opened again".
+- `severalListed`: 06:33 UTC, three hellos "no name found in 3.4 s", then "I'm at the store" to two customers. That Current dash listed both is inferred. Read "hello: several customers by the offer's stops".
+- HELD: `sealBag` and `confirmItems` run there when nothing but the held message stands in the way (`Situation.withoutHeld`).
+- By hand with nothing to fix: taps within 2 s of the app's own start; 18:39 UTC, the store's pin 1704 m off (read the new "they said N mi left" before building on the end of the directions); the thank-you reply at 06:52 UTC, whose chat named no customer as the app reads it.
+
 # 0.8.13 (1 January 2027): directions to another store
 
 - `DeliveryLocation.pickupChanges`: a pickup screen with another street address than before clears `directionsLeg` while still heading to a store, so `DashDecision.move` opens directions as in a leg that had none (`STALL_QUIET_MS`, `STALL_TRIES`). Read "another store first: its directions are still to open". That the address changed is inferred from the store's distance, 990 to 3200 m.

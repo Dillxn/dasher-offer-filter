@@ -1,3 +1,15 @@
+## 0.8.14 — Four steps that were left to you
+
+Version 0.8.14 (code 306), from the owner's reports of 31 December 2026 (07:33 UTC) to 1 January 2027 (07:17 UTC), 0.8.8 to 0.8.12: every "by hand" line in them looked at. Not yet seen on a phone.
+
+- Arrived at store: rolling up for 4 seconds and then stopping began the wait to be parked anew, and creeping forward began that again. The 4 seconds now count whether or not the car has stopped by their end.
+- Directions that close while you are still at the store with the order, with no tap of yours in Dasher, open again after 20 seconds, once a pickup. Anywhere else standing still they stay closed, as before.
+- Hello: for an offer with two customers whose accept was not counted yet, Current dash listed both and the app knew of one, so it gave up three times and the hello was never sent. It now goes to both when the offer's own stops match that list and no other delivery was under way.
+- Seal bag: a message your touch had stopped held it back too. It now waits only for your Start pickup.
+- The report says how far Dasher's directions had left when they closed.
+- Left as they are: Confirm pickup on a list that still asks for the receipt photo, and an item check you began yourself.
+- Terms 0.8.14 tell of the directions; Privacy and the notice are unchanged. Kept suite corrected: LegalTextsTest (the Terms' version and date).
+
 ## 0.8.13 — Directions to another store
 
 Version 0.8.13 (code 305), from the owner's reports of 1 January 2027 (04:52 to 06:30 UTC, 0.8.12). Not yet seen on a phone.

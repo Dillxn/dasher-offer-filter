@@ -106,6 +106,12 @@ final class DashDecision {
             this.userTapAt = userTapAt;
         }
 
+        /** The same, were nothing held: the seal bag does not wait for a held message (0.8.14). */
+        Situation withoutHeld() {
+            return new Situation(now, ready, busy, offerOnScreen, question, declining, phoneReadable, otherActivity, false, false,
+                    onRoute, onDirections, dueOverDirections, parked, chatOrOfferShown, userTapAt);
+        }
+
         /** You tapped Dasher yourself less than {@link #USER_QUIET_MS} ago. */
         boolean userActive() {
             return userTapAt >= 0 && now >= userTapAt && now - userTapAt < USER_QUIET_MS;
@@ -393,6 +399,20 @@ final class DashDecision {
         // Told once, then tried again a minute later (0.7.41): never given up for the rest of the drive.
         if (tries >= STALL_TRIES) return triedAgo >= STUCK_AGAIN_MS ? Move.DIRECTIONS : Move.STUCK;
         return triedAgo >= 0 && triedAgo < STALL_AGAIN_MS ? Move.NONE : Move.DIRECTIONS;
+    }
+
+    /** How long the delivery screen stands at the store, untouched, before directions closed there open again. */
+    static final long REOPEN_AT_STORE_MS = 20_000L;
+
+    /**
+     * Picked up and still at the store, the directions to the customer closed with nothing touched since (0.8.14; 31
+     * December 2026, 07:47 UTC, and 1 January 2027, 06:46 UTC: the owner opened them by hand). {@code quietFor}: since they
+     * closed, the last step and your last touch. Anywhere else standing still, closed directions stay closed.
+     */
+    static boolean reopensAtStore(Delivery d, long quietFor) {
+        return d.active && d.automating && !d.manual && !d.newOrder && d.leftPickup && !d.gpsNearCustomer
+                && d.stage == CustomerMessages.Stage.ON_THE_WAY && !d.atDoor()
+                && d.metersFromStore >= 0 && d.metersFromStore <= BY_STORE_METERS && quietFor >= REOPEN_AT_STORE_MS;
     }
 
     /** On the way to the store or to the customer at driving speed, and not there yet (0.8.1). */

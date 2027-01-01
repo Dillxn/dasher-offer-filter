@@ -1136,6 +1136,9 @@ public final class OfferFilterService extends AccessibilityService {
     private volatile boolean messageSendWatched;
     private volatile long messageSendBeganAt;
     private String lastOfferStore = "";
+    /** The stops of the last offer read with no delivery under way (0: one was), and when. */
+    private int freshOfferStops;
+    private long freshOfferStopsAt = Long.MIN_VALUE / 2;
     /** That offer's store address (0.7.30, memory only), "" with several stores or none read. */
     private String lastOfferAddress = "";
     private String lastOfferAddressOf = "";
@@ -5532,7 +5535,10 @@ public final class OfferFilterService extends AccessibilityService {
         if (delivery == null) return;
         if (tryAgain(delivery, now)) return;
         long since = Math.max(stepEndedAt, userTapAt);
-        DashDecision.Move move = DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
+        boolean backAtStore = leg.equals(directionsLeg) && moveTries == 0 && messageTracker.hasLeftPickup() && offersDirections()
+                && DashDecision.reopensAtStore(delivery, now - Math.max(Math.max(stepEndedAt, userTapAt),
+                        Math.max(directionsClosedAt, heldLastTouchAt)));
+        DashDecision.Move move = backAtStore ? DashDecision.Move.DIRECTIONS : DashDecision.move(delivery, since < 0 ? Long.MAX_VALUE : now - since,
                 leg.equals(directionsLeg), againStage == null && leg.equals(helloAgainLeg)
                         // The same wrong chat twice (0.7.66): twice more held the directions back another 20 s.
                         && !(wrongChats >= 2 && wrongChatStep.equals(CustomerMessages.Stage.GREETING + leg))
@@ -5551,6 +5557,12 @@ public final class OfferFilterService extends AccessibilityService {
             case DIRECTIONS:
                 moveTries++;
                 movedAt = now;
+                if (backAtStore) {
+                    DashSummary.dashStep(this, "directions closed at the store: opened again", false);
+                    startDirections(CustomerMessages.Stage.ON_THE_WAY, now, "still at the store with the order, the directions "
+                            + "closed", false);
+                    return;
+                }
                 if (leg.equals(directionsLeg)) {
                     DashSummary.dashStep(this, "directions closed on the drive: opened again", false);
                     startDirections(delivery.leftPickup ? CustomerMessages.Stage.ON_THE_WAY
@@ -5605,6 +5617,12 @@ public final class OfferFilterService extends AccessibilityService {
         return false;
     }
 
+    /** What Dasher's directions last said was left, and when that was read (0.8.14), for {@link #noteDirectionsClosed}. */
+    private double lastNavMiles = Double.NaN;
+    private long lastNavMilesAt = -1;
+    /** When directions that had stayed up were last seen gone (0.8.14). */
+    private long directionsClosedAt = -1;
+
     /** Since when Dasher's directions are up without a break. */
     private long directionsUpSince = -1;
 
@@ -5615,6 +5633,7 @@ public final class OfferFilterService extends AccessibilityService {
     private void noteDirectionsStayed(long now) {
         if (!messageCardHeldForDriving()) {
             if (directionsUpSince >= 0 && now - directionsUpSince >= 3_000L && messageTracker.isActive()) {
+                directionsClosedAt = now;
                 noteDirectionsClosed(now);
             }
             directionsUpSince = -1;
@@ -5641,7 +5660,9 @@ public final class OfferFilterService extends AccessibilityService {
                 + (here == null || !here.hasFix ? "; no GPS" : "; " + (here.pickupKnown
                 ? Math.round(here.metersFromPickup / 10) * 10 + " m from the store" : "store not placed") + ", "
                 + (here.destinationKnown ? Math.round(here.metersToDestination / 10) * 10 + " m from the customer"
-                : "customer not placed") + ", " + (Float.isNaN(here.speedMps) ? "?" : Math.round(here.speedMps)) + " m/s"));
+                : "customer not placed") + ", " + (Float.isNaN(here.speedMps) ? "?" : Math.round(here.speedMps)) + " m/s")
+                + (lastNavMilesAt < directionsUpSince || Double.isNaN(lastNavMiles) ? "; no distance read"
+                : "; they said " + Math.round(lastNavMiles * 100) / 100.0 + " mi left " + (now - lastNavMilesAt) / 1000 + " s before"));
     }
 
     /** Your last tap in Dasher during a delivery, in Dasher's own words and ids only (0.8.2). */
@@ -5710,6 +5731,13 @@ public final class OfferFilterService extends AccessibilityService {
                     DiagnosticLog.log(this, "dashflow", skipped);
                     DashSummary.dashStep(this, skipped, false);
                 }
+            }
+            // A message your touch stopped waits for you to leave the phone alone; the seal bag waits only for your Start
+            // pickup (0.8.14; 31 December 2026, 19:28 UTC: it waited with the message, and the owner did all four taps).
+            if (gate.verdict == DashDecision.Verdict.HELD
+                    && (sealStep > 0 || itemCheckAt >= 0 || SealBag.page(labels) == SealBag.Page.LIST)) {
+                DashDecision.Gate free = DashDecision.gate(situation.withoutHeld());
+                if ((free.goes() || free.userOnly) && (sealBag(labels, now) || confirmItems(labels, now))) return;
             }
             noteGate(gate.why);
             noteNotPicked(labels, gate.why, now);
@@ -6897,6 +6925,10 @@ public final class OfferFilterService extends AccessibilityService {
             List<String> shown = screen.area != null ? sceneLabels : null;
             Double navMiles = shown == null || !DasherScene.showsNavigation(shown)
                     ? null : CustomerMessages.extractRemainingMiles(shown);
+            if (navMiles != null) {
+                lastNavMiles = navMiles;
+                lastNavMilesAt = now;
+            }
             boolean stillDriving = navMiles != null && navMiles >= ARRIVAL_NAV_MILES;
             // Dasher's own directions say you are there, and the phone is not moving (0.6.98: no arrival step ran in
             // the owner's dash of 18 December 2026, three pickups): the store's pin is not needed.
@@ -6929,8 +6961,10 @@ public final class OfferFilterService extends AccessibilityService {
                 rollingSince = -1;
             } else if (rollingSince < 0) {
                 rollingSince = now;
+                // Also once the car stands (0.8.14; 31 December 2026, 08:41 UTC): rolling 4 s and then slowing down began the
+                // wait to be parked anew, each few meters crept began that again, and 7.7 s in the owner tapped it.
             } else if (now - rollingSince >= ROLLING_DWELL_MS && !arrivalTouchedOff && arrivalAwayLeg.isEmpty()
-                    && !here.arrivedAtPickup() && arrivalMayStart(now)) {
+                    && arrivalMayStart(now)) {
                 DiagnosticLog.log(this, "dashflow", "at the store without a stop"
                         + (directionsOver ? ", Dasher's directions over" : ", at a crawl") + ": the arrival step starts");
                 DashSummary.dashStep(this, "arrival: starts without a stop"
@@ -8590,6 +8624,20 @@ public final class OfferFilterService extends AccessibilityService {
     private static final long DASH_OPENING_MS = 3_000L;
 
     /**
+     * Whether Current dash's list of {@code listed} customers is this one order's. Its accept may not be counted for half a
+     * minute (0.8.14; 1 January 2027, 06:33 UTC: an offer of three stops, its hello tried three times and never sent): then
+     * the offer's own stops say so, one store and exactly those customers, read with no other delivery under way.
+     */
+    private boolean severalListed(int listed, long now) {
+        if (listed < 2) return false;
+        if (messageTracker.isStacked()) return true;
+        if (listed != freshOfferStops - 1 || now - freshOfferStopsAt > 60_000L) return false;
+        messageTracker.severalCustomers(freshOfferStops);
+        DashSummary.dashStep(this, "hello: several customers by the offer's stops, its accept not counted yet", false);
+        return true;
+    }
+
+    /**
      * The customer's name for a hello Dasher's delivery screen gives none for (0.7.27; the owner: "one area is in the
      * cog wheel button"): its cog, labelled Current dash, is tapped, the name read from the tasks there, and Back.
      * Once a pickup, on one order, from the pickup screen only. When that screen offers no way into the chat at all
@@ -8744,8 +8792,7 @@ public final class OfferFilterService extends AccessibilityService {
                     }
                 } else if (session.nameless && session.viaDash && session.stage == CustomerMessages.Stage.GREETING
                         && session.recipient.isEmpty() && !session.newOrder && session.soloPrompt != null
-                        && messageTracker.isStacked()
-                        && CustomerMessages.currentDashCustomers(scan.text, session.self).size() > 1) {
+                        && severalListed(CustomerMessages.currentDashCustomers(scan.text, session.self).size(), now)) {
                     // The accept of several orders was counted after their hello had begun as one order's (0.8.9; 31 December
                     // 2026, 07:33 UTC): it found no one name, left, and began again 9 s later. On from here as theirs.
                     if (helloedSeed != messageTracker.deliverySeed()) helloed.clear();
@@ -15290,6 +15337,11 @@ public final class OfferFilterService extends AccessibilityService {
             cancelMessageSend("offer_appeared", false);
         }
         boolean bothControls = scan.accept != null && scan.decline != null;
+        // Its stops, where no delivery is under way (0.8.14), for lookUpDashName.
+        if (offerOnScreen && offer != null && offer.stops != null) {
+            freshOfferStops = !messageTracker.isActive() || messageTracker.completedDropOff() ? offer.stops : 0;
+            freshOfferStopsAt = now;
+        }
         if (scan.accept != null || scan.decline != null) hideHelloCover();
         if (bothControls) {
             if (!messageTracker.isActive() || messageTracker.completedDropOff()) {

@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 31 December 2026 · for {app} 0.8.8
+            Beta terms, effective 1 January 2027 · for {app} 0.8.14
 
             ## What {app} is
 
@@ -156,12 +156,14 @@ final class LegalTexts {
             the delivery, the app opens them, three tries at most, 10 seconds or more apart (from 0.8.1, also when \
             they were open and closed again, such as by a look at Current dash, while a GPS fix at most 15 seconds \
             old shows you driving on at about 13 mph or more and not yet at the store or near the customer: about 4 \
-            seconds after your last tap, not again within a minute, three tries at most); once its Arrived at store \
-            tap is taken and your phone's GPS places you at the store, it counts you as there, and the arrived \
-            message may go within 10 minutes while GPS still does; and it shows a short note when the next step in \
-            Dasher is yours. From 0.7.21, the app does not tap Dasher's pickup or drop-off steps (such as Start \
-            pickup, a confirmation or a photo), which are yours, other than the Confirm pickup, Continue and item \
-            check taps told of here; a message it sends by itself looks for the chat only by Dasher's own chat \
+            seconds after your last tap, not again within a minute, three tries at most; from 0.8.14, also once \
+            after a pickup, when they were open and closed again while you are still within about 100 metres of the \
+            store: about 20 seconds after they closed, with no tap of yours in Dasher since); once its Arrived at \
+            store tap is taken and your phone's GPS places you at the store, it counts you as there, and the \
+            arrived message may go within 10 minutes while GPS still does; and it shows a short note when the next \
+            step in Dasher is yours. From 0.7.21, the app does not tap Dasher's pickup or drop-off steps (such as \
+            Start pickup, a confirmation or a photo), which are yours, other than the Confirm pickup, Continue and \
+            item check taps told of here; a message it sends by itself looks for the chat only by Dasher's own chat \
             control, its Current dash screen as told here and the Messages list, not behind other controls; a chat \
             it opened and left unused it leaves again; and Dasher's screen to deliver to the customer, with its \
             Directions, counts as the pickup confirmed. From 0.7.22, Dasher's directions also count as at their end \

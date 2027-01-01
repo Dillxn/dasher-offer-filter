@@ -664,6 +664,11 @@ final class BundledNotes {
         // 0.8.8 (the owner's dash of 31 December 2026, 04:00 to 05:06 UTC).
         // 0.8.9 (the reports of 31 December 2026, 07:33 to 08:59 UTC).
         // 0.8.10 (the owner, 31 December 2026: "sending two messages goes through every step ... then goes back in").
+        // 0.8.14 (the reports of 31 December 2026, 07:33 UTC, to 1 January 2027, 07:17 UTC).
+        release("0.8.14", "Arrived at store no longer starts its wait over when you roll up and then stop.",
+                "Directions that close right after a pickup open again after about 20 seconds, if you touch nothing.",
+                "The hello goes to both customers of a new order even when its accept is counted late.",
+                "The seal bag no longer waits for a message your touch stopped.");
         release("0.8.13", "Directions open again when Dasher sends you to another store first.");
         release("0.8.12", "The hello no longer waits for a chat button that is not there before it goes by Dasher's "
                 + "Current dash.");
