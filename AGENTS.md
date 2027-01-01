@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.13 (1 January 2027): directions to another store
+
+- `DeliveryLocation.pickupChanges`: a pickup screen with another street address than before clears `directionsLeg` while still heading to a store, so `DashDecision.move` opens directions as in a leg that had none (`STALL_QUIET_MS`, `STALL_TRIES`). Read "another store first: its directions are still to open". That the address changed is inferred from the store's distance, 990 to 3200 m.
+- Seen working on 0.8.12: "on_to_the_next_chat" (hello and arrived message), "starts after the next order's message", the seal bag.
+- Left as they are: Confirm pickup on a list that still asks for the receipt photo, and the item check after the owner's own Verify items.
+
 # 0.8.12 (1 January 2027): no wait for a chat button that has gone
 
 - `lookUpDashName`: a GREETING's `way` no longer ends the look for good while nothing was tapped; once it is gone, or still out of view after its reveal settled, Current dash follows after the usual 0.25 or 0.7 s. `DASH_FORCED_AFTER_MS` stays as the last resort and its line now says "way seen: ...". That this was the cause in the owner's reports is inferred (a simulation gave the same 2.5 s); read that line, and "the hello's way into the chat has gone".

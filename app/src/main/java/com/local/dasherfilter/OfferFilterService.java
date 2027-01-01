@@ -4918,6 +4918,7 @@ public final class OfferFilterService extends AccessibilityService {
         // Before this read pins the store by where you stand.
         String pinBefore = deliveryLocation.pickupPin();
         String shapeBefore = deliveryLocation.pickupShape();
+        int storesBefore = deliveryLocation.pickupChanges();
         DeliveryLocation.Proximity prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                 () -> scanner.post(this::refreshMessagePromptForGps));
         messageTracker.setAutomating(DashAutomationStore.enabled(this));
@@ -4934,6 +4935,13 @@ public final class OfferFilterService extends AccessibilityService {
             prox = deliveryLocation.observe(this, labels, pickup, atStore, dropoffCtx,
                     () -> scanner.post(this::refreshMessagePromptForGps));
             messagePrompt = messageTracker.currentPrompt(now, CustomerMessages.currentLocalHour(), config, prox);
+        }
+        // Dasher sent you to another store first (0.8.13; 1 January 2027, 04:52 UTC: the store went from 990 to 3200 m after an
+        // offer had closed the directions): those seen up were to the other one, and these were left to the owner.
+        if (deliveryLocation.pickupChanges() != storesBefore && !atStore && messageTracker.headingToStore()
+                && messageTracker.legKey().equals(directionsLeg)) {
+            directionsLeg = "";
+            DashSummary.dashStep(this, "another store first: its directions are still to open", false);
         }
         String progress = messageTracker.progressKey();
         if (!progress.equals(progressSeen)) {

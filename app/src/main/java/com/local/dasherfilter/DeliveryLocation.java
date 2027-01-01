@@ -535,6 +535,7 @@ final class DeliveryLocation {
         /** The accepted offer's own store address (0.7.30, memory only), for a pickup screen that shows none. */
         private String offerAddress = "";
         private String pendingDestGeocode = "";
+        private int pickupChanges;
 
         /**
          * Updates pickup/destination anchors from the current Dasher screen and live GPS fix, returning the latest
@@ -552,6 +553,7 @@ final class DeliveryLocation {
                 // 1. If a genuinely different pickup street address appears (e.g. double-dash second store), reset.
                 if (pickupScreen && !screenAddress.isEmpty() && !sameAddress(pickupAddress, screenAddress)) {
                     if (!pickupAddress.isEmpty()) {
+                        pickupChanges++;
                         pickupLat = Double.NaN;
                         pickupLon = Double.NaN;
                         pickupFromGps = false;
@@ -606,6 +608,13 @@ final class DeliveryLocation {
         String pickupShape() {
             synchronized (lock) {
                 return pickupAddress.isEmpty() ? pickupShape : "";
+            }
+        }
+
+        /** How many times Dasher's pickup screen has named another street address than the one before (0.8.13). */
+        int pickupChanges() {
+            synchronized (lock) {
+                return pickupChanges;
             }
         }
 

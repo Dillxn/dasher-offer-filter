@@ -1,3 +1,9 @@
+## 0.8.13 — Directions to another store
+
+Version 0.8.13 (code 305), from the owner's reports of 1 January 2027 (04:52 to 06:30 UTC, 0.8.12). Not yet seen on a phone.
+
+- When Dasher's pickup screen changes to another store's address on the way and the directions are closed, the app opens directions again once the screen has stood for about 4 seconds. Before, it took the directions to the first store for these, and the owner opened them by hand.
+
 ## 0.8.12 — No wait for a chat button that is not there
 
 Version 0.8.12 (code 304), from the owner's reports of 27 to 31 December 2026 (0.7.78 to 0.8.10). Not yet seen on a phone.
