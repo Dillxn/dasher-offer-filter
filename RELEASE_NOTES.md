@@ -1,3 +1,11 @@
+## 0.8.16 — Confirm pickup after the photo, and a sooner arrived message
+
+Version 0.8.16 (code 308), from the owner's reports of 2 January 2027 (18:06 and 18:16 UTC, 0.8.15). Not yet seen on a phone.
+
+- Confirm pickup: when Dasher asked for the receipt photo after Seal bag's item check, the tap was left to you. It is the app's again, as it already was after an item check of your own.
+- Arrived message: after Arrived at store, Dasher showed the order with only Continue, and the store's place was not known, so the message began 65 seconds later. That page now counts as the store after the app's own tap on Arrived at store, where GPS cannot say.
+- Terms 0.8.16 say so; Privacy and the notice are unchanged. Kept suite corrected: LegalTextsTest (the Terms' version).
+
 ## 0.8.15 — Directions back sooner after a pickup
 
 Version 0.8.15 (code 307), from the owner's report of 1 January 2027 (07:26 UTC, 0.8.12). Not yet seen on a phone.

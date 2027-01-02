@@ -666,6 +666,9 @@ final class BundledNotes {
         // 0.8.10 (the owner, 31 December 2026: "sending two messages goes through every step ... then goes back in").
         // 0.8.14 (the reports of 31 December 2026, 07:33 UTC, to 1 January 2027, 07:17 UTC).
         // 0.8.15 (the report of 1 January 2027, 07:26 UTC).
+        // 0.8.16 (the reports of 2 January 2027, 18:06 and 18:16 UTC).
+        release("0.8.16", "Confirm pickup is tapped for you after a receipt photo that came after Seal bag's item check.",
+                "The arrived message no longer waits when Dasher shows the order with only a Continue button.");
         release("0.8.15", "Directions that close right after a pickup open again after about 6 seconds instead of 20.");
         release("0.8.14", "Arrived at store no longer starts its wait over when you roll up and then stop.",
                 "Directions that close right after a pickup open again after about 20 seconds, if you touch nothing.",

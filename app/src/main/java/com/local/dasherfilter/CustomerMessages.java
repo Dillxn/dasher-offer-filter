@@ -1030,6 +1030,17 @@ final class CustomerMessages {
                 || isHeadingCard(labels);
     }
 
+    /**
+     * The order's own page (0.8.16): "Order for" and Continue, no Directions and no Arrived at store. Dasher shows it
+     * after Arrived at store, with none of {@link #AT_STORE_LABELS}, but after Confirm pickup as well: it says you are at
+     * the store only behind a tap on Arrived at store.
+     */
+    static boolean showsOrderPage(List<String> labels) {
+        return labels != null && showsExact(labels, Collections.singleton("order for"))
+                && showsExact(labels, CONTINUE_LABEL) && !showsExact(labels, Collections.singleton("directions"))
+                && isPickupScreen(labels) && !stillHeadingToStore(labels) && !showsArriveControl(labels);
+    }
+
     private static final Set<String> PICKUP_FROM = new HashSet<>(Arrays.asList("pickup from", "pick up from"));
     private static final Set<String> AT_STORE_BUTTONS = new HashSet<>(Arrays.asList("start pickup", "start pick up",
             "start pick-up", "start shopping", "verify items", "complete pickup steps"));
@@ -2190,7 +2201,8 @@ final class CustomerMessages {
                 for (String name : customerNames(labels, false)) model = model.recognise(name, salt);
             }
 
-            boolean atStore = isAtStoreScreen(labels) && !atStoreDoubted;
+            boolean atStore = (isAtStoreScreen(labels) || arrivedAtStore && !leftPickup && confirmedLeg != pickupLeg
+                    && legKey().equals(pageArrivedLeg) && showsOrderPage(labels)) && !atStoreDoubted;
             boolean pickup = atStore || isPickupScreen(labels);
             lastScreenAtStore = atStore;
             lastScreenAtDropoff = !pickup && showsDropOffComplete(labels, true);
@@ -2958,6 +2970,8 @@ final class CustomerMessages {
 
         /** Since when Dasher's pickup screen has offered no Arrived at store, that done, by GPS at the store; or -1. */
         private long arrivalDoneSince = -1;
+        /** The pickup whose arrival the order's own page settled (0.8.16): until Confirm pickup that page is its at-store one. */
+        private String pageArrivedLeg = "";
 
         /**
          * Arrived at store was tapped by the app, or Dasher names the customer (0.7.19), and Dasher's pickup screen no longer offers it, and GPS places you at the store
@@ -2967,7 +2981,10 @@ final class CustomerMessages {
         boolean arrivalDone(List<String> labels, boolean tapped, DeliveryLocation.Proximity here, long uptimeMs) {
             // By your own tap too (0.7.19): Dasher names the customer only once you are at the store.
             boolean named = labels != null && !customerFirstName.isEmpty() && !CustomerMessages.namesHidden(labels);
-            if (!(tapped || named) || !headingToStore() || labels == null || here == null || !here.arrivedAtPickup()
+            // The store's place not known, so GPS can say nothing either way (0.8.16): the tap and the order's page do.
+            boolean unplaced = tapped && (here == null || !here.pickupKnown) && CustomerMessages.showsOrderPage(labels);
+            if (!(tapped || named) || !headingToStore() || labels == null
+                    || !(unplaced || here != null && here.arrivedAtPickup())
                     || !isPickupScreen(labels) || stillHeadingToStore(labels) || showsArriveControl(labels)) {
                 arrivalDoneSince = -1;
                 return false;
@@ -2976,6 +2993,10 @@ final class CustomerMessages {
             if (uptimeMs - arrivalDoneSince < ARRIVAL_DONE_MS) return false;
             arrivalDoneSince = -1;
             arrivedAtStore = true;
+            if (unplaced) {
+                pageArrivedLeg = legKey();
+                lastScreenAtStore = true;
+            }
             if (atStoreSinceMs < 0) atStoreSinceMs = uptimeMs;
             model = model.at(phaseNow());
             return true;

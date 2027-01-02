@@ -2815,6 +2815,7 @@ public final class OfferFilterService extends AccessibilityService {
     private String receiptAskedLeg = "";
     private String receiptTakenLeg = "";
     private String confirmEarlyLeg = "";
+    private long confirmEarlyAt;
     private String confirmDoneLeg = "";
     private long confirmShownAt = -1;
     private static final long CONFIRM_SETTLE_MS = 700L;
@@ -3098,6 +3099,9 @@ public final class OfferFilterService extends AccessibilityService {
                         sealTries.put(sealId, SEAL_TRIES);
                         // The Confirm pickup behind it, as behind your own finished check.
                         itemCheckAt = now;
+                        // And behind a receipt photo Dasher asks for after it (0.8.16), see cameraClosed.
+                        itemsEndedAt = now;
+                        itemsEndedLeg = messageTracker.legKey();
                         scanner.removeCallbacks(itemCheckTick);
                         scanner.postDelayed(itemCheckTick, 1_000L);
                         confirmShownAt = -1;
@@ -3204,7 +3208,10 @@ public final class OfferFilterService extends AccessibilityService {
         String leg = messageTracker.legKey();
         if (asks) receiptAskedLeg = leg;
         if (offers && !leg.equals(receiptTakenLeg) && !leg.equals(confirmEarlyLeg) && PickupConfirm.screen(labels)
-                && confirmControl(false) != null) confirmEarlyLeg = leg;
+                && confirmControl(false) != null) {
+            confirmEarlyLeg = leg;
+            confirmEarlyAt = SystemClock.uptimeMillis();
+        }
     }
 
     /**
@@ -3298,7 +3305,8 @@ public final class OfferFilterService extends AccessibilityService {
         }
         if (leg.equals(confirmEarlyLeg)) {
             confirmDoneLeg = leg;
-            DashSummary.dashStep(this, "confirm pickup: yours, it was offered before the receipt photo", false);
+            DashSummary.dashStep(this, "confirm pickup: yours, it was offered before the receipt photo, "
+                    + (now - confirmEarlyAt) / 1000 + " s ago", false);
             return false;
         }
         if (confirmShownAt < 0) confirmShownAt = now;
@@ -5774,8 +5782,8 @@ public final class OfferFilterService extends AccessibilityService {
         if (sealStep > 0 && sealBag(labels, now)) return;
         if (messageTracker.arrivalDone(labels, messageTracker.legKey().equals(arrivedTapLeg),
                 deliveryLocation.current(this), now)) {
-            DiagnosticLog.log(this, "dashflow", "at the store: Dasher no longer offers Arrived at store, GPS at the store");
-            DashSummary.dashStep(this, "arrival: taken as done by GPS", false);
+            DiagnosticLog.log(this, "dashflow", "at the store: Dasher no longer offers Arrived at store, " + atStoreProof(now));
+            DashSummary.dashStep(this, "arrival: taken as done, no Arrived at store offered any more", false);
         }
         if (messageTracker.pickupDone(labels, now)) {
             DiagnosticLog.log(this, "dashflow", "picked up: Dasher shows the delivery to the customer, with Directions");
@@ -7201,6 +7209,13 @@ public final class OfferFilterService extends AccessibilityService {
                     && !DasherScene.showsNewOffer(scan.text) && !DeclineConfirmation.isSurface(scan.text)) {
                 updateMessagePromptFromRoute(scan.text, now);
             }
+            return;
+        }
+        // The order's own page behind the tap (0.8.16): the step is done, not sat out to its 40 s; the flow's arrivalDone
+        // then takes the arrival in.
+        if (session.arrivedTaps > 0 && now - session.arrivedTappedAt >= CustomerMessageSender.ARRIVED_TAP_SETTLE_MS
+                && CustomerMessages.showsOrderPage(scan.text)) {
+            completeMessageSend("arrived");
             return;
         }
         boolean navUp = scan.chatInput == null && directionsShown(withParts(scan));

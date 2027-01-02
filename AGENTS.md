@@ -20,6 +20,12 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.16 (2 January 2027): a receipt photo after Seal bag, and the order's page with Continue
+
+- 18:16 UTC (0.8.15): Seal bag's Submit set `itemCheckAt` but not `itemsEndedAt`/`itemsEndedLeg`, so `cameraClosed` started no `confirmItems` after the photo. `confirmPickup` then said "offered before the receipt photo", though no list before the photo showed it: inferred to be a read of the new list just before `cameraClosed` ran, not shown. Its line now says how long before.
+- 18:06 UTC: after the app's Arrived at store, Dasher showed "Order for", "Pick up at" and Continue, none of `AT_STORE_LABELS`; the store was not placed, so `arrivalDone` could not take it in. 65 s until "waiting for your order". `showsOrderPage` stands in for GPS there, only after the app's tap on this leg (`pageArrivedLeg`) and until Confirm pickup, since Dasher shows that page then too.
+- What that Continue does is not known: it is not tapped.
+
 # 0.8.15 (2 January 2027): directions after a pickup, sooner
 
 - Third time (1 January, 07:18 UTC, 0.8.12): closed 28 s after opening, no tap seen, 130 m from the store, opened by hand 9 s later. `REOPEN_AT_STORE_MS` 20 to 6 s, `BY_STORE_METERS` to `nearStore()`. Why they close is still not known. `reopensAtStore` itself has not run on a phone yet.

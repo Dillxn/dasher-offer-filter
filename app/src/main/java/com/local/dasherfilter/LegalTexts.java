@@ -37,7 +37,7 @@ final class LegalTexts {
     private static final String TERMS_TEXT = """
             # {app} terms of use
 
-            Beta terms, effective 2 January 2027 · for {app} 0.8.15
+            Beta terms, effective 2 January 2027 · for {app} 0.8.16
 
             ## What {app} is
 
@@ -160,7 +160,9 @@ final class LegalTexts {
             after a pickup, when they were open and closed again while you are still within about 150 metres of the \
             store (100 in 0.8.14): about 6 seconds (20 in 0.8.14) after they closed, with no tap of yours in Dasher \
             since); once its Arrived at store tap is taken and your phone's GPS places you at the store, it counts \
-            you as there, and the arrived message may go within 10 minutes while GPS still does; and it shows a \
+            you as there, and the arrived message may go within 10 minutes while GPS still does (from 0.8.16, while \
+            the store's place is not known to the app, Dasher's own page for the order, with its Continue and no \
+            Arrived at store or Directions, counts in place of GPS after that tap, for 3 minutes); and it shows a \
             short note when the next step in Dasher is yours. From 0.7.21, the app does not tap Dasher's pickup or \
             drop-off steps (such as Start pickup, a confirmation or a photo), which are yours, other than the \
             Confirm pickup, Continue and item check taps told of here; a message it sends by itself looks for the \
