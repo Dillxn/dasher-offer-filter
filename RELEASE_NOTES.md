@@ -1,3 +1,11 @@
+## 0.8.17 — "On my way" after a pickup seen too early
+
+Version 0.8.17 (code 309), from the owner's report of 2 January 2027 (18:48 UTC, 0.8.15). Not yet seen on a phone.
+
+- On my way: the app took the order as picked up 2 minutes early, saw that it was not, but kept that first time. The real pickup then counted as more than 90 seconds late and the message was skipped. An early pickup that is undone now leaves nothing behind, and directions stopped by your touch from it no longer open by themselves at the store.
+- What made the app see the pickup early is not known yet; the report now says when it happens.
+- Terms, Privacy and the notice are unchanged.
+
 ## 0.8.16 — Confirm pickup after the photo, and a sooner arrived message
 
 Version 0.8.16 (code 308), from the owner's reports of 2 January 2027 (18:06 and 18:16 UTC, 0.8.15). Not yet seen on a phone.

@@ -2368,6 +2368,11 @@ final class CustomerMessages {
             // Self-heal accidental premature leftPickup/DROP_OFF if we return to a pickup screen while still at store.
             if (pickup && !led().sent(Stage.ON_THE_WAY) && !led().sent(Stage.DROP_OFF)
                     && (proximity == null || !proximity.hasLeftPickup())) {
+                // With its time and its step (0.8.17): kept, the real pickup 2 minutes later was "too late" for "on my way".
+                if (leftPickup || detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF) {
+                    model = model.unseen(Stage.ON_THE_WAY).unmark(DeliveryModel.Mark.STARTED, Stage.ON_THE_WAY);
+                    skipNote("early-pickup", "a pickup taken in too early, undone: still at the store");
+                }
                 leftPickup = false;
                 dropoffNavSeen = false;
                 if (detectedStage == Stage.ON_THE_WAY || detectedStage == Stage.DROP_OFF) {

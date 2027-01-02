@@ -7769,6 +7769,11 @@ public final class OfferFilterService extends AccessibilityService {
             }
             return;
         }
+        // Held from a pickup since undone (0.8.17): the delivery is decided afresh.
+        if (directions == CustomerMessages.Stage.ON_THE_WAY && !messageTracker.hasLeftPickup()) {
+            maybeAutoStep(shown, now);
+            return;
+        }
         if (directions != null) {
             if (dashFlowReady() && !messageCardHeldForDriving() && since >= 0 && now - since <= HELD_DIRECTIONS_MS) {
                 startDirections(directions, now, "held while the screen was off", true);

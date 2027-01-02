@@ -20,6 +20,11 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.17 (2 January 2027): an early pickup undone leaves nothing behind
+
+- 18:48 UTC (0.8.15): `x` (first seen) 195 s against `u` (stage) 29 s: ON_THE_WAY was first taken in 135 s before the real pickup, undone on a pickup screen, and its first time and STARTED mark stayed. "On my way" was "90 s after the pickup", and directions were tried at the store. The undoing now takes both away, and directions held from it are decided afresh.
+- Which screen read as the pickup is not known: neither report holds those seconds. "a pickup taken in too early, undone" marks the next one.
+
 # 0.8.16 (2 January 2027): a receipt photo after Seal bag, and the order's page with Continue
 
 - 18:16 UTC (0.8.15): Seal bag's Submit set `itemCheckAt` but not `itemsEndedAt`/`itemsEndedLeg`, so `cameraClosed` started no `confirmItems` after the photo. `confirmPickup` then said "offered before the receipt photo", though no list before the photo showed it: inferred to be a read of the new list just before `cameraClosed` ran, not shown. Its line now says how long before.
