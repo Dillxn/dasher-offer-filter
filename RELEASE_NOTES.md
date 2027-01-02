@@ -1,3 +1,10 @@
+## 0.8.15 — Directions back sooner after a pickup
+
+Version 0.8.15 (code 307), from the owner's report of 1 January 2027 (07:26 UTC, 0.8.12). Not yet seen on a phone.
+
+- Directions closed 28 seconds after they opened, 130 meters from the store, and the owner opened them by hand 9 seconds later. 0.8.14 would have waited 20 seconds and only within 100 meters. They now open again after 6 seconds without a tap of yours in Dasher, within 150 meters, still once a pickup.
+- Terms 0.8.15 say so; Privacy and the notice are unchanged. Kept suite corrected: LegalTextsTest (the Terms' version and date).
+
 ## 0.8.14 — Four steps that were left to you
 
 Version 0.8.14 (code 306), from the owner's reports of 31 December 2026 (07:33 UTC) to 1 January 2027 (07:17 UTC), 0.8.8 to 0.8.12: every "by hand" line in them looked at. Not yet seen on a phone.

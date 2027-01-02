@@ -20,6 +20,10 @@
 
 - When Maven Central refuses this machine (HTTP 429), Google's copy of it is always OK (asked, the owner: "yeah that's always ok"). Copy tools/google-maven-central-mirror.gradle to ~/.gradle/init.d/: every Maven Central repository the build declares, and Robolectric's runtime jars (robolectric.dependency.repo.url), then come from https://maven-central.storage-download.googleapis.com/maven2/. The build files and the release gate are unchanged.
 
+# 0.8.15 (2 January 2027): directions after a pickup, sooner
+
+- Third time (1 January, 07:18 UTC, 0.8.12): closed 28 s after opening, no tap seen, 130 m from the store, opened by hand 9 s later. `REOPEN_AT_STORE_MS` 20 to 6 s, `BY_STORE_METERS` to `nearStore()`. Why they close is still not known. `reopensAtStore` itself has not run on a phone yet.
+
 # 0.8.14 (1 January 2027): the "by hand" lines of 0.8.8 to 0.8.12
 
 - 08:41 UTC (0.8.8): `rolling` had held when `arrivedAtPickup` turned true, which its start excluded; the parked dwell then restarts with each `ARRIVAL_DRIFT_METERS`. The exclusion is gone. That the 4 s had passed is inferred from the two traced speeds.

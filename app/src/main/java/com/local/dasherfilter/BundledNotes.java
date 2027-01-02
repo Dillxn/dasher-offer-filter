@@ -665,6 +665,8 @@ final class BundledNotes {
         // 0.8.9 (the reports of 31 December 2026, 07:33 to 08:59 UTC).
         // 0.8.10 (the owner, 31 December 2026: "sending two messages goes through every step ... then goes back in").
         // 0.8.14 (the reports of 31 December 2026, 07:33 UTC, to 1 January 2027, 07:17 UTC).
+        // 0.8.15 (the report of 1 January 2027, 07:26 UTC).
+        release("0.8.15", "Directions that close right after a pickup open again after about 6 seconds instead of 20.");
         release("0.8.14", "Arrived at store no longer starts its wait over when you roll up and then stop.",
                 "Directions that close right after a pickup open again after about 20 seconds, if you touch nothing.",
                 "The hello goes to both customers of a new order even when its accept is counted late.",

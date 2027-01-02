@@ -402,17 +402,18 @@ final class DashDecision {
     }
 
     /** How long the delivery screen stands at the store, untouched, before directions closed there open again. */
-    static final long REOPEN_AT_STORE_MS = 20_000L;
+    static final long REOPEN_AT_STORE_MS = 6_000L;
 
     /**
      * Picked up and still at the store, the directions to the customer closed with nothing touched since (0.8.14; 31
-     * December 2026, 07:47 UTC, and 1 January 2027, 06:46 UTC: the owner opened them by hand). {@code quietFor}: since they
+     * December 2026, 07:47 UTC, and 1 January 2027, 06:46 UTC: the owner opened them by hand; and at 07:18 UTC
+     * 9 s after they closed, 130 m away, so since 0.8.15 after 6 s, not 20, and within 150 m, not 100). {@code quietFor}: since they
      * closed, the last step and your last touch. Anywhere else standing still, closed directions stay closed.
      */
     static boolean reopensAtStore(Delivery d, long quietFor) {
         return d.active && d.automating && !d.manual && !d.newOrder && d.leftPickup && !d.gpsNearCustomer
                 && d.stage == CustomerMessages.Stage.ON_THE_WAY && !d.atDoor()
-                && d.metersFromStore >= 0 && d.metersFromStore <= BY_STORE_METERS && quietFor >= REOPEN_AT_STORE_MS;
+                && d.nearStore() && quietFor >= REOPEN_AT_STORE_MS;
     }
 
     /** On the way to the store or to the customer at driving speed, and not there yet (0.8.1). */
